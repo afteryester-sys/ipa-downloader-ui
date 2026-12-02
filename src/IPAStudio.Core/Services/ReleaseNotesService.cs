@@ -56,6 +56,23 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.94",
+                    date: "03.12.2026",
+                    title: "Плавные анимации панели покупок, стиль кнопок и исправление вёрстки",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "АНИМАЦИИ",
+                            "Плавное открытие и закрытие панели «Покупки»",
+                            "Добавлена прерываемая анимация выезда и скрытия боковой панели (ease-out при открытии и быстрый ease-in при закрытии). Основная колонка теперь корректно занимает всю ширину после закрытия панели без пустого пространства справа."),
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "ИНТЕРФЕЙС",
+                            "Исправлено наложение иконок и стиль кнопок",
+                            "Устранено наложение иконок приложений на текст в списке покупок, кнопки «Скачать» оформлены в основном акцентном стиле как «Установить» в очереди загрузок, а также добавлен отклик при наведении и нажатии для карточек, вкладок и вторичных кнопок.")
+                    }),
+                new ReleaseNote(
                     version: "1.8.93",
                     date: "02.12.2026",
                     title: "История покупок App Store, удаление приложений с устройства и встроенная очистка кэша",
@@ -1011,6 +1028,23 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.94",
+                date: "12/03/2026",
+                title: "Smooth Purchases Panel Motion, Unified Button Styling, and Layout Fixes",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "MOTION",
+                        "Interruptible Purchases Panel Open/Close Animation",
+                        "Added smooth ease-out enter and fast ease-in exit animations for the Purchases side panel. The main column now expands cleanly when closing Purchases, eliminating leftover blank space."),
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "UI",
+                        "Fixed Icon Overlap and Button Hover/Accent Styling",
+                        "Fixed app icon overlap in purchase rows, styled purchase download buttons with the primary blue accent matching the download queue, and added responsive hover and press feedback across secondary buttons, filter tabs, and purchase cards.")
+                }),
             new ReleaseNote(
                 version: "1.8.93",
                 date: "12/02/2026",

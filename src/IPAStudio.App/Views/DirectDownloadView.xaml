@@ -41,7 +41,7 @@
             </Grid.ColumnDefinitions>
 
             <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto">
-                <StackPanel MaxWidth="960" HorizontalAlignment="Left">
+                <StackPanel MaxWidth="960" HorizontalAlignment="Stretch">
 
                 <!-- ===== Sign-in warning: the download is signed with the Apple ID ===== -->
                 <Border Style="{StaticResource Card}" Padding="16" Margin="0,0,0,16"
@@ -871,9 +871,12 @@
         </ScrollViewer>
 
         <!-- ===== Embedded Purchases Side Panel (Column 1, never overlays header/gear) ===== -->
-        <Border Grid.Column="1" Width="372" Margin="16,0,0,0"
+        <Border x:Name="PurchasesPanel" Grid.Column="1" Width="372" MaxWidth="0" Margin="16,0,0,0"
                 Style="{StaticResource Card}" Padding="16"
-                Visibility="{Binding IsPurchasesOpen, Converter={StaticResource BoolToVis}}">
+                Opacity="0" ClipToBounds="True" Visibility="Collapsed">
+            <Border.RenderTransform>
+                <TranslateTransform x:Name="PurchasesSlide" X="24" />
+            </Border.RenderTransform>
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -939,6 +942,10 @@
                                     <Setter Property="Background" Value="Transparent" />
                                     <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
                                     <Style.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter Property="Background" Value="{DynamicResource Brush.SurfaceHover}" />
+                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+                                        </Trigger>
                                         <DataTrigger Binding="{Binding IsFilterDay}" Value="True">
                                             <Setter Property="Background" Value="{DynamicResource Brush.SurfaceActive}" />
                                             <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
@@ -957,6 +964,10 @@
                                     <Setter Property="Background" Value="Transparent" />
                                     <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
                                     <Style.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter Property="Background" Value="{DynamicResource Brush.SurfaceHover}" />
+                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+                                        </Trigger>
                                         <DataTrigger Binding="{Binding IsFilter90Days}" Value="True">
                                             <Setter Property="Background" Value="{DynamicResource Brush.SurfaceActive}" />
                                             <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
@@ -975,6 +986,10 @@
                                     <Setter Property="Background" Value="Transparent" />
                                     <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
                                     <Style.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter Property="Background" Value="{DynamicResource Brush.SurfaceHover}" />
+                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+                                        </Trigger>
                                         <DataTrigger Binding="{Binding IsFilterAll}" Value="True">
                                             <Setter Property="Background" Value="{DynamicResource Brush.SurfaceActive}" />
                                             <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
@@ -1080,7 +1095,7 @@
                              Background="Transparent" BorderThickness="0"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                              VirtualizingPanel.IsVirtualizing="True"
-                             VirtualizingPanel.VirtualizationMode="Recycling">
+                             VirtualizingPanel.VirtualizationMode="Standard">
                         <ListBox.Style>
                             <Style TargetType="ListBox">
                                 <Setter Property="Visibility" Value="Visible" />
@@ -1114,8 +1129,19 @@
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <Border CornerRadius="12" Padding="10"
-                                        Background="{DynamicResource Brush.Background}"
-                                        BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1">
+                                        BorderThickness="1">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Background" Value="{DynamicResource Brush.Background}" />
+                                            <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+                                            <Style.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter Property="Background" Value="{DynamicResource Brush.SurfaceHover}" />
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+                                                </Trigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
@@ -1124,19 +1150,58 @@
 
                                         <!-- Click row info to fill Direct Download lookup card -->
                                         <Button Grid.Column="0" Padding="0" Background="Transparent" BorderThickness="0"
-                                                HorizontalContentAlignment="Stretch" Cursor="Hand"
+                                                HorizontalContentAlignment="Stretch" Cursor="Hand" FocusVisualStyle="{x:Null}"
                                                 Command="{Binding DataContext.SelectPurchaseCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                 CommandParameter="{Binding}">
                                             <Button.Template>
                                                 <ControlTemplate TargetType="Button">
-                                                    <Border Background="Transparent">
+                                                    <Border x:Name="RowHit" Background="Transparent" RenderTransformOrigin="0.5,0.5">
+                                                        <Border.RenderTransform>
+                                                            <ScaleTransform ScaleX="1" ScaleY="1" />
+                                                        </Border.RenderTransform>
                                                         <ContentPresenter />
                                                     </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsPressed" Value="True">
+                                                            <Trigger.EnterActions>
+                                                                <BeginStoryboard>
+                                                                    <Storyboard>
+                                                                        <DoubleAnimation Storyboard.TargetName="RowHit"
+                                                                                         Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)"
+                                                                                         To="0.985" Duration="0:0:0.07">
+                                                                            <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+                                                                        </DoubleAnimation>
+                                                                        <DoubleAnimation Storyboard.TargetName="RowHit"
+                                                                                         Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)"
+                                                                                         To="0.985" Duration="0:0:0.07">
+                                                                            <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+                                                                        </DoubleAnimation>
+                                                                    </Storyboard>
+                                                                </BeginStoryboard>
+                                                            </Trigger.EnterActions>
+                                                            <Trigger.ExitActions>
+                                                                <BeginStoryboard>
+                                                                    <Storyboard>
+                                                                        <DoubleAnimation Storyboard.TargetName="RowHit"
+                                                                                         Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)"
+                                                                                         To="1.0" Duration="0:0:0.14">
+                                                                            <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+                                                                        </DoubleAnimation>
+                                                                        <DoubleAnimation Storyboard.TargetName="RowHit"
+                                                                                         Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)"
+                                                                                         To="1.0" Duration="0:0:0.14">
+                                                                            <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+                                                                        </DoubleAnimation>
+                                                                    </Storyboard>
+                                                                </BeginStoryboard>
+                                                            </Trigger.ExitActions>
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
                                                 </ControlTemplate>
                                             </Button.Template>
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="42" />
+                                                    <ColumnDefinition Width="Auto" />
                                                     <ColumnDefinition Width="*" />
                                                 </Grid.ColumnDefinitions>
 
@@ -1151,7 +1216,8 @@
                                                                    HorizontalAlignment="Center" VerticalAlignment="Center"
                                                                    FontSize="16" FontWeight="SemiBold"
                                                                    Foreground="{DynamicResource Brush.TextMuted}" />
-                                                        <Image Source="{Binding IconUrl}" Stretch="UniformToFill" />
+                                                        <Image Source="{Binding IconUrl}" Stretch="UniformToFill"
+                                                               Visibility="{Binding HasIcon, Converter={StaticResource BoolToVis}, ConverterParameter=invert}" />
                                                         <Image Source="{Binding IconImage}" Stretch="UniformToFill" />
                                                     </Grid>
                                                 </Border>
@@ -1171,13 +1237,13 @@
                                             </Grid>
                                         </Button>
 
-                                        <!-- Direct enqueue button -->
+                                        <!-- Direct enqueue button (styled like Primary Install button in Download Queue) -->
                                         <Button Grid.Column="1" VerticalAlignment="Center" Margin="8,0,0,0"
-                                                Padding="10,6" FontSize="12"
+                                                Padding="12,7" FontSize="12"
                                                 Command="{Binding DataContext.DownloadPurchaseCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                 CommandParameter="{Binding}"
                                                 IsEnabled="{Binding IsInQueue, Converter={StaticResource InverseBool}}"
-                                                Style="{StaticResource Button.Secondary}">
+                                                Style="{StaticResource Button.Primary}">
                                             <StackPanel Orientation="Horizontal">
                                                 <TextBlock Text="&#xE896;" FontFamily="Segoe MDL2 Assets" FontSize="11"
                                                            Margin="0,0,5,0" VerticalAlignment="Center" />
