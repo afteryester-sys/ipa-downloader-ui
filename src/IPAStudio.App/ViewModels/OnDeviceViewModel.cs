@@ -135,6 +135,7 @@ public sealed partial class InstalledAppViewModel : ObservableObject, ISelectabl
         _account = account;
         OnPropertyChanged(nameof(AccountMatches));
         OnPropertyChanged(nameof(CanDownload));
+        OnPropertyChanged(nameof(CanSelect));
         OnPropertyChanged(nameof(BlockedReason));
         OnPropertyChanged(nameof(IsAccountUnverified));
 
@@ -206,6 +207,18 @@ public sealed partial class InstalledAppViewModel : ObservableObject, ISelectabl
     {
         OnPropertyChanged(nameof(IsProgressIndeterminate));
         OnPropertyChanged(nameof(IsIdle));
+        OnPropertyChanged(nameof(CanSelect));
+        OnPropertyChanged(nameof(CanUninstall));
+    }
+
+    [ObservableProperty]
+    private bool _isUninstalling;
+
+    partial void OnIsUninstallingChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsIdle));
+        OnPropertyChanged(nameof(CanSelect));
+        OnPropertyChanged(nameof(CanUninstall));
     }
 
     partial void OnProgressChanged(double value) => OnPropertyChanged(nameof(IsProgressIndeterminate));
@@ -215,7 +228,10 @@ public sealed partial class InstalledAppViewModel : ObservableObject, ISelectabl
     partial void OnIsFinalizingChanged(bool value) => OnPropertyChanged(nameof(IsProgressIndeterminate));
 
     /// <summary>True while nothing is happening, so the row can show the button.</summary>
-    public bool IsIdle => !IsDownloading;
+    public bool IsIdle => !IsDownloading && !IsUninstalling;
+
+    /// <summary>True while this app can be uninstalled from the device.</summary>
+    public bool CanUninstall => !IsDownloading && !IsUninstalling;
 
     /// <summary>
     /// Catalog apps offered after the store refused this app's bundle id, for the user to
@@ -237,6 +253,38 @@ public sealed partial class InstalledAppViewModel : ObservableObject, ISelectabl
         if (Candidates.Count == 0) return;
         Candidates.Clear();
         OnPropertyChanged(nameof(HasCandidates));
+    }
+}
+
+/// <summary>
+/// UI row wrapper for a cache category inside the "Очистка кэша" side panel.
+/// </summary>
+public sealed partial class CacheGroupItemViewModel : ObservableObject
+{
+    private readonly Action _onSelectionChanged;
+
+    public DeviceCacheGroup Model { get; }
+
+    [ObservableProperty]
+    private bool _isSelected;
+
+    partial void OnIsSelectedChanged(bool value) => _onSelectionChanged();
+
+    public DeviceCacheKind Kind => Model.Kind;
+    public string Title => Loc.Get(Model.TitleKey);
+    public bool IsDeviceScope => Model.Scope == DeviceCacheScope.Device;
+    public string ScopeLabel => Loc.Get(IsDeviceScope ? "L.OnDevice.Cache.ScopeDevice" : "L.OnDevice.Cache.ScopePc");
+    public bool IsAvailable => !Model.IsUnavailable;
+    public string FormattedSize => IsAvailable ? OnDeviceViewModel.FormatBytesPublic(Model.Bytes) : "";
+    public string DetailLine => !IsAvailable
+        ? Loc.Get("L.OnDevice.Cache.Unavailable")
+        : Loc.Format("L.OnDevice.Cache.FilesCount", Model.FileCount);
+
+    public CacheGroupItemViewModel(DeviceCacheGroup model, Action onSelectionChanged)
+    {
+        Model = model;
+        _onSelectionChanged = onSelectionChanged;
+        _isSelected = model.DefaultSelected && IsAvailable && model.FileCount > 0;
     }
 }
 
@@ -274,6 +322,8 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
     /// against the destination device, so it inherits that pipeline rather than duplicating it.
     /// </summary>
     private readonly OperationService _operations;
+
+    private readonly DeviceCacheService _deviceCache;
 
     private INavigator? _navigator;
 
@@ -341,7 +391,8 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
         SettingsService settings,
         DeviceService devices,
         OperationService operations,
-        DownloadThrottle throttle)
+        DownloadThrottle throttle,
+        DeviceCacheService deviceCache)
     {
         _install = install;
         _download = download;
@@ -351,6 +402,7 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
         _devices = devices;
         _operations = operations;
         _throttle = throttle;
+        _deviceCache = deviceCache;
 
         DestinationFolder = settings.Current.LastOnDeviceFolder
                             ?? settings.Current.LastDirectDownloadFolder
@@ -519,6 +571,8 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
 
     /// <summary>"Download selected (3)" — the count has to be in the text, not beside it.</summary>
     public string DownloadSelectedLabel => Loc.Format("L.OnDevice.DownloadSelected", SelectedCount);
+
+    public string UninstallSelectedLabel => Loc.Format("L.OnDevice.UninstallSelected", SelectedCount);
 
     /// <summary>The tick-all button flips its own wording once everything is ticked.</summary>
     public string SelectAllLabel =>
@@ -740,8 +794,22 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
 
     public void SetDevice(Device device)
     {
+        var changed = TargetDevice is null
+            || !string.Equals(TargetDevice.Udid, device.Udid, StringComparison.OrdinalIgnoreCase);
+
         TargetDevice = device;
         DeviceName = device.Name;
+
+        if (changed)
+        {
+            _cacheCts?.Cancel();
+            IsCacheToolOpen = false;
+            CacheGroups.Clear();
+            CacheStatusText = "";
+            CacheResultText = null;
+            CacheProgress = 0;
+            RefreshCacheSelectionSummary();
+        }
     }
 
     public void OnNavigatedTo(INavigator navigator)
@@ -843,6 +911,7 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
         OnPropertyChanged(nameof(CanShowSelectedFilter));
         OnPropertyChanged(nameof(AreAllSelected));
         OnPropertyChanged(nameof(DownloadSelectedLabel));
+        OnPropertyChanged(nameof(UninstallSelectedLabel));
         OnPropertyChanged(nameof(SelectAllLabel));
         OnPropertyChanged(nameof(TransferSelectedLabel));
 
@@ -1376,6 +1445,397 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
         catch (ObjectDisposedException)
         {
             // The download finished between the click and the cancel: nothing left to stop.
+        }
+    }
+
+    // ─────────────────────────── uninstall ───────────────────────────
+
+    [RelayCommand]
+    private async Task UninstallAsync(InstalledAppViewModel? item)
+    {
+        if (item is null || TargetDevice is null || !item.CanUninstall || IsBatchRunning) return;
+
+        var confirmed = ModernDialog.Confirm(
+            Loc.Format("L.OnDevice.UninstallConfirmBody", item.Name, item.App.BundleId, DeviceName),
+            Loc.Get("L.OnDevice.UninstallConfirmTitle"),
+            ModernDialogType.Danger,
+            isDestructive: true);
+        if (!confirmed) return;
+
+        item.IsUninstalling = true;
+        item.ErrorText = null;
+        item.StatusText = Loc.Get("L.OnDevice.Uninstalling");
+        ErrorText = null;
+
+        try
+        {
+            var result = await _install.UninstallAsync(TargetDevice.Udid, item.App.BundleId).ConfigureAwait(true);
+            if (result.Success)
+            {
+                item.PropertyChanged -= OnRowPropertyChanged;
+                Apps.Remove(item);
+                if (ShowSelectedOnly && SelectedCount == 0)
+                    ShowSelectedOnly = false;
+                ApplyFilter();
+                RefreshSelectionState();
+                OnPropertyChanged(nameof(IsEmpty));
+                BatchStatus = Loc.Format("L.OnDevice.Uninstalled", item.Name);
+                NotifyToast(Loc.Get("L.OnDevice.Title"), BatchStatus, "✓");
+                if (IsCacheToolOpen && CacheGroups.Count > 0 && !IsCacheBusy)
+                {
+                    _ = ScanCacheInternalAsync(preserveResultBanner: false);
+                }
+            }
+            else
+            {
+                item.ErrorText = result.Error ?? Loc.Get("L.OnDevice.UninstallFailed");
+                item.StatusText = null;
+                NotifyToast(Loc.Get("L.OnDevice.Title"), item.ErrorText, "✕");
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn($"Uninstall '{item.App.BundleId}' failed: {ex.Message}");
+            item.ErrorText = Loc.Get("L.OnDevice.UninstallFailed");
+            item.StatusText = null;
+            NotifyToast(Loc.Get("L.OnDevice.Title"), item.ErrorText, "✕");
+        }
+        finally
+        {
+            item.IsUninstalling = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task UninstallSelectedAsync()
+    {
+        if (TargetDevice is null || IsBatchRunning) return;
+
+        var targets = Apps.Where(a => a.IsSelected && a.CanUninstall).ToList();
+        if (targets.Count == 0) return;
+
+        var confirmed = ModernDialog.Confirm(
+            Loc.Format("L.OnDevice.UninstallBatchConfirmBody", targets.Count, DeviceName),
+            Loc.Get("L.OnDevice.UninstallBatchConfirmTitle"),
+            ModernDialogType.Danger,
+            isDestructive: true);
+        if (!confirmed) return;
+
+        IsBatchRunning = true;
+        ErrorText = null;
+        var udid = TargetDevice.Udid;
+        var removed = 0;
+        var failed = 0;
+
+        try
+        {
+            for (var i = 0; i < targets.Count; i++)
+            {
+                var row = targets[i];
+                BatchStatus = Loc.Format("L.OnDevice.UninstallBatchRunning", i + 1, targets.Count);
+                row.IsUninstalling = true;
+                row.ErrorText = null;
+                row.StatusText = Loc.Get("L.OnDevice.Uninstalling");
+
+                try
+                {
+                    var res = await _install.UninstallAsync(udid, row.App.BundleId).ConfigureAwait(true);
+                    if (res.Success)
+                    {
+                        removed++;
+                        row.PropertyChanged -= OnRowPropertyChanged;
+                        Apps.Remove(row);
+                    }
+                    else
+                    {
+                        failed++;
+                        row.ErrorText = res.Error ?? Loc.Get("L.OnDevice.UninstallFailed");
+                        row.StatusText = null;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    failed++;
+                    AppLog.Warn($"Batch uninstall '{row.App.BundleId}' failed: {ex.Message}");
+                    row.ErrorText = Loc.Get("L.OnDevice.UninstallFailed");
+                    row.StatusText = null;
+                }
+                finally
+                {
+                    row.IsUninstalling = false;
+                }
+            }
+
+            if (ShowSelectedOnly && SelectedCount == 0)
+                ShowSelectedOnly = false;
+            ApplyFilter();
+            RefreshSelectionState();
+            OnPropertyChanged(nameof(IsEmpty));
+
+            BatchStatus = failed == 0
+                ? Loc.Format("L.OnDevice.UninstallBatchDone", removed)
+                : Loc.Format("L.OnDevice.UninstallBatchDoneWithErrors", removed, failed);
+
+            NotifyToast(
+                Loc.Get("L.OnDevice.Title"),
+                BatchStatus,
+                failed == 0 ? "✓" : (removed > 0 ? "⚠" : "✕"));
+
+            if (removed > 0 && IsCacheToolOpen && CacheGroups.Count > 0 && !IsCacheBusy)
+            {
+                _ = ScanCacheInternalAsync(preserveResultBanner: false);
+            }
+        }
+        finally
+        {
+            IsBatchRunning = false;
+        }
+    }
+
+    // ─────────────────────────── cache cleanup tool ───────────────────────────
+
+    private CancellationTokenSource? _cacheCts;
+
+    public ObservableCollection<CacheGroupItemViewModel> CacheGroups { get; } = new();
+
+    [ObservableProperty]
+    private bool _isCacheToolOpen;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsCacheBusy))]
+    [NotifyPropertyChangedFor(nameof(CanCleanSelectedCache))]
+    private bool _isScanningCache;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsCacheBusy))]
+    [NotifyPropertyChangedFor(nameof(CanCleanSelectedCache))]
+    private bool _isClearingCache;
+
+    public bool IsCacheBusy => IsScanningCache || IsClearingCache;
+
+    [ObservableProperty]
+    private double _cacheProgress;
+
+    [ObservableProperty]
+    private string _cacheStatusText = "";
+
+    [ObservableProperty]
+    private string? _cacheResultText;
+
+    public long SelectedCacheBytes =>
+        CacheGroups.Where(g => g.IsSelected && g.IsAvailable).Sum(g => g.Model.Bytes);
+
+    public int SelectedCacheFiles =>
+        CacheGroups.Where(g => g.IsSelected && g.IsAvailable).Sum(g => g.Model.FileCount);
+
+    public string SelectedCacheTotalText => CacheGroups.Count == 0
+        ? ""
+        : Loc.Format("L.OnDevice.Cache.SelectedSummary", FormatBytes(SelectedCacheBytes), SelectedCacheFiles);
+
+    public bool CanCleanSelectedCache =>
+        !IsCacheBusy && CacheGroups.Any(g => g.IsSelected && g.IsAvailable && (g.Model.Bytes > 0 || g.Model.FileCount > 0));
+
+    private void RefreshCacheSelectionSummary()
+    {
+        OnPropertyChanged(nameof(SelectedCacheBytes));
+        OnPropertyChanged(nameof(SelectedCacheFiles));
+        OnPropertyChanged(nameof(SelectedCacheTotalText));
+        OnPropertyChanged(nameof(CanCleanSelectedCache));
+    }
+
+    [RelayCommand]
+    private void ToggleCacheTool()
+    {
+        IsCacheToolOpen = !IsCacheToolOpen;
+        if (IsCacheToolOpen && CacheGroups.Count == 0 && !IsScanningCache)
+        {
+            _ = ScanCacheAsync();
+        }
+    }
+
+    [RelayCommand]
+    private void CloseCacheTool()
+    {
+        IsCacheToolOpen = false;
+    }
+
+    [RelayCommand]
+    private async Task ScanCacheAsync()
+    {
+        await ScanCacheInternalAsync(preserveResultBanner: false).ConfigureAwait(true);
+    }
+
+    private async Task ScanCacheInternalAsync(bool preserveResultBanner)
+    {
+        _cacheCts?.Cancel();
+        _cacheCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        _cacheCts = cts;
+        var ct = cts.Token;
+
+        IsScanningCache = true;
+        if (!preserveResultBanner) CacheResultText = null;
+        CacheStatusText = Loc.Get("L.OnDevice.Cache.Scanning");
+        CacheProgress = 0;
+
+        try
+        {
+            var stageProgress = new Progress<string>(stage =>
+            {
+                if (!ReferenceEquals(_cacheCts, cts)) return;
+                CacheStatusText = !string.IsNullOrWhiteSpace(stage)
+                    ? Loc.Get(stage)
+                    : Loc.Get("L.OnDevice.Cache.Scanning");
+            });
+
+            var installed = Apps.Select(a => a.App).ToList();
+            var udid = TargetDevice?.Udid ?? "";
+            if (installed.Count == 0 && !string.IsNullOrWhiteSpace(udid))
+            {
+                try
+                {
+                    installed = (await _install.GetInstalledAppsAsync(udid, ct).ConfigureAwait(true)).ToList();
+                }
+                catch (OperationCanceledException) { throw; }
+                catch { /* proceed with staging, crash logs, and local caches */ }
+            }
+
+            var report = await _deviceCache.ScanAsync(udid, installed, stageProgress, ct).ConfigureAwait(true);
+            if (ct.IsCancellationRequested || !ReferenceEquals(_cacheCts, cts)) return;
+
+            CacheGroups.Clear();
+            foreach (var group in report.Groups)
+            {
+                CacheGroups.Add(new CacheGroupItemViewModel(group, RefreshCacheSelectionSummary));
+            }
+
+            CacheStatusText = Loc.Get("L.OnDevice.Cache.ScanDone");
+            RefreshCacheSelectionSummary();
+        }
+        catch (OperationCanceledException)
+        {
+            // Superseded by another scan or device change.
+        }
+        catch (Exception ex)
+        {
+            if (ReferenceEquals(_cacheCts, cts))
+            {
+                AppLog.Warn($"Cache scan failed: {ex.Message}");
+                CacheStatusText = Loc.Get("L.OnDevice.Cache.ScanFailed");
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(_cacheCts, cts))
+            {
+                IsScanningCache = false;
+                RefreshCacheSelectionSummary();
+            }
+        }
+    }
+
+    [RelayCommand]
+    private async Task CleanCacheAsync()
+    {
+        if (IsCacheBusy) return;
+
+        var selected = CacheGroups
+            .Where(g => g.IsSelected && g.IsAvailable && (g.Model.Bytes > 0 || g.Model.FileCount > 0))
+            .Select(g => g.Model)
+            .ToList();
+
+        if (selected.Count == 0)
+        {
+            CacheStatusText = Loc.Get("L.OnDevice.Cache.NothingSelected");
+            return;
+        }
+
+        if (_operations.HasRunning && selected.Any(g =>
+                g.Kind is DeviceCacheKind.LocalDownloadedIpas or DeviceCacheKind.LocalAppCaches))
+        {
+            CacheStatusText = Loc.Get("L.Cache.BusyDownloading");
+            return;
+        }
+
+        var selectedBytes = selected.Sum(g => g.Bytes);
+        var selectedFiles = selected.Sum(g => g.FileCount);
+        var confirmed = ModernDialog.Confirm(
+            Loc.Format("L.OnDevice.Cache.ConfirmBody", FormatBytes(selectedBytes), selectedFiles),
+            Loc.Get("L.OnDevice.Cache.ConfirmTitle"),
+            ModernDialogType.Warning,
+            isDestructive: true);
+        if (!confirmed) return;
+
+        _cacheCts?.Cancel();
+        _cacheCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        _cacheCts = cts;
+        var ct = cts.Token;
+
+        IsClearingCache = true;
+        CacheProgress = 0;
+        CacheResultText = null;
+        CacheStatusText = Loc.Get("L.OnDevice.Cache.Cleaning");
+
+        try
+        {
+            var progress = new Progress<CleanupProgress>(p =>
+            {
+                if (!ReferenceEquals(_cacheCts, cts)) return;
+                CacheProgress = p.Fraction * 100.0;
+                CacheStatusText = Loc.Format("L.OnDevice.Cache.CleaningProgress", p.FilesDone, Math.Max(1, p.FilesTotal));
+            });
+
+            var udid = TargetDevice?.Udid ?? "";
+            var result = await _deviceCache.CleanAsync(udid, selected, progress, ct).ConfigureAwait(true);
+            if (!ReferenceEquals(_cacheCts, cts)) return;
+
+            CacheProgress = 100;
+            CacheResultText = result.SkippedFiles == 0
+                ? Loc.Format("L.OnDevice.Cache.Done", FormatBytes(result.FreedBytes), result.DeletedFiles)
+                : Loc.Format("L.OnDevice.Cache.DonePartial", FormatBytes(result.FreedBytes), result.DeletedFiles, result.SkippedFiles);
+
+            NotifyToast(
+                Loc.Get("L.OnDevice.Cache.Title"),
+                CacheResultText,
+                result.SkippedFiles == 0 ? "✓" : "⚠");
+
+            IsClearingCache = false;
+            await ScanCacheInternalAsync(preserveResultBanner: true).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            if (ReferenceEquals(_cacheCts, cts))
+            {
+                CacheStatusText = Loc.Get("L.OnDevice.Cache.ScanFailed");
+            }
+        }
+        catch (Exception ex)
+        {
+            if (ReferenceEquals(_cacheCts, cts))
+            {
+                AppLog.Warn($"Cache clean failed: {ex.Message}");
+                CacheResultText = Loc.Get("L.OnDevice.Cache.Failed");
+                NotifyToast(Loc.Get("L.OnDevice.Cache.Title"), CacheResultText, "✕");
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(_cacheCts, cts))
+            {
+                IsClearingCache = false;
+                RefreshCacheSelectionSummary();
+            }
+        }
+    }
+
+    internal static string FormatBytesPublic(long bytes) => FormatBytes(bytes);
+
+    private static void NotifyToast(string title, string message, string icon = "✓")
+    {
+        if (App.Services?.GetService(typeof(ShellViewModel)) is ShellViewModel shell)
+        {
+            shell.ShowToast(title, message, icon);
         }
     }
 

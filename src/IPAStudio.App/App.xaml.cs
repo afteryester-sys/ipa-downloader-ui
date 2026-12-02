@@ -107,6 +107,7 @@ public partial class App : Application
         services.AddSingleton<UpdateService>();
         services.AddSingleton<ICloudService>();
         services.AddSingleton<CleanupService>();
+        services.AddSingleton<DeviceCacheService>();
         services.AddSingleton<IpaCatalogService>();
         services.AddSingleton<MediaExportService>();
         services.AddSingleton<MediaConverterService>();

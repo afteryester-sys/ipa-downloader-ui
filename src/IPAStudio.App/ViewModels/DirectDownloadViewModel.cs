@@ -128,6 +128,7 @@ public sealed partial class DirectDownloadViewModel : ObservableObject, IPageAwa
         _devices.DeviceConnected += (_, _) => RunOnUi(LoadDevices);
         _devices.DeviceDisconnected += (_, _) => RunOnUi(LoadDevices);
         _devices.DeviceUpdated += (_, _) => RunOnUi(LoadDevices);
+        _auth.AccountChanged += (_, _) => RunOnUi(OnAuthAccountChanged);
         LoadDevices();
     }
 
@@ -144,6 +145,8 @@ public sealed partial class DirectDownloadViewModel : ObservableObject, IPageAwa
             FoundIconUrl = null;
             FoundIconImage = null;
             IsInCatalog = false;
+            SavedPath = null;
+            IsDevicePickerOpen = false;
         }
     }
 
@@ -391,6 +394,24 @@ public sealed partial class DirectDownloadViewModel : ObservableObject, IPageAwa
         else dispatcher.InvokeAsync(action);
     }
 
+    private static void RunOnUiSync(Action action)
+    {
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (dispatcher is null || dispatcher.CheckAccess()) action();
+        else dispatcher.Invoke(action);
+    }
+
+    private static Task RunOnUiAsync(Action action)
+    {
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (dispatcher is null || dispatcher.CheckAccess())
+        {
+            action();
+            return Task.CompletedTask;
+        }
+        return dispatcher.InvokeAsync(action).Task;
+    }
+
     private void LoadDevices()
     {
         var previouslySelectedUdids = TargetDevices.Where(d => d.IsSelected).Select(d => d.Device.Udid).ToHashSet();
@@ -446,6 +467,7 @@ public sealed partial class DirectDownloadViewModel : ObservableObject, IPageAwa
         OnPropertyChanged(nameof(IsSignedIn));
         OnPropertyChanged(nameof(AccountEmail));
         LoadDevices();
+        OnAuthAccountChanged();
     }
 
     // ---- Commands ----
@@ -680,6 +702,16 @@ public sealed partial class DirectDownloadViewModel : ObservableObject, IPageAwa
                 StatusText = string.Format(Loc.Get("L.Direct.PurchaseSuccess"), FoundApp.Name);
                 AppLog.Info($"Purchase successful for {FoundApp.Name} ({FoundApp.BundleId})");
                 _settings.MarkOwned(FoundApp.AppStoreId);
+                _purchasesLoadedForEmail = null;
+                _allPurchasesIncludesHistory = false;
+                if (IsPurchasesOpen)
+                {
+                    _ = LoadPurchasesAsync(PurchasesFilter == PurchaseTimeFilter.All, forceRefresh: true);
+                }
+                if (App.Services?.GetService(typeof(ShellViewModel)) is ShellViewModel shell)
+                {
+                    shell.ShowToast(Loc.Get("L.Direct.Purchase"), StatusText, "✓");
+                }
             }
             else
             {
@@ -720,11 +752,15 @@ public sealed partial class DirectDownloadViewModel : ObservableObject, IPageAwa
             return;
         }
 
-        var app = FoundApp;
+        var fileNameOverride = string.IsNullOrWhiteSpace(FileName) ? null : $"{FileName}.ipa";
+        EnqueueDownload(FoundApp, FoundIconUrl, FoundIconImage, fileNameOverride);
+    }
 
+    private void EnqueueDownload(AppEntry app, string? iconUrl, ImageSource? iconImage, string? fileNameOverride)
+    {
         // Check if this exact app is already actively downloading or waiting in queue
         bool isAlreadyQueuedOrActive = false;
-        RunOnUi(() =>
+        RunOnUiSync(() =>
         {
             isAlreadyQueuedOrActive = DownloadQueue.Any(q =>
                 (q.IsQueued || q.IsActive) &&
@@ -739,10 +775,6 @@ public sealed partial class DirectDownloadViewModel : ObservableObject, IPageAwa
         }
 
         var folder = DestinationFolder;
-        var fileNameOverride = string.IsNullOrWhiteSpace(FileName) ? null : $"{FileName}.ipa";
-        var iconUrl = FoundIconUrl;
-        var iconImage = FoundIconImage;
-
         var queueItem = new DirectDownloadQueueItem(
             app,
             folder,
@@ -792,11 +824,11 @@ public sealed partial class DirectDownloadViewModel : ObservableObject, IPageAwa
             while (true)
             {
                 DirectDownloadQueueItem? nextItem = null;
-                RunOnUi(() =>
+                await RunOnUiAsync(() =>
                 {
                     // Pick oldest queued item to preserve FIFO download execution order
                     nextItem = DownloadQueue.LastOrDefault(x => x.State == DirectQueueState.Queued);
-                });
+                }).ConfigureAwait(false);
 
                 if (nextItem is null)
                 {
@@ -804,7 +836,7 @@ public sealed partial class DirectDownloadViewModel : ObservableObject, IPageAwa
                 }
 
                 await RunDownloadQueueItemAsync(nextItem).ConfigureAwait(false);
-                RunOnUi(UpdateQueueMetrics);
+                await RunOnUiAsync(UpdateQueueMetrics).ConfigureAwait(false);
             }
         }
         finally
@@ -821,7 +853,8 @@ public sealed partial class DirectDownloadViewModel : ObservableObject, IPageAwa
             return;
         }
 
-        RunOnUi(() =>
+        Operation operation = null!;
+        await RunOnUiAsync(() =>
         {
             item.Cts = new CancellationTokenSource();
             item.State = DirectQueueState.Connecting;
@@ -829,15 +862,15 @@ public sealed partial class DirectDownloadViewModel : ObservableObject, IPageAwa
             item.Progress = 0;
             item.StatusText = Loc.Get("L.Direct.Connecting");
             item.ErrorText = null;
-        });
 
-        var operation = _operations.Start(new Operation(
-            OperationKind.Download,
-            Page.DirectDownload,
-            Loc.Get("L.Ops.Kind.Download"),
-            item.Name,
-            cancel: () => item.CancelCommand.Execute(null)));
-        item.BackgroundOperation = operation;
+            operation = _operations.Start(new Operation(
+                OperationKind.Download,
+                Page.DirectDownload,
+                Loc.Get("L.Ops.Kind.Download"),
+                item.Name,
+                cancel: () => item.CancelCommand.Execute(null)));
+            item.BackgroundOperation = operation;
+        }).ConfigureAwait(false);
 
         var progress = new System.Progress<DownloadProgress>(p => RunOnUi(() =>
         {
@@ -947,7 +980,8 @@ public sealed partial class DirectDownloadViewModel : ObservableObject, IPageAwa
                     item.SpeedText = "";
                     item.RemainingText = "";
 
-                    if (FoundApp?.BundleId == item.BundleId)
+                    if (FoundApp is not null && ((FoundApp.AppStoreId > 0 && FoundApp.AppStoreId == item.App.AppStoreId)
+                        || (!string.IsNullOrEmpty(item.BundleId) && string.Equals(FoundApp.BundleId, item.BundleId, StringComparison.OrdinalIgnoreCase))))
                     {
                         SavedPath = result.IpaPath;
                     }
@@ -1084,6 +1118,8 @@ public sealed partial class DirectDownloadViewModel : ObservableObject, IPageAwa
         {
             QueueSummaryText = Loc.Format("L.Direct.Queue.CompletedSummary", CompletedQueueCount, DownloadQueue.Count);
         }
+
+        SyncPurchaseQueueFlags();
     }
 
     [RelayCommand]
@@ -1507,7 +1543,362 @@ public sealed partial class DirectDownloadViewModel : ObservableObject, IPageAwa
     }
 
     /// <summary>Loads an icon a library scan extracted to disk, or null if unreadable.</summary>
-    private static ImageSource? LoadIconFile(string? path)
+    // ---- Purchases side panel ----
+
+    private readonly List<PurchasedApp> _allPurchasedApps = new();
+    private string? _purchasesLoadedForEmail;
+    private bool _allPurchasesIncludesHistory;
+    private CancellationTokenSource? _purchasesCts;
+
+    public ObservableCollection<PurchasedAppViewModel> VisiblePurchases { get; } = new();
+
+    [ObservableProperty]
+    private bool _isPurchasesOpen;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsFilterDay))]
+    [NotifyPropertyChangedFor(nameof(IsFilter90Days))]
+    [NotifyPropertyChangedFor(nameof(IsFilterAll))]
+    private PurchaseTimeFilter _purchasesFilter = PurchaseTimeFilter.NinetyDays;
+
+    public bool IsFilterDay => PurchasesFilter == PurchaseTimeFilter.Day;
+    public bool IsFilter90Days => PurchasesFilter == PurchaseTimeFilter.NinetyDays;
+    public bool IsFilterAll => PurchasesFilter == PurchaseTimeFilter.All;
+
+    [ObservableProperty]
+    private string _purchaseSearchText = "";
+
+    partial void OnPurchaseSearchTextChanged(string value) => ApplyPurchasesFilter();
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PurchasesLoadingText))]
+    private bool _isLoadingPurchases;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PurchasesLoadingText))]
+    private bool _isLoadingAllHistory;
+
+    public string PurchasesLoadingText => IsLoadingAllHistory
+        ? Loc.Get("L.Direct.Purchases.LoadingAll")
+        : Loc.Get("L.Direct.Purchases.Loading");
+
+    [ObservableProperty]
+    private string? _purchasesError;
+
+    [ObservableProperty]
+    private bool _hasNoPurchases;
+
+    [ObservableProperty]
+    private string _purchasesSummaryText = "";
+
+    [ObservableProperty]
+    private string _purchasesEmptyTitle = Loc.Get("L.Direct.Purchases.EmptyTitle");
+
+    [ObservableProperty]
+    private string _purchasesEmptyHint = Loc.Get("L.Direct.Purchases.EmptyHint");
+
+    private void OnAuthAccountChanged()
+    {
+        OnPropertyChanged(nameof(IsSignedIn));
+        OnPropertyChanged(nameof(AccountEmail));
+
+        var currentEmail = _auth.CurrentAccount?.Email;
+        if (!_auth.IsAuthenticated || !string.Equals(_purchasesLoadedForEmail, currentEmail, StringComparison.OrdinalIgnoreCase))
+        {
+            _purchasesCts?.Cancel();
+            _purchasesLoadedForEmail = null;
+            _allPurchasesIncludesHistory = false;
+            _allPurchasedApps.Clear();
+            VisiblePurchases.Clear();
+            IsLoadingPurchases = false;
+            IsLoadingAllHistory = false;
+            PurchasesError = null;
+            PurchasesSummaryText = "";
+            HasNoPurchases = false;
+
+            if (IsPurchasesOpen && _auth.IsAuthenticated)
+            {
+                _ = LoadPurchasesAsync(PurchasesFilter == PurchaseTimeFilter.All, forceRefresh: false);
+            }
+        }
+    }
+
+    [RelayCommand]
+    private void TogglePurchases()
+    {
+        IsPurchasesOpen = !IsPurchasesOpen;
+        if (!IsPurchasesOpen) return;
+
+        OnPropertyChanged(nameof(IsSignedIn));
+        OnPropertyChanged(nameof(AccountEmail));
+        if (_auth.IsAuthenticated)
+        {
+            _ = LoadPurchasesAsync(PurchasesFilter == PurchaseTimeFilter.All, forceRefresh: false);
+        }
+    }
+
+    [RelayCommand]
+    private void ClosePurchases()
+    {
+        IsPurchasesOpen = false;
+    }
+
+    [RelayCommand]
+    private Task RefreshPurchasesAsync()
+    {
+        if (!_auth.IsAuthenticated)
+        {
+            PurchasesError = null;
+            return Task.CompletedTask;
+        }
+        return LoadPurchasesAsync(PurchasesFilter == PurchaseTimeFilter.All, forceRefresh: true);
+    }
+
+    [RelayCommand]
+    private Task SetPurchasesFilterAsync(string? filterKey)
+    {
+        var next = filterKey switch
+        {
+            "day" => PurchaseTimeFilter.Day,
+            "all" => PurchaseTimeFilter.All,
+            _ => PurchaseTimeFilter.NinetyDays
+        };
+
+        PurchasesFilter = next;
+        ApplyPurchasesFilter();
+
+        if (next == PurchaseTimeFilter.All && _auth.IsAuthenticated && !_allPurchasesIncludesHistory)
+        {
+            return LoadPurchasesAsync(includeAllHistory: true, forceRefresh: false);
+        }
+
+        if (_auth.IsAuthenticated && _allPurchasedApps.Count == 0 && !IsLoadingPurchases)
+        {
+            return LoadPurchasesAsync(includeAllHistory: next == PurchaseTimeFilter.All, forceRefresh: false);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    [RelayCommand]
+    private void SelectPurchase(PurchasedAppViewModel? item)
+    {
+        if (item is null) return;
+
+        var entry = item.Model.ToAppEntry();
+        BundleId = !string.IsNullOrWhiteSpace(entry.BundleId)
+            ? entry.BundleId
+            : (entry.AppStoreId > 0 ? entry.AppStoreId.ToString() : item.Name);
+
+        FoundApp = entry;
+        FoundIconUrl = item.IconUrl;
+        FoundIconImage = item.IconImage;
+        IsInCatalog = entry.AppStoreId > 0 && _catalog.IsInCatalog(entry.AppStoreId);
+        SavedPath = null;
+        IsDevicePickerOpen = false;
+        ErrorText = null;
+        StatusText = Loc.Format("L.Direct.Purchases.SelectedStatus", item.Name);
+    }
+
+    [RelayCommand]
+    private void DownloadPurchase(PurchasedAppViewModel? item)
+    {
+        if (item is null) return;
+
+        if (!_auth.IsAuthenticated)
+        {
+            ErrorText = Str("L.Direct.NeedLogin");
+            PurchasesError = Str("L.Direct.Purchases.NeedLogin");
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(DestinationFolder))
+        {
+            BrowseFolder();
+            if (string.IsNullOrWhiteSpace(DestinationFolder))
+            {
+                ErrorText = Str("L.Direct.NeedFolder");
+                return;
+            }
+        }
+
+        var app = item.Model.ToAppEntry();
+        EnqueueDownload(app, item.IconUrl, item.IconImage, fileNameOverride: null);
+    }
+
+    private async Task LoadPurchasesAsync(bool includeAllHistory, bool forceRefresh)
+    {
+        if (!_auth.IsAuthenticated) return;
+
+        var accountEmail = _auth.CurrentAccount?.Email ?? "";
+        if (!forceRefresh
+            && string.Equals(_purchasesLoadedForEmail, accountEmail, StringComparison.OrdinalIgnoreCase)
+            && _allPurchasedApps.Count > 0
+            && (!includeAllHistory || _allPurchasesIncludesHistory))
+        {
+            ApplyPurchasesFilter();
+            return;
+        }
+
+        _purchasesCts?.Cancel();
+        _purchasesCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        _purchasesCts = cts;
+        var ct = cts.Token;
+
+        IsLoadingPurchases = true;
+        IsLoadingAllHistory = includeAllHistory;
+        PurchasesError = null;
+        HasNoPurchases = false;
+
+        try
+        {
+            var result = await _download.ListPurchasesAsync(includeAllHistory, ct).ConfigureAwait(false);
+            if (ct.IsCancellationRequested) return;
+
+            if (!result.Success)
+            {
+                RunOnUi(() =>
+                {
+                    if (!ReferenceEquals(_purchasesCts, cts)) return;
+                    IsLoadingPurchases = false;
+                    IsLoadingAllHistory = false;
+
+                    if (result.SessionExpired)
+                    {
+                        _auth.InvalidateSession();
+                        OnPropertyChanged(nameof(IsSignedIn));
+                        OnPropertyChanged(nameof(AccountEmail));
+                        PurchasesError = null;
+                    }
+                    else
+                    {
+                        PurchasesError = result.Error ?? Loc.Get("L.Direct.Purchases.LoadFailed");
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(result.Detail))
+                    {
+                        AppLog.Warn($"ListPurchasesAsync error: {result.Detail}");
+                    }
+                });
+                return;
+            }
+
+            var loaded = result.Apps
+                .OrderByDescending(a => a.PurchaseDate ?? DateTimeOffset.MinValue)
+                .ThenBy(a => a.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            RunOnUi(() =>
+            {
+                if (!ReferenceEquals(_purchasesCts, cts)) return;
+                _allPurchasedApps.Clear();
+                _allPurchasedApps.AddRange(loaded);
+                _purchasesLoadedForEmail = accountEmail;
+                _allPurchasesIncludesHistory = includeAllHistory;
+                IsLoadingPurchases = false;
+                IsLoadingAllHistory = false;
+                ApplyPurchasesFilter();
+            });
+
+            // Enrich bundle IDs, icons, developers and versions in background batches
+            // so the list renders immediately and artwork streams in smoothly.
+            await _catalog.EnrichPurchasedAppsAsync(loaded, _ =>
+            {
+                if (ct.IsCancellationRequested) return;
+                RunOnUi(() =>
+                {
+                    if (!ReferenceEquals(_purchasesCts, cts)) return;
+                    foreach (var vm in VisiblePurchases)
+                    {
+                        vm.SyncFromModel();
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(PurchaseSearchText))
+                    {
+                        ApplyPurchasesFilter();
+                    }
+                });
+            }, ct).ConfigureAwait(false);
+
+            if (!ct.IsCancellationRequested)
+            {
+                RunOnUi(() =>
+                {
+                    if (!ReferenceEquals(_purchasesCts, cts)) return;
+                    foreach (var vm in VisiblePurchases)
+                    {
+                        vm.SyncFromModel();
+                    }
+                });
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Replaced by a newer refresh or account switch.
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn($"LoadPurchasesAsync threw: {ex.Message}");
+            if (!ct.IsCancellationRequested)
+            {
+                RunOnUi(() =>
+                {
+                    if (!ReferenceEquals(_purchasesCts, cts)) return;
+                    PurchasesError = Loc.Get("L.Direct.Purchases.LoadFailed");
+                });
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(_purchasesCts, cts))
+            {
+                RunOnUi(() =>
+                {
+                    if (!ReferenceEquals(_purchasesCts, cts)) return;
+                    IsLoadingPurchases = false;
+                    IsLoadingAllHistory = false;
+                });
+            }
+        }
+    }
+
+    private void ApplyPurchasesFilter()
+    {
+        var filtered = PurchasedApp.FilterList(_allPurchasedApps, PurchasesFilter, PurchaseSearchText);
+
+        VisiblePurchases.Clear();
+        foreach (var app in filtered)
+        {
+            VisiblePurchases.Add(new PurchasedAppViewModel(app));
+        }
+
+        SyncPurchaseQueueFlags();
+        PurchasesSummaryText = VisiblePurchases.Count > 0
+            ? Loc.Format("L.Direct.Purchases.Count", VisiblePurchases.Count)
+            : "";
+
+        HasNoPurchases = !IsLoadingPurchases
+                         && string.IsNullOrWhiteSpace(PurchasesError)
+                         && _auth.IsAuthenticated
+                         && VisiblePurchases.Count == 0;
+        PurchasesEmptyTitle = Loc.Get("L.Direct.Purchases.EmptyTitle");
+        PurchasesEmptyHint = Loc.Get("L.Direct.Purchases.EmptyHint");
+    }
+
+    private void SyncPurchaseQueueFlags()
+    {
+        if (VisiblePurchases.Count == 0) return;
+        foreach (var vm in VisiblePurchases)
+        {
+            vm.IsInQueue = DownloadQueue.Any(q =>
+                (q.IsQueued || q.IsActive) &&
+                ((vm.AppStoreId > 0 && q.App.AppStoreId == vm.AppStoreId)
+                 || (!string.IsNullOrWhiteSpace(vm.BundleId) && string.Equals(q.BundleId, vm.BundleId, StringComparison.OrdinalIgnoreCase))));
+        }
+    }
+
+    internal static ImageSource? LoadIconFile(string? path)
     {
         if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return null;
 

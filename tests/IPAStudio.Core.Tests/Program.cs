@@ -27,6 +27,9 @@ public static class Program
             Console.WriteLine("\n--- MediaConverterTests ---");
             MediaConverterTests.RunAll();
 
+            Console.WriteLine("\n--- PurchasesAndDeviceToolsTests ---");
+            PurchasesAndDeviceToolsTests.RunAll();
+
             Console.WriteLine("\n[ALL C# TESTS PASSED SUCCESSFULLY]");
             return 0;
         }

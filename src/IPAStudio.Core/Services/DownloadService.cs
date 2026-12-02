@@ -78,6 +78,25 @@ public sealed class DownloadResult
         new() { Error = Loc.Get("L.Error.NotPurchased"), Detail = detail, LicenseRequired = true };
 }
 
+/// <summary>Result of fetching purchase history for the signed-in Apple ID.</summary>
+public sealed class PurchasesResult
+{
+    public bool Success { get; init; }
+    public IReadOnlyList<PurchasedApp> Apps { get; init; } = Array.Empty<PurchasedApp>();
+    public string? Error { get; init; }
+    public string? Detail { get; init; }
+    public bool SessionExpired { get; init; }
+
+    public static PurchasesResult Ok(IReadOnlyList<PurchasedApp> apps) =>
+        new() { Success = true, Apps = apps };
+
+    public static PurchasesResult Fail(string error, string? detail = null) =>
+        new() { Error = error, Detail = detail };
+
+    public static PurchasesResult Expired(string detail) =>
+        new() { Error = Loc.Get("L.Error.SessionExpired"), Detail = detail, SessionExpired = true };
+}
+
 /// <summary>What to do when the target .ipa already exists on disk.</summary>
 public enum FileConflictDecision
 {
@@ -399,6 +418,466 @@ public sealed partial class DownloadService
         var raw = ExtractError(result.CombinedOutput);
         AppLog.Warn($"Purchase {appId} failed: {raw}");
         return (false, DescribeStoreFailure(result.CombinedOutput), false);
+    }
+
+    /// <summary>
+    /// Lists applications purchased by the currently signed-in Apple ID via ipatool-cpp
+    /// <c>list-purchases</c>.
+    /// </summary>
+    /// <param name="includeAllHistory">
+    /// False queries the fast default window (last 90 days, which also covers "last 24h");
+    /// true passes <c>--all</c> to iterate full purchase history from 2008.
+    /// </param>
+    public async Task<PurchasesResult> ListPurchasesAsync(
+        bool includeAllHistory = false,
+        CancellationToken ct = default)
+    {
+        if (!File.Exists(_tools.IpatoolPath))
+            return PurchasesResult.Fail(Loc.Get("L.Error.ToolFailure"), $"Missing {_tools.IpatoolPath}");
+
+        var args = new List<string> { "list-purchases" };
+        if (includeAllHistory)
+            args.Add("--all");
+        args.AddRange(new[]
+        {
+            "--keychain-passphrase", _auth.ActiveKeychainPassphrase,
+            "--format", "json",
+        });
+
+        var sessionRenewed = false;
+
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            IpatoolProfile.RepairCookieJar(_tools, force: attempt > 0);
+
+            var result = await _runner.RunAsync(
+                _tools.IpatoolPath,
+                args,
+                closeStdin: true,
+                workingDirectory: _tools.IpatoolWorkingDirectory,
+                environment: _tools.IpatoolEnvironment,
+                ct: ct).ConfigureAwait(false);
+
+            var output = result.CombinedOutput;
+
+            if (!result.Success && IpatoolProfile.IsCookieJarFailure(output) && attempt == 0)
+                continue;
+
+            if (!result.Success && IsUnsupportedPurchasesCommand(output))
+            {
+                AppLog.Warn($"list-purchases is unsupported by active backend: {ExtractError(output)}");
+                return PurchasesResult.Fail(Loc.Get("L.Direct.Purchases.UnsupportedBackend"), output);
+            }
+
+            if (IsPurchasesSessionExpired(output))
+            {
+                if (!sessionRenewed && _auth.CanReauthenticate)
+                {
+                    sessionRenewed = true;
+                    if (await _auth.TryReauthenticateAsync(ct).ConfigureAwait(false))
+                    {
+                        attempt--;
+                        continue;
+                    }
+                }
+
+                AppLog.Warn($"list-purchases: {SessionExpiredDetail}");
+                return PurchasesResult.Expired(output);
+            }
+
+            if (!result.Success)
+            {
+                var raw = ExtractError(output);
+                AppLog.Warn($"list-purchases failed: {raw}");
+                var msg = DescribeStoreFailure(output);
+                if (msg == Loc.Get("L.Error.DownloadFailed"))
+                    msg = Loc.Get("L.Direct.Purchases.LoadFailed");
+                return PurchasesResult.Fail(msg, output);
+            }
+
+            try
+            {
+                var apps = ParsePurchasesJson(output);
+                AppLog.Info($"list-purchases{(includeAllHistory ? " (--all)" : "")}: loaded {apps.Count} app(s)");
+                return PurchasesResult.Ok(apps);
+            }
+            catch (JsonException ex)
+            {
+                AppLog.Warn($"list-purchases JSON parse failed: {ex.Message}");
+                return PurchasesResult.Fail(Loc.Get("L.Direct.Purchases.LoadFailed"), output);
+            }
+        }
+
+        return PurchasesResult.Fail(Loc.Get("L.Direct.Purchases.LoadFailed"));
+    }
+
+    private static bool IsUnsupportedPurchasesCommand(string? output)
+    {
+        if (string.IsNullOrWhiteSpace(output)) return false;
+        var lower = output.ToLowerInvariant();
+        return lower.Contains("unknown command")
+            || lower.Contains("invalid command")
+            || lower.Contains("unknown flag");
+    }
+
+    private static bool IsPurchasesSessionExpired(string? output)
+    {
+        if (string.IsNullOrWhiteSpace(output)) return false;
+        if (AuthService.IsSessionExpiredError(output)) return true;
+        var lower = output.ToLowerInvariant();
+        return lower.Contains("session expired")
+            || lower.Contains("http 401")
+            || lower.Contains("http 403");
+    }
+
+    private static readonly HashSet<string> NonAppPurchaseKinds = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "song",
+        "album",
+        "music-video",
+        "musicvideo",
+        "feature-movie",
+        "movie",
+        "tv-episode",
+        "tv-season",
+        "ebook",
+        "book",
+        "audiobook",
+        "podcast",
+        "podcast-episode",
+        "ringtone",
+        "tone",
+    };
+
+    /// <summary>
+    /// Parses JSON output produced by <c>ipatool list-purchases --format json</c>.
+    /// Tolerates log lines before/after the JSON payload, numeric or string IDs/prices,
+    /// and deduplicates repeated entries keeping the most recent purchase date.
+    /// </summary>
+    public static IReadOnlyList<PurchasedApp> ParsePurchasesJson(string output)
+    {
+        if (string.IsNullOrWhiteSpace(output))
+            return Array.Empty<PurchasedApp>();
+
+        var payload = ExtractJsonPayload(output);
+        if (payload is null)
+            return Array.Empty<PurchasedApp>();
+
+        using var doc = JsonDocument.Parse(payload);
+        var root = doc.RootElement;
+
+        JsonElement listElement;
+        if (root.ValueKind == JsonValueKind.Array)
+        {
+            listElement = root;
+        }
+        else if (root.ValueKind == JsonValueKind.Object)
+        {
+            if (root.TryGetProperty("apps", out var appsProp) && appsProp.ValueKind == JsonValueKind.Array)
+                listElement = appsProp;
+            else if (root.TryGetProperty("purchases", out var purchasesProp) && purchasesProp.ValueKind == JsonValueKind.Array)
+                listElement = purchasesProp;
+            else
+                return Array.Empty<PurchasedApp>();
+        }
+        else
+        {
+            return Array.Empty<PurchasedApp>();
+        }
+
+        var byId = new Dictionary<long, PurchasedApp>();
+
+        foreach (var item in listElement.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object) continue;
+
+            var kind = ReadJsonString(item, "kind");
+            if (!string.IsNullOrWhiteSpace(kind) && NonAppPurchaseKinds.Contains(kind.Trim()))
+                continue;
+
+            var id = ReadJsonLong(item, "id", "item-id", "itemId", "appId", "app_id", "trackId", "salableAdamId");
+            if (id <= 0) continue;
+
+            var name = ReadJsonString(item, "name", "item-name", "item-title", "title");
+            if (string.IsNullOrWhiteSpace(name))
+                name = id.ToString(CultureInfo.InvariantCulture);
+
+            var price = ReadJsonPrice(item, "price");
+            var date = ReadJsonDate(item, "purchaseDate", "purchase-date", "purchase_date", "invoice-date");
+            var bundleId = ReadJsonString(item, "bundleId", "bundleID", "bundle_id", "bundleIdentifier");
+            var version = ReadJsonString(item, "version");
+            var developer = ReadJsonString(item, "developer", "artistName", "sellerName");
+
+            var candidate = new PurchasedApp
+            {
+                AppStoreId = id,
+                Name = name.Trim(),
+                BundleId = bundleId,
+                Developer = developer,
+                Version = version,
+                Price = price,
+                Kind = kind,
+                PurchaseDate = date,
+            };
+
+            if (byId.TryGetValue(id, out var existing))
+            {
+                var keepNewDate = candidate.PurchaseDate is not null
+                    && (existing.PurchaseDate is null || candidate.PurchaseDate > existing.PurchaseDate);
+                byId[id] = new PurchasedApp
+                {
+                    AppStoreId = id,
+                    Name = !string.IsNullOrWhiteSpace(candidate.Name) ? candidate.Name : existing.Name,
+                    BundleId = candidate.BundleId ?? existing.BundleId,
+                    Developer = candidate.Developer ?? existing.Developer,
+                    Version = candidate.Version ?? existing.Version,
+                    Price = candidate.Price ?? existing.Price,
+                    Kind = candidate.Kind ?? existing.Kind,
+                    PurchaseDate = keepNewDate ? candidate.PurchaseDate : existing.PurchaseDate,
+                };
+            }
+            else
+            {
+                byId[id] = candidate;
+            }
+        }
+
+        return byId.Values
+            .OrderByDescending(p => p.PurchaseDate ?? DateTimeOffset.MinValue)
+            .ThenBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+    }
+
+    private static string? ExtractJsonPayload(string output)
+    {
+        var trimmed = output.Trim();
+        if (trimmed.StartsWith('{') || trimmed.StartsWith('['))
+        {
+            try
+            {
+                using var _ = JsonDocument.Parse(trimmed);
+                return trimmed;
+            }
+            catch (JsonException) { }
+        }
+
+        // Try line-by-line JSON first (handles "[info] ..." prefix lines followed by JSON array/object).
+        foreach (var rawLine in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var line = rawLine.Trim();
+            if (!(line.StartsWith('{') || line.StartsWith('['))) continue;
+            try
+            {
+                using var _ = JsonDocument.Parse(line);
+                return line;
+            }
+            catch (JsonException) { }
+        }
+
+        // Multi-line JSON surrounded by noisy output: try whichever bracket starts earlier first.
+        var objStart = output.IndexOf('{');
+        var objEnd = output.LastIndexOf('}');
+        var arrStart = output.IndexOf('[');
+        var arrEnd = output.LastIndexOf(']');
+
+        var candidates = new List<(int Start, string Slice)>(2);
+        if (arrStart >= 0 && arrEnd > arrStart)
+            candidates.Add((arrStart, output[arrStart..(arrEnd + 1)]));
+        if (objStart >= 0 && objEnd > objStart)
+            candidates.Add((objStart, output[objStart..(objEnd + 1)]));
+
+        foreach (var (_, slice) in candidates.OrderBy(c => c.Start))
+        {
+            try
+            {
+                using var _ = JsonDocument.Parse(slice);
+                return slice;
+            }
+            catch (JsonException) { }
+        }
+
+        return candidates.Count > 0 ? candidates.OrderBy(c => c.Start).First().Slice : null;
+    }
+
+    private static string? ReadJsonString(JsonElement obj, params string[] names)
+    {
+        foreach (var name in names)
+        {
+            if (!obj.TryGetProperty(name, out var prop)) continue;
+            if (prop.ValueKind == JsonValueKind.String)
+            {
+                var s = prop.GetString();
+                if (!string.IsNullOrWhiteSpace(s)) return s.Trim();
+            }
+        }
+        return null;
+    }
+
+    private static long ReadJsonLong(JsonElement obj, params string[] names)
+    {
+        foreach (var name in names)
+        {
+            if (!obj.TryGetProperty(name, out var prop)) continue;
+            if (prop.ValueKind == JsonValueKind.Number && prop.TryGetInt64(out var n) && n > 0)
+                return n;
+            if (prop.ValueKind == JsonValueKind.String
+                && long.TryParse(prop.GetString()?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
+                && parsed > 0)
+                return parsed;
+        }
+        return 0;
+    }
+
+    private static string? ReadJsonPrice(JsonElement obj, string name)
+    {
+        if (!obj.TryGetProperty(name, out var prop)) return null;
+        return prop.ValueKind switch
+        {
+            JsonValueKind.String => string.IsNullOrWhiteSpace(prop.GetString()) ? null : prop.GetString()!.Trim(),
+            JsonValueKind.Number => prop.TryGetDecimal(out var d)
+                ? d.ToString(CultureInfo.InvariantCulture)
+                : prop.GetRawText(),
+            _ => null,
+        };
+    }
+
+    /// <summary>
+    /// Parses date strings and Unix timestamps returned by ipatool / Apple commerce APIs,
+    /// including ISO-8601 values and Apple's `"yyyy-MM-dd HH:mm:ss Etc/GMT"` format.
+    /// </summary>
+    public static DateTimeOffset? ParsePurchaseDate(string? raw)
+    {
+        var s = raw?.Trim();
+        if (string.IsNullOrEmpty(s)) return null;
+
+        if (s.All(char.IsAsciiDigit) && long.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out var ts) && ts > 0)
+        {
+            try
+            {
+                return ts > 10_000_000_000L
+                    ? DateTimeOffset.FromUnixTimeMilliseconds(ts)
+                    : DateTimeOffset.FromUnixTimeSeconds(ts);
+            }
+            catch { }
+        }
+
+        if (DateTimeOffset.TryParse(s, CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal | DateTimeStyles.AllowWhiteSpaces, out var dt))
+            return dt;
+
+        // Apple commerce APIs frequently emit "<date> <time> <IANA/TZ>" such as
+        // "2026-11-28 14:22:10 Etc/GMT" or "2026-11-28 14:22:10 America/Los_Angeles".
+        var lastSpace = s.LastIndexOf(' ');
+        if (lastSpace <= 0 || lastSpace >= s.Length - 1) return null;
+
+        var datePart = s[..lastSpace].Trim();
+        var tzToken = s[(lastSpace + 1)..].Trim();
+
+        if (!DateTime.TryParse(datePart, CultureInfo.InvariantCulture,
+                DateTimeStyles.AllowWhiteSpaces, out var naive))
+            return null;
+
+        if (TryResolveTimeZoneOffset(tzToken, naive, out var offset))
+        {
+            var unspecified = DateTime.SpecifyKind(naive, DateTimeKind.Unspecified);
+            return new DateTimeOffset(unspecified, offset);
+        }
+
+        return null;
+    }
+
+    private static bool TryResolveTimeZoneOffset(string tzToken, DateTime localWallTime, out TimeSpan offset)
+    {
+        if (tzToken.Equals("Etc/GMT", StringComparison.OrdinalIgnoreCase)
+            || tzToken.Equals("Etc/UTC", StringComparison.OrdinalIgnoreCase)
+            || tzToken.Equals("Etc/Greenwich", StringComparison.OrdinalIgnoreCase)
+            || tzToken.Equals("Etc/UCT", StringComparison.OrdinalIgnoreCase)
+            || tzToken.Equals("Etc/Universal", StringComparison.OrdinalIgnoreCase)
+            || tzToken.Equals("Etc/Zulu", StringComparison.OrdinalIgnoreCase)
+            || tzToken.Equals("GMT", StringComparison.OrdinalIgnoreCase)
+            || tzToken.Equals("UTC", StringComparison.OrdinalIgnoreCase)
+            || tzToken.Equals("UT", StringComparison.OrdinalIgnoreCase)
+            || tzToken.Equals("Z", StringComparison.OrdinalIgnoreCase))
+        {
+            offset = TimeSpan.Zero;
+            return true;
+        }
+
+        if (TimeZoneInfo.TryFindSystemTimeZoneById(tzToken, out var tz))
+        {
+            var unspecified = DateTime.SpecifyKind(localWallTime, DateTimeKind.Unspecified);
+            offset = tz.GetUtcOffset(unspecified);
+            return true;
+        }
+
+        var usAbbrevHours = tzToken.ToUpperInvariant() switch
+        {
+            "PST" => -8,
+            "PDT" or "MST" => -7,
+            "MDT" or "CST" => -6,
+            "CDT" or "EST" => -5,
+            "EDT" => -4,
+            _ => int.MinValue
+        };
+        if (usAbbrevHours != int.MinValue)
+        {
+            offset = TimeSpan.FromHours(usAbbrevHours);
+            return true;
+        }
+
+        // Handle "GMT+3" / "UTC-05:00" style suffixes if the OS timezone table omits them.
+        var prefixLen = tzToken.StartsWith("GMT", StringComparison.OrdinalIgnoreCase)
+            || tzToken.StartsWith("UTC", StringComparison.OrdinalIgnoreCase)
+            ? 3
+            : 0;
+        if (prefixLen > 0 && tzToken.Length > prefixLen)
+        {
+            var rest = tzToken[prefixLen..];
+            var sign = rest[0] == '+' ? 1 : rest[0] == '-' ? -1 : 0;
+            if (sign != 0)
+            {
+                var magnitude = rest[1..];
+                if (int.TryParse(magnitude, NumberStyles.Integer, CultureInfo.InvariantCulture, out var hours)
+                    && hours is >= 0 and <= 14)
+                {
+                    offset = TimeSpan.FromHours(sign * hours);
+                    return true;
+                }
+                if (TimeSpan.TryParseExact(magnitude, new[] { @"h\:mm", @"hh\:mm" }, CultureInfo.InvariantCulture, out var span)
+                    && span <= TimeSpan.FromHours(14))
+                {
+                    offset = sign < 0 ? -span : span;
+                    return true;
+                }
+            }
+        }
+
+        offset = default;
+        return false;
+    }
+
+    private static DateTimeOffset? ReadJsonDate(JsonElement obj, params string[] names)
+    {
+        foreach (var name in names)
+        {
+            if (!obj.TryGetProperty(name, out var prop)) continue;
+            if (prop.ValueKind == JsonValueKind.String)
+            {
+                var dt = ParsePurchaseDate(prop.GetString());
+                if (dt is not null) return dt;
+            }
+            else if (prop.ValueKind == JsonValueKind.Number && prop.TryGetInt64(out var ts) && ts > 0)
+            {
+                try
+                {
+                    return ts > 10_000_000_000L
+                        ? DateTimeOffset.FromUnixTimeMilliseconds(ts)
+                        : DateTimeOffset.FromUnixTimeSeconds(ts);
+                }
+                catch { }
+            }
+        }
+        return null;
     }
 
     /// <summary>

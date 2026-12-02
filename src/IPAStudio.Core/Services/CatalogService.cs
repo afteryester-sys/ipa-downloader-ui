@@ -983,6 +983,188 @@ public sealed class CatalogService
         }
     }
 
+    /// <summary>
+    /// Enriches a list of purchased apps with Bundle IDs, developers, versions and icons
+    /// from the local caches first and then in batches from the iTunes Lookup API.
+    /// Delisted apps that the Lookup API omits keep their purchase metadata untouched.
+    /// </summary>
+    public async Task EnrichPurchasedAppsAsync(
+        IReadOnlyList<PurchasedApp> purchases,
+        Action<IReadOnlyList<PurchasedApp>>? onBatchUpdated = null,
+        CancellationToken ct = default)
+    {
+        if (purchases.Count == 0) return;
+        _tools.EnsureFolders();
+
+        var byId = new Dictionary<long, PurchasedApp>();
+        foreach (var p in purchases)
+            byId.TryAdd(p.AppStoreId, p);
+
+        // 1. Instant local hydration from user catalog, catalog cache, and pinned icon cache.
+        var locallyHydrated = new List<PurchasedApp>();
+
+        try
+        {
+            foreach (var userApp in LoadUserCatalog())
+            {
+                if (!byId.TryGetValue(userApp.AppStoreId, out var target)) continue;
+                target.BundleId ??= userApp.BundleId;
+                target.Developer ??= userApp.Developer;
+                target.Version ??= userApp.LatestVersion;
+                target.Category ??= userApp.Category;
+                target.IconUrl ??= userApp.IconUrl;
+                target.FileSizeBytes ??= userApp.FileSizeBytes;
+                locallyHydrated.Add(target);
+            }
+        }
+        catch { /* optional courtesy */ }
+
+        if (File.Exists(_tools.CatalogCacheFile))
+        {
+            try
+            {
+                await using var stream = File.OpenRead(_tools.CatalogCacheFile);
+                var cache = await JsonSerializer
+                    .DeserializeAsync<Dictionary<long, CachedMeta>>(stream, JsonOptions, ct)
+                    .ConfigureAwait(false);
+                if (cache is not null)
+                {
+                    foreach (var p in purchases)
+                    {
+                        if (!cache.TryGetValue(p.AppStoreId, out var meta)) continue;
+                        p.BundleId ??= meta.BundleId;
+                        p.Developer ??= meta.Developer;
+                        p.Version ??= meta.LatestVersion;
+                        p.Category ??= meta.Category;
+                        p.IconUrl ??= meta.IconUrl;
+                        p.FileSizeBytes ??= meta.FileSizeBytes;
+                        locallyHydrated.Add(p);
+                    }
+                }
+            }
+            catch { /* ignore corrupt cache */ }
+        }
+
+        if (Directory.Exists(_tools.IconCacheFolder))
+        {
+            foreach (var p in purchases)
+            {
+                if (p.CachedIconPath is not null) continue;
+                var path = Path.Combine(_tools.IconCacheFolder, $"{p.AppStoreId}.png");
+                if (File.Exists(path))
+                {
+                    p.CachedIconPath = path;
+                    locallyHydrated.Add(p);
+                }
+            }
+        }
+
+        if (locallyHydrated.Count > 0)
+            onBatchUpdated?.Invoke(locallyHydrated.Distinct().ToList());
+
+        // 2. Network lookup for anything missing BundleId, Developer, or IconUrl.
+        var toFetch = purchases
+            .Where(p => string.IsNullOrWhiteSpace(p.BundleId)
+                     || string.IsNullOrWhiteSpace(p.Developer)
+                     || string.IsNullOrWhiteSpace(p.IconUrl))
+            .Select(p => p.AppStoreId)
+            .Distinct()
+            .ToList();
+
+        // Download any icons whose URL was already hydrated from local caches before hitting the network.
+        var preseededIcons = purchases
+            .Where(p => p.IconUrl is not null && p.CachedIconPath is null)
+            .ToList();
+        if (preseededIcons.Count > 0)
+        {
+            await DownloadPurchasedIconsAsync(preseededIcons, ct).ConfigureAwait(false);
+            onBatchUpdated?.Invoke(preseededIcons);
+        }
+
+        for (var offset = 0; offset < toFetch.Count; offset += LookupBatchSize)
+        {
+            ct.ThrowIfCancellationRequested();
+            var batch = toFetch.Skip(offset).Take(LookupBatchSize).ToList();
+            var pending = new HashSet<long>(batch);
+            var updated = new List<PurchasedApp>();
+
+            foreach (var storefront in ItunesStorefront.Candidates)
+            {
+                if (pending.Count == 0) break;
+                ct.ThrowIfCancellationRequested();
+
+                try
+                {
+                    var url = $"https://itunes.apple.com/lookup?id={string.Join(',', pending)}"
+                              + ItunesStorefront.CountryParam(storefront);
+                    using var response = await _http.GetAsync(url, ct).ConfigureAwait(false);
+                    response.EnsureSuccessStatusCode();
+
+                    await using var body = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+                    using var doc = await JsonDocument.ParseAsync(body, cancellationToken: ct).ConfigureAwait(false);
+
+                    if (doc.RootElement.TryGetProperty("results", out var results))
+                    {
+                        foreach (var item in results.EnumerateArray())
+                        {
+                            if (!item.TryGetProperty("trackId", out var trackId)) continue;
+                            var id = trackId.GetInt64();
+                            if (!byId.TryGetValue(id, out var target)) continue;
+                            if (!pending.Remove(id)) continue;
+
+                            target.BundleId ??= GetString(item, "bundleId");
+                            target.IconUrl ??= GetString(item, "artworkUrl100");
+                            target.Category ??= GetString(item, "primaryGenreName");
+                            target.Version ??= GetString(item, "version");
+                            target.Developer ??= GetString(item, "sellerName");
+                            if (target.FileSizeBytes is null && item.TryGetProperty("fileSizeBytes", out var size))
+                            {
+                                target.FileSizeBytes = size.ValueKind == JsonValueKind.String
+                                    ? (long.TryParse(size.GetString(), out var parsed) ? parsed : null)
+                                    : size.GetInt64();
+                            }
+
+                            updated.Add(target);
+                        }
+                    }
+                }
+                catch (OperationCanceledException) { throw; }
+                catch { /* try next storefront */ }
+            }
+
+            await DownloadPurchasedIconsAsync(
+                updated.Where(p => p.IconUrl is not null && p.CachedIconPath is null),
+                ct).ConfigureAwait(false);
+
+            if (updated.Count > 0)
+                onBatchUpdated?.Invoke(updated);
+        }
+    }
+
+    private async Task DownloadPurchasedIconsAsync(IEnumerable<PurchasedApp> targets, CancellationToken ct)
+    {
+        await Parallel.ForEachAsync(
+            targets,
+            new ParallelOptions { MaxDegreeOfParallelism = 6, CancellationToken = ct },
+            async (target, token) =>
+            {
+                var path = Path.Combine(_tools.IconCacheFolder, $"{target.AppStoreId}.png");
+                if (!File.Exists(path))
+                {
+                    try
+                    {
+                        var bytes = await _http.GetByteArrayAsync(target.IconUrl!, token).ConfigureAwait(false);
+                        var temp = $"{path}.{Guid.NewGuid():N}.tmp";
+                        await File.WriteAllBytesAsync(temp, bytes, token).ConfigureAwait(false);
+                        File.Move(temp, path, overwrite: true);
+                    }
+                    catch (OperationCanceledException) { throw; }
+                    catch { return; }
+                }
+                target.CachedIconPath = path;
+            }).ConfigureAwait(false);
+    }
+
     private async Task SaveCacheAsync(IReadOnlyList<AppEntry> entries, CancellationToken ct)
     {
         var cache = entries

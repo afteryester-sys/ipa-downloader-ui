@@ -56,6 +56,33 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.93",
+                    date: "02.12.2026",
+                    title: "История покупок App Store, удаление приложений с устройства и встроенная очистка кэша",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Feature,
+                            "ПОКУПКИ",
+                            "Боковая панель «Покупки» на экране «Скачать IPA»",
+                            "Добавлена встроенная панель истории покупок для вошедшего Apple ID с фильтрами по периоду (за сутки, за 90 дней, вся история), поиском по названию/ID, автоматическим подтягиванием иконок и метаданных из App Store, быстрым выбором карточки или отправкой в очередь загрузки в один клик. Реализован корректный разбор дат Apple с часовым поясом Etc/GMT."),
+                        new ReleaseItem(
+                            ReleaseCategory.Feature,
+                            "УПРАВЛЕНИЕ ПРИЛОЖЕНИЯМИ",
+                            "Удаление приложений прямо с экрана «На устройстве»",
+                            "Добавлено одиночное и пакетное удаление приложений с подключённого iPhone/iPad с подтверждением через ModernDialog, очисткой локального кэша иконок удалённого приложения и поддержкой режима списка и плиток."),
+                        new ReleaseItem(
+                            ReleaseCategory.Feature,
+                            "ИНСТРУМЕНТЫ",
+                            "Инструмент «Очистка кэша» внутри раздела «На устройстве»",
+                            "Добавлена встроенная боковая панель для проверки и выборочной очистки временных файлов установки и журналов сбоев на устройстве, кэша контейнеров неофициальных приложений и локальных кэшей IPA Studio на ПК без сброса настроек и сессии Apple ID."),
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "УВЕДОМЛЕНИЯ",
+                            "Всплывающие уведомления для новых операций",
+                            "Завершение удаления приложений (одиночного и пакетного), очистки кэша и приобретения лицензии теперь отправляет уведомления через общую систему тостов приложения.")
+                    }),
+                new ReleaseNote(
                     version: "1.8.92",
                     date: "27.11.2026",
                     title: "Исправление отображения Конвертера медиа и стилей диалоговых окон",
@@ -984,6 +1011,33 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.93",
+                date: "12/02/2026",
+                title: "App Store Purchase History, On-Device App Uninstall, and Built-In Cache Cleanup",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Feature,
+                        "PURCHASES",
+                        "Purchases Side Panel on the Download IPA Screen",
+                        "Added an integrated purchase history panel for the signed-in Apple ID with time window filters (Last 24h, Last 90 days, All), instant search, automatic metadata and icon enrichment, and one-click selection or download enqueueing. Added support for Apple commerce API date strings with Etc/GMT and IANA timezones."),
+                    new ReleaseItem(
+                        ReleaseCategory.Feature,
+                        "APP MANAGEMENT",
+                        "Single and Batch App Uninstallation on the On Device Screen",
+                        "Added per-app and batch uninstallation for connected iOS devices with destructive confirmation dialogs, automatic device icon cache cleanup, and support in both list and tile views."),
+                    new ReleaseItem(
+                        ReleaseCategory.Feature,
+                        "TOOLS",
+                        "Built-In Cache Cleanup Tool Inside the On Device Screen",
+                        "Added a side panel for scanning and selectively cleaning iOS install staging files, crash logs, sideloaded app container caches, and local IPA Studio PC caches while keeping user settings and Apple ID sessions intact."),
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "NOTIFICATIONS",
+                        "Toast Notifications for New Device & Purchase Actions",
+                        "Single and batch app uninstalls, cache cleanup completion, and license purchase actions now surface toast notifications through the unified shell notification system.")
+                }),
             new ReleaseNote(
                 version: "1.8.92",
                 date: "11/27/2026",

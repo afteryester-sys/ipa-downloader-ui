@@ -88,6 +88,16 @@ public sealed class InstallResult
         };
 }
 
+/// <summary>Result of uninstalling an app from a connected device.</summary>
+public sealed class UninstallResult
+{
+    public bool Success { get; init; }
+    public string? Error { get; init; }
+
+    public static UninstallResult Ok() => new() { Success = true };
+    public static UninstallResult Fail(string error) => new() { Error = error };
+}
+
 /// <summary>
 /// Installs IPA files onto a connected device via ideviceinstaller and lists
 /// installed apps for status badges. Installs run one at a time per device, and in
@@ -534,6 +544,92 @@ public sealed partial class InstallService
 
             return InstallResult.Fail(errorLine ?? Truncate(result.CombinedOutput) ?? "Installation failed");
         }
+    }
+
+    // ─────────────────────────── uninstalling ───────────────────────────
+
+    /// <summary>
+    /// Uninstalls an app from the connected device via <c>ideviceinstaller -U BUNDLE_ID</c>.
+    /// Serialized per-bundle and per-device using the exact same lock order as
+    /// <see cref="InstallAsync"/> so concurrent operations cannot collide.
+    /// </summary>
+    public async Task<UninstallResult> UninstallAsync(
+        string udid,
+        string bundleId,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(udid) || string.IsNullOrWhiteSpace(bundleId))
+            return UninstallResult.Fail("Device UDID and bundle identifier are required.");
+
+        if (!File.Exists(_tools.IdeviceInstallerPath))
+            return UninstallResult.Fail("ideviceinstaller tool was not found.");
+
+        var bundleLock = BundleLock(udid, bundleId);
+        await bundleLock.WaitAsync(ct).ConfigureAwait(false);
+
+        var deviceLock = DeviceLock(udid);
+        try
+        {
+            await deviceLock.WaitAsync(ct).ConfigureAwait(false);
+        }
+        catch
+        {
+            bundleLock.Release();
+            throw;
+        }
+
+        try
+        {
+            var result = await _runner.RunStreamingAsync(
+                _tools.IdeviceInstallerPath,
+                DeviceTransport.TargetArgs(udid, "-U", bundleId),
+                onSegment: null,
+                ct: ct).ConfigureAwait(false);
+
+            var failure = ParseUninstallFailure(result.CombinedOutput);
+            if (result.Success && failure is null)
+            {
+                TryDeleteCachedIcon(Path.Combine(DeviceIconCacheFolder(udid), SanitizeCacheKey(bundleId) + ".png"));
+                AppLog.Info($"Uninstalled '{bundleId}' from device {udid}");
+                return UninstallResult.Ok();
+            }
+
+            var message = failure ?? Truncate(result.CombinedOutput) ?? "Uninstallation failed";
+            AppLog.Warn($"Uninstall of '{bundleId}' on {udid} failed: {message}");
+            return UninstallResult.Fail(message);
+        }
+        finally
+        {
+            deviceLock.Release();
+            bundleLock.Release();
+        }
+    }
+
+    /// <summary>
+    /// Extracts an actionable failure message from <c>ideviceinstaller -U</c> output,
+    /// or returns null when the output contains no error markers.
+    /// </summary>
+    public static string? ParseUninstallFailure(string? output)
+    {
+        if (string.IsNullOrWhiteSpace(output)) return null;
+
+        foreach (var rawLine in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var line = rawLine.Trim();
+            if (line.Length == 0) continue;
+
+            if (line.Contains("ERROR", StringComparison.OrdinalIgnoreCase) ||
+                line.Contains("failed", StringComparison.OrdinalIgnoreCase) ||
+                line.Contains("Pairing dialog response pending", StringComparison.OrdinalIgnoreCase) ||
+                line.Contains("Invalid HostID", StringComparison.OrdinalIgnoreCase) ||
+                line.Contains("Could not connect to lockdownd", StringComparison.OrdinalIgnoreCase) ||
+                line.Contains("No device found", StringComparison.OrdinalIgnoreCase))
+            {
+                return DescribeDeviceConnectionFailure(line);
+            }
+        }
+
+        return null;
     }
 
     // ─────────────────────────── local preparation ───────────────────────────

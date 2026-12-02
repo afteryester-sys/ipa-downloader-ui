@@ -34,8 +34,14 @@
             </StackPanel>
         </Grid>
 
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-            <StackPanel MaxWidth="960" HorizontalAlignment="Left">
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto">
+                <StackPanel MaxWidth="960" HorizontalAlignment="Left">
 
                 <!-- ===== Sign-in warning: the download is signed with the Apple ID ===== -->
                 <Border Style="{StaticResource Card}" Padding="16" Margin="0,0,0,16"
@@ -228,6 +234,29 @@
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE7BF;" FontFamily="Segoe MDL2 Assets" FontSize="12" Margin="0,0,6,0" VerticalAlignment="Center" Foreground="{DynamicResource Brush.Accent}" />
                             <TextBlock Text="{DynamicResource L.Direct.Purchase}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+
+                    <!-- Purchases history side panel toggle -->
+                    <Button Margin="0,0,10,10" MinWidth="128"
+                            Command="{Binding TogglePurchasesCommand}"
+                            ToolTip="{DynamicResource L.Direct.PurchasesHint}">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource Button.Secondary}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsPurchasesOpen}" Value="True">
+                                        <Setter Property="Background" Value="{DynamicResource Brush.AccentSoft}" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Accent}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE719;" FontFamily="Segoe MDL2 Assets" FontSize="12"
+                                       Margin="0,0,6,0" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource Brush.Accent}" />
+                            <TextBlock Text="{DynamicResource L.Direct.Purchases}" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
 
@@ -840,5 +869,330 @@
                 </Border>
             </StackPanel>
         </ScrollViewer>
+
+        <!-- ===== Embedded Purchases Side Panel (Column 1, never overlays header/gear) ===== -->
+        <Border Grid.Column="1" Width="372" Margin="16,0,0,0"
+                Style="{StaticResource Card}" Padding="16"
+                Visibility="{Binding IsPurchasesOpen, Converter={StaticResource BoolToVis}}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <!-- Panel Header -->
+                <Grid Grid.Row="0" Margin="0,0,0,12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE719;" FontFamily="Segoe MDL2 Assets" FontSize="14"
+                                       Foreground="{DynamicResource Brush.Accent}"
+                                       VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <TextBlock Text="{DynamicResource L.Direct.Purchases.Title}"
+                                       Style="{StaticResource Text.Body}" FontWeight="SemiBold" FontSize="15"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding AccountEmail}"
+                                   Style="{StaticResource Text.Caption}" Margin="0,2,0,0"
+                                   TextTrimming="CharacterEllipsis"
+                                   Visibility="{Binding AccountEmail, Converter={StaticResource NullToCollapsed}}" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
+                        <Button Style="{StaticResource Button.Ghost}" Padding="8,6" Margin="0,0,4,0"
+                                Command="{Binding RefreshPurchasesCommand}"
+                                IsEnabled="{Binding IsLoadingPurchases, Converter={StaticResource InverseBool}}"
+                                ToolTip="{DynamicResource L.Direct.Purchases.Refresh}">
+                            <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="12" />
+                        </Button>
+                        <Button Style="{StaticResource Button.Ghost}" Padding="8,6"
+                                Command="{Binding ClosePurchasesCommand}"
+                                ToolTip="{DynamicResource L.Common.Close}">
+                            <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="12" />
+                        </Button>
+                    </StackPanel>
+                </Grid>
+
+                <!-- Segmented Time Filter Tabs: 24h / 90 days / All -->
+                <Border Grid.Row="1" CornerRadius="10" Padding="3" Margin="0,0,0,10"
+                        Background="{DynamicResource Brush.Background}"
+                        BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <Button Grid.Column="0" Content="{DynamicResource L.Direct.Purchases.FilterDay}"
+                                Command="{Binding SetPurchasesFilterCommand}" CommandParameter="day"
+                                Padding="6,6" FontSize="12" BorderThickness="0">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource Button.Ghost}">
+                                    <Setter Property="Background" Value="Transparent" />
+                                    <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsFilterDay}" Value="True">
+                                            <Setter Property="Background" Value="{DynamicResource Brush.SurfaceActive}" />
+                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+
+                        <Button Grid.Column="1" Content="{DynamicResource L.Direct.Purchases.Filter90Days}"
+                                Command="{Binding SetPurchasesFilterCommand}" CommandParameter="90d"
+                                Padding="6,6" FontSize="12" BorderThickness="0" Margin="2,0">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource Button.Ghost}">
+                                    <Setter Property="Background" Value="Transparent" />
+                                    <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsFilter90Days}" Value="True">
+                                            <Setter Property="Background" Value="{DynamicResource Brush.SurfaceActive}" />
+                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+
+                        <Button Grid.Column="2" Content="{DynamicResource L.Direct.Purchases.FilterAll}"
+                                Command="{Binding SetPurchasesFilterCommand}" CommandParameter="all"
+                                Padding="6,6" FontSize="12" BorderThickness="0">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource Button.Ghost}">
+                                    <Setter Property="Background" Value="Transparent" />
+                                    <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsFilterAll}" Value="True">
+                                            <Setter Property="Background" Value="{DynamicResource Brush.SurfaceActive}" />
+                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                    </Grid>
+                </Border>
+
+                <!-- Search Box + Count -->
+                <StackPanel Grid.Row="2" Margin="0,0,0,10">
+                    <Grid>
+                        <TextBox x:Name="PurchaseSearchBox"
+                                 Style="{StaticResource Input.TextBox}"
+                                 Padding="30,7,10,7"
+                                 Text="{Binding PurchaseSearchText, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="12"
+                                   Foreground="{DynamicResource Brush.TextMuted}"
+                                   VerticalAlignment="Center" Margin="10,0,0,0"
+                                   IsHitTestVisible="False" />
+                        <TextBlock Text="{DynamicResource L.Direct.Purchases.SearchPlaceholder}"
+                                   Foreground="{DynamicResource Brush.TextMuted}" FontSize="12"
+                                   VerticalAlignment="Center" Margin="32,0,10,0"
+                                   IsHitTestVisible="False">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Text, ElementName=PurchaseSearchBox}" Value="">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Grid>
+
+                    <TextBlock Text="{Binding PurchasesSummaryText}"
+                               Style="{StaticResource Text.Caption}" Margin="2,6,0,0"
+                               Visibility="{Binding PurchasesSummaryText, Converter={StaticResource NullToCollapsed}}" />
+                </StackPanel>
+
+                <!-- Error banner (own Auto row so it never overlaps the purchases list) -->
+                <Border Grid.Row="3" CornerRadius="10" Padding="12" Margin="0,0,0,10"
+                        Background="{DynamicResource Brush.DangerSoft}"
+                        BorderBrush="{DynamicResource Brush.Danger}" BorderThickness="1"
+                        Visibility="{Binding PurchasesError, Converter={StaticResource NullToCollapsed}}">
+                    <StackPanel>
+                        <TextBlock Text="{Binding PurchasesError}"
+                                   Foreground="{DynamicResource Brush.Danger}"
+                                   FontSize="12" TextWrapping="Wrap" />
+                        <Button Content="{DynamicResource L.Direct.Purchases.Refresh}"
+                                Style="{StaticResource Button.Ghost}" HorizontalAlignment="Left"
+                                Padding="10,5" Margin="0,8,0,0"
+                                Command="{Binding RefreshPurchasesCommand}" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Panel Body -->
+                <Grid Grid.Row="4">
+                    <!-- Not signed in -->
+                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="12"
+                                Visibility="{Binding IsSignedIn, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
+                        <TextBlock Text="&#xE77B;" FontFamily="Segoe MDL2 Assets" FontSize="26"
+                                   Foreground="{DynamicResource Brush.TextMuted}"
+                                   HorizontalAlignment="Center" Margin="0,0,0,8" />
+                        <TextBlock Text="{DynamicResource L.Direct.Purchases.NeedLogin}"
+                                   Style="{StaticResource Text.Caption}" TextWrapping="Wrap"
+                                   TextAlignment="Center" Margin="0,0,0,12" />
+                        <Button Content="{DynamicResource L.Devices.SignInPrompt}"
+                                Style="{StaticResource Button.Primary}" HorizontalAlignment="Center"
+                                Command="{Binding SignInCommand}" />
+                    </StackPanel>
+
+                    <!-- Loading -->
+                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Stretch" Margin="16"
+                                Visibility="{Binding IsLoadingPurchases, Converter={StaticResource BoolToVis}}">
+                        <ProgressBar IsIndeterminate="True" Height="4" Margin="0,0,0,10" />
+                        <TextBlock Text="{Binding PurchasesLoadingText}"
+                                   Style="{StaticResource Text.Caption}" TextWrapping="Wrap"
+                                   TextAlignment="Center" />
+                    </StackPanel>
+
+                    <!-- Empty state -->
+                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="16"
+                                Visibility="{Binding HasNoPurchases, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Text="&#xE719;" FontFamily="Segoe MDL2 Assets" FontSize="28"
+                                   Foreground="{DynamicResource Brush.TextMuted}"
+                                   HorizontalAlignment="Center" Margin="0,0,0,8" />
+                        <TextBlock Text="{Binding PurchasesEmptyTitle}"
+                                   Style="{StaticResource Text.Body}" FontWeight="SemiBold"
+                                   TextAlignment="Center" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding PurchasesEmptyHint}"
+                                   Style="{StaticResource Text.Caption}"
+                                   TextAlignment="Center" TextWrapping="Wrap" Margin="0,4,0,0" />
+                    </StackPanel>
+
+                    <!-- Purchases List -->
+                    <ListBox ItemsSource="{Binding VisiblePurchases}"
+                             Background="Transparent" BorderThickness="0"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             VirtualizingPanel.IsVirtualizing="True"
+                             VirtualizingPanel.VirtualizationMode="Recycling">
+                        <ListBox.Style>
+                            <Style TargetType="ListBox">
+                                <Setter Property="Visibility" Value="Visible" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding VisiblePurchases.Count}" Value="0">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding IsLoadingPurchases}" Value="True">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding IsSignedIn}" Value="False">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ListBox.Style>
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem">
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                <Setter Property="Padding" Value="0" />
+                                <Setter Property="Margin" Value="0,0,0,8" />
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ListBoxItem">
+                                            <ContentPresenter />
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Border CornerRadius="12" Padding="10"
+                                        Background="{DynamicResource Brush.Background}"
+                                        BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <!-- Click row info to fill Direct Download lookup card -->
+                                        <Button Grid.Column="0" Padding="0" Background="Transparent" BorderThickness="0"
+                                                HorizontalContentAlignment="Stretch" Cursor="Hand"
+                                                Command="{Binding DataContext.SelectPurchaseCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}">
+                                            <Button.Template>
+                                                <ControlTemplate TargetType="Button">
+                                                    <Border Background="Transparent">
+                                                        <ContentPresenter />
+                                                    </Border>
+                                                </ControlTemplate>
+                                            </Button.Template>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="42" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+
+                                                <Border Grid.Column="0" Width="42" Height="42" CornerRadius="10"
+                                                        Margin="0,0,10,0"
+                                                        Background="{DynamicResource Brush.SurfaceHover}">
+                                                    <Border.Clip>
+                                                        <RectangleGeometry Rect="0,0,42,42" RadiusX="10" RadiusY="10" />
+                                                    </Border.Clip>
+                                                    <Grid>
+                                                        <TextBlock Text="{Binding Name, Converter={StaticResource Initial}}"
+                                                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                   FontSize="16" FontWeight="SemiBold"
+                                                                   Foreground="{DynamicResource Brush.TextMuted}" />
+                                                        <Image Source="{Binding IconUrl}" Stretch="UniformToFill" />
+                                                        <Image Source="{Binding IconImage}" Stretch="UniformToFill" />
+                                                    </Grid>
+                                                </Border>
+
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Name}" Style="{StaticResource Text.Body}"
+                                                               FontSize="13" FontWeight="SemiBold"
+                                                               TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Text="{Binding Subtitle}" Style="{StaticResource Text.Caption}"
+                                                               FontSize="11" TextTrimming="CharacterEllipsis"
+                                                               Margin="0,1,0,0" />
+                                                    <TextBlock Text="{Binding MetaLine}" Style="{StaticResource Text.Caption}"
+                                                               FontSize="11" TextTrimming="CharacterEllipsis"
+                                                               Margin="0,2,0,0"
+                                                               Visibility="{Binding MetaLine, Converter={StaticResource NullToCollapsed}}" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </Button>
+
+                                        <!-- Direct enqueue button -->
+                                        <Button Grid.Column="1" VerticalAlignment="Center" Margin="8,0,0,0"
+                                                Padding="10,6" FontSize="12"
+                                                Command="{Binding DataContext.DownloadPurchaseCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}"
+                                                IsEnabled="{Binding IsInQueue, Converter={StaticResource InverseBool}}"
+                                                Style="{StaticResource Button.Secondary}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#xE896;" FontFamily="Segoe MDL2 Assets" FontSize="11"
+                                                           Margin="0,0,5,0" VerticalAlignment="Center" />
+                                                <TextBlock Text="{DynamicResource L.Direct.Purchases.DownloadBtn}"
+                                                           VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </Grid>
+        </Border>
+        </Grid>
     </Grid>
 </UserControl>
