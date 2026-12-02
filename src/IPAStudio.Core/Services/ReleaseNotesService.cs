@@ -56,6 +56,23 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.95",
+                    date: "03.12.2026",
+                    title: "Подтверждение и отмена загрузки всех покупок, а также Ctrl-выделение нескольких приложений",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "ПОКУПКИ",
+                            "Подтверждение и отмена при загрузке всей истории",
+                            "При нажатии на вкладку «Все» теперь появляется окно подтверждения в стиле приложения. Во время загрузки полной истории доступна кнопка «Отмена» для мгновенного возврата к предыдущему фильтру."),
+                        new ReleaseItem(
+                            ReleaseCategory.Feature,
+                            "МУЛЬТИВЫДЕЛЕНИЕ",
+                            "Выделение нескольких приложений через Ctrl с плавной анимацией",
+                            "Зажмите Ctrl и кликните по двум или более приложениям в списке покупок: карточки выделяются плавной анимацией и галочкой, индивидуальные кнопки «Скачать» скрываются, а снизу выезжает панель с кнопками «Скачать (N)» и «Снять выделение».")
+                    }),
+                new ReleaseNote(
                     version: "1.8.94",
                     date: "03.12.2026",
                     title: "Плавные анимации панели покупок, стиль кнопок и исправление вёрстки",
@@ -1028,6 +1045,23 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.95",
+                date: "12/03/2026",
+                title: "Confirm & Cancel Full Purchase History Load and Ctrl Multi-Select",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "PURCHASES",
+                        "Confirmation Prompt & Cancellation for Full History",
+                        "Clicking the All tab now shows an in-app confirmation dialog before fetching the full purchase history since 2008, and adds a Cancel button during loading to return cleanly to the previous filter."),
+                    new ReleaseItem(
+                        ReleaseCategory.Feature,
+                        "MULTI-SELECT",
+                        "Animated Ctrl+Click Multi-Selection in Purchases",
+                        "Hold Ctrl and click two or more apps in Purchases to enter multi-select mode with animated selection cards and checkmark badges, hiding per-row Download buttons and sliding in a batch bar with Download (N) and Clear selection.")
+                }),
             new ReleaseNote(
                 version: "1.8.94",
                 date: "12/03/2026",

@@ -1369,6 +1369,11 @@
     <sys:String x:Key="L.Direct.Purchases.LoadFailed">Не удалось загрузить покупки из App Store.</sys:String>
     <sys:String x:Key="L.Direct.Purchases.UnsupportedBackend">Список покупок поддерживается только новым методом авторизации (ipatool-cpp). Включите его в настройках.</sys:String>
     <sys:String x:Key="L.Direct.Purchases.Refresh">Обновить</sys:String>
+    <sys:String x:Key="L.Direct.Purchases.LoadAllConfirmTitle">Загрузить все покупки?</sys:String>
+    <sys:String x:Key="L.Direct.Purchases.LoadAllConfirmBody">Точно загрузить все покупки текущего аккаунта? Будет загружена полная история с 2008 года — это может занять некоторое время.</sys:String>
+    <sys:String x:Key="L.Direct.Purchases.LoadAllConfirmBtn">Загрузить все</sys:String>
+    <sys:String x:Key="L.Direct.Purchases.DownloadSelected">Скачать ({0})</sys:String>
+    <sys:String x:Key="L.Direct.Purchases.ClearSelection">Снять выделение</sys:String>
 
     <!-- Удаление приложений и очистка кэша на устройстве -->
     <sys:String x:Key="L.OnDevice.Uninstall">Удалить с устройства</sys:String>

@@ -54,6 +54,9 @@ public sealed partial class PurchasedAppViewModel : ObservableObject
     [ObservableProperty]
     private bool _isInQueue;
 
+    [ObservableProperty]
+    private bool _isSelected;
+
     public bool HasIcon => IconImage is not null;
 
     public string AppStoreIdText => AppStoreId > 0 ? $"id{AppStoreId}" : "";

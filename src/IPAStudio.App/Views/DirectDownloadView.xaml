@@ -884,6 +884,7 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
                 <!-- Panel Header -->
@@ -1074,6 +1075,11 @@
                         <TextBlock Text="{Binding PurchasesLoadingText}"
                                    Style="{StaticResource Text.Caption}" TextWrapping="Wrap"
                                    TextAlignment="Center" />
+                        <Button Content="{DynamicResource L.Cancel}"
+                                Style="{StaticResource Button.Ghost}"
+                                HorizontalAlignment="Center"
+                                Padding="16,6" Margin="0,12,0,0"
+                                Command="{Binding CancelPurchasesLoadCommand}" />
                     </StackPanel>
 
                     <!-- Empty state -->
@@ -1129,7 +1135,10 @@
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <Border CornerRadius="12" Padding="10"
-                                        BorderThickness="1">
+                                        BorderThickness="1.5" RenderTransformOrigin="0.5,0.5">
+                                    <Border.RenderTransform>
+                                        <ScaleTransform x:Name="CardPop" ScaleX="1" ScaleY="1" />
+                                    </Border.RenderTransform>
                                     <Border.Style>
                                         <Style TargetType="Border">
                                             <Setter Property="Background" Value="{DynamicResource Brush.Background}" />
@@ -1139,6 +1148,28 @@
                                                     <Setter Property="Background" Value="{DynamicResource Brush.SurfaceHover}" />
                                                     <Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
                                                 </Trigger>
+                                                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                    <Setter Property="Background" Value="{DynamicResource Brush.AccentSoft}" />
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+                                                    <DataTrigger.EnterActions>
+                                                        <BeginStoryboard HandoffBehavior="SnapshotAndReplace">
+                                                            <Storyboard FillBehavior="Stop">
+                                                                <DoubleAnimationUsingKeyFrames Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)">
+                                                                    <EasingDoubleKeyFrame KeyTime="0:0:0" Value="0.97" />
+                                                                    <EasingDoubleKeyFrame KeyTime="0:0:0.18" Value="1.0">
+                                                                        <EasingDoubleKeyFrame.EasingFunction><CubicEase EasingMode="EaseOut" /></EasingDoubleKeyFrame.EasingFunction>
+                                                                    </EasingDoubleKeyFrame>
+                                                                </DoubleAnimationUsingKeyFrames>
+                                                                <DoubleAnimationUsingKeyFrames Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)">
+                                                                    <EasingDoubleKeyFrame KeyTime="0:0:0" Value="0.97" />
+                                                                    <EasingDoubleKeyFrame KeyTime="0:0:0.18" Value="1.0">
+                                                                        <EasingDoubleKeyFrame.EasingFunction><CubicEase EasingMode="EaseOut" /></EasingDoubleKeyFrame.EasingFunction>
+                                                                    </EasingDoubleKeyFrame>
+                                                                </DoubleAnimationUsingKeyFrames>
+                                                            </Storyboard>
+                                                        </BeginStoryboard>
+                                                    </DataTrigger.EnterActions>
+                                                </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
                                     </Border.Style>
@@ -1148,11 +1179,11 @@
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
 
-                                        <!-- Click row info to fill Direct Download lookup card -->
+                                        <!-- Click row info to fill Direct Download lookup card; Ctrl+Click toggles multi-select -->
                                         <Button Grid.Column="0" Padding="0" Background="Transparent" BorderThickness="0"
                                                 HorizontalContentAlignment="Stretch" Cursor="Hand" FocusVisualStyle="{x:Null}"
-                                                Command="{Binding DataContext.SelectPurchaseCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                CommandParameter="{Binding}">
+                                                Tag="{Binding}"
+                                                Click="PurchaseRowButton_Click">
                                             <Button.Template>
                                                 <ControlTemplate TargetType="Button">
                                                     <Border x:Name="RowHit" Background="Transparent" RenderTransformOrigin="0.5,0.5">
@@ -1205,22 +1236,72 @@
                                                     <ColumnDefinition Width="*" />
                                                 </Grid.ColumnDefinitions>
 
-                                                <Border Grid.Column="0" Width="42" Height="42" CornerRadius="10"
-                                                        Margin="0,0,10,0"
-                                                        Background="{DynamicResource Brush.SurfaceHover}">
-                                                    <Border.Clip>
-                                                        <RectangleGeometry Rect="0,0,42,42" RadiusX="10" RadiusY="10" />
-                                                    </Border.Clip>
-                                                    <Grid>
-                                                        <TextBlock Text="{Binding Name, Converter={StaticResource Initial}}"
-                                                                   HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                                   FontSize="16" FontWeight="SemiBold"
-                                                                   Foreground="{DynamicResource Brush.TextMuted}" />
-                                                        <Image Source="{Binding IconUrl}" Stretch="UniformToFill"
-                                                               Visibility="{Binding HasIcon, Converter={StaticResource BoolToVis}, ConverterParameter=invert}" />
-                                                        <Image Source="{Binding IconImage}" Stretch="UniformToFill" />
-                                                    </Grid>
-                                                </Border>
+                                                <Grid Grid.Column="0" Margin="0,0,10,0">
+                                                    <Border Width="42" Height="42" CornerRadius="10"
+                                                            Background="{DynamicResource Brush.SurfaceHover}">
+                                                        <Border.Clip>
+                                                            <RectangleGeometry Rect="0,0,42,42" RadiusX="10" RadiusY="10" />
+                                                        </Border.Clip>
+                                                        <Grid>
+                                                            <TextBlock Text="{Binding Name, Converter={StaticResource Initial}}"
+                                                                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                       FontSize="16" FontWeight="SemiBold"
+                                                                       Foreground="{DynamicResource Brush.TextMuted}" />
+                                                            <Image Source="{Binding IconUrl}" Stretch="UniformToFill"
+                                                                   Visibility="{Binding HasIcon, Converter={StaticResource BoolToVis}, ConverterParameter=invert}" />
+                                                            <Image Source="{Binding IconImage}" Stretch="UniformToFill" />
+                                                        </Grid>
+                                                    </Border>
+
+                                                    <!-- Animated selection checkmark badge -->
+                                                    <Border Width="18" Height="18" CornerRadius="9"
+                                                            HorizontalAlignment="Right" VerticalAlignment="Top"
+                                                            Margin="0,-4,-4,0"
+                                                            Background="{DynamicResource Brush.Accent}"
+                                                            RenderTransformOrigin="0.5,0.5">
+                                                        <Border.RenderTransform>
+                                                            <ScaleTransform ScaleX="0.6" ScaleY="0.6" />
+                                                        </Border.RenderTransform>
+                                                        <Border.Style>
+                                                            <Style TargetType="Border">
+                                                                <Setter Property="Opacity" Value="0" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                                        <Setter Property="Opacity" Value="1" />
+                                                                        <DataTrigger.EnterActions>
+                                                                            <BeginStoryboard HandoffBehavior="SnapshotAndReplace">
+                                                                                <Storyboard FillBehavior="Stop">
+                                                                                    <DoubleAnimation Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.14" />
+                                                                                    <DoubleAnimationUsingKeyFrames Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)">
+                                                                                        <EasingDoubleKeyFrame KeyTime="0:0:0" Value="0.6" />
+                                                                                        <EasingDoubleKeyFrame KeyTime="0:0:0.12" Value="1.1" />
+                                                                                        <EasingDoubleKeyFrame KeyTime="0:0:0.20" Value="1.0" />
+                                                                                    </DoubleAnimationUsingKeyFrames>
+                                                                                    <DoubleAnimationUsingKeyFrames Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)">
+                                                                                        <EasingDoubleKeyFrame KeyTime="0:0:0" Value="0.6" />
+                                                                                        <EasingDoubleKeyFrame KeyTime="0:0:0.12" Value="1.1" />
+                                                                                        <EasingDoubleKeyFrame KeyTime="0:0:0.20" Value="1.0" />
+                                                                                    </DoubleAnimationUsingKeyFrames>
+                                                                                </Storyboard>
+                                                                            </BeginStoryboard>
+                                                                        </DataTrigger.EnterActions>
+                                                                        <DataTrigger.ExitActions>
+                                                                            <BeginStoryboard HandoffBehavior="SnapshotAndReplace">
+                                                                                <Storyboard FillBehavior="Stop">
+                                                                                    <DoubleAnimation Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.10" />
+                                                                                    <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="0.6" Duration="0:0:0.10" />
+                                                                                    <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="0.6" Duration="0:0:0.10" />
+                                                                                </Storyboard>
+                                                                            </BeginStoryboard>
+                                                                        </DataTrigger.ExitActions>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Border.Style>
+                                                        <TextBlock Text="&#xE73E;" FontFamily="Segoe MDL2 Assets" FontSize="9"
+                                                                   Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                    </Border>
+                                                </Grid>
 
                                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                                     <TextBlock Text="{Binding Name}" Style="{StaticResource Text.Body}"
@@ -1237,13 +1318,22 @@
                                             </Grid>
                                         </Button>
 
-                                        <!-- Direct enqueue button (styled like Primary Install button in Download Queue) -->
+                                        <!-- Direct enqueue button (hidden smoothly when multi-select is active) -->
                                         <Button Grid.Column="1" VerticalAlignment="Center" Margin="8,0,0,0"
                                                 Padding="12,7" FontSize="12"
                                                 Command="{Binding DataContext.DownloadPurchaseCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                 CommandParameter="{Binding}"
-                                                IsEnabled="{Binding IsInQueue, Converter={StaticResource InverseBool}}"
-                                                Style="{StaticResource Button.Primary}">
+                                                IsEnabled="{Binding IsInQueue, Converter={StaticResource InverseBool}}">
+                                            <Button.Style>
+                                                <Style TargetType="Button" BasedOn="{StaticResource Button.Primary}">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding DataContext.IsMultiSelectActive, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True">
+                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
                                             <StackPanel Orientation="Horizontal">
                                                 <TextBlock Text="&#xE896;" FontFamily="Segoe MDL2 Assets" FontSize="11"
                                                            Margin="0,0,5,0" VerticalAlignment="Center" />
@@ -1257,6 +1347,38 @@
                         </ListBox.ItemTemplate>
                     </ListBox>
                 </Grid>
+
+                <!-- Multi-select Batch Action Bar (appears when >1 purchase is Ctrl-selected) -->
+                <Border x:Name="PurchasesBatchBar" Grid.Row="5"
+                        Margin="0,10,0,0" Padding="10" CornerRadius="12"
+                        Background="{DynamicResource Brush.Background}"
+                        BorderBrush="{DynamicResource Brush.Accent}" BorderThickness="1"
+                        Opacity="0" Visibility="Collapsed">
+                    <Border.RenderTransform>
+                        <TranslateTransform x:Name="PurchasesBatchSlide" Y="16" />
+                    </Border.RenderTransform>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <Button Grid.Column="0" Style="{StaticResource Button.Primary}"
+                                Padding="12,8" FontSize="12.5" Margin="0,0,8,0"
+                                Command="{Binding DownloadSelectedPurchasesCommand}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE896;" FontFamily="Segoe MDL2 Assets" FontSize="12"
+                                           Margin="0,0,6,0" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding DownloadSelectedPurchasesLabel}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+
+                        <Button Grid.Column="1" Style="{StaticResource Button.Ghost}"
+                                Padding="12,8" FontSize="12.5"
+                                Content="{DynamicResource L.Direct.Purchases.ClearSelection}"
+                                Command="{Binding ClearPurchaseSelectionCommand}" />
+                    </Grid>
+                </Border>
             </Grid>
         </Border>
         </Grid>

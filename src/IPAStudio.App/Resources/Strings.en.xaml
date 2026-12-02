@@ -1371,6 +1371,11 @@
     <sys:String x:Key="L.Direct.Purchases.LoadFailed">Could not load purchases from the App Store.</sys:String>
     <sys:String x:Key="L.Direct.Purchases.UnsupportedBackend">Purchase history requires the SAP-signed Apple authentication backend (ipatool-cpp). Enable it in Settings.</sys:String>
     <sys:String x:Key="L.Direct.Purchases.Refresh">Refresh</sys:String>
+    <sys:String x:Key="L.Direct.Purchases.LoadAllConfirmTitle">Load all purchases?</sys:String>
+    <sys:String x:Key="L.Direct.Purchases.LoadAllConfirmBody">Load every purchase on the current Apple ID? This fetches full purchase history since 2008 and may take a while.</sys:String>
+    <sys:String x:Key="L.Direct.Purchases.LoadAllConfirmBtn">Load all</sys:String>
+    <sys:String x:Key="L.Direct.Purchases.DownloadSelected">Download ({0})</sys:String>
+    <sys:String x:Key="L.Direct.Purchases.ClearSelection">Clear selection</sys:String>
 
     <!-- App uninstall and cache cleanup on device -->
     <sys:String x:Key="L.OnDevice.Uninstall">Uninstall from device</sys:String>

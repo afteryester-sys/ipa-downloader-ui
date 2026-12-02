@@ -1548,6 +1548,7 @@ public sealed partial class DirectDownloadViewModel : ObservableObject, IPageAwa
     private readonly List<PurchasedApp> _allPurchasedApps = new();
     private string? _purchasesLoadedForEmail;
     private bool _allPurchasesIncludesHistory;
+    private PurchaseTimeFilter _previousFilterBeforeAllLoad = PurchaseTimeFilter.NinetyDays;
     private CancellationTokenSource? _purchasesCts;
 
     public ObservableCollection<PurchasedAppViewModel> VisiblePurchases { get; } = new();
@@ -1596,6 +1597,16 @@ public sealed partial class DirectDownloadViewModel : ObservableObject, IPageAwa
 
     [ObservableProperty]
     private string _purchasesEmptyHint = Loc.Get("L.Direct.Purchases.EmptyHint");
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsMultiSelectActive))]
+    [NotifyPropertyChangedFor(nameof(DownloadSelectedPurchasesLabel))]
+    private int _selectedPurchasesCount;
+
+    public bool IsMultiSelectActive => SelectedPurchasesCount > 1;
+
+    public string DownloadSelectedPurchasesLabel =>
+        Loc.Format("L.Direct.Purchases.DownloadSelected", SelectedPurchasesCount);
 
     private void OnAuthAccountChanged()
     {
@@ -1664,13 +1675,33 @@ public sealed partial class DirectDownloadViewModel : ObservableObject, IPageAwa
             _ => PurchaseTimeFilter.NinetyDays
         };
 
-        PurchasesFilter = next;
-        ApplyPurchasesFilter();
-
         if (next == PurchaseTimeFilter.All && _auth.IsAuthenticated && !_allPurchasesIncludesHistory)
         {
+            var confirmed = ModernDialog.Confirm(
+                Loc.Get("L.Direct.Purchases.LoadAllConfirmBody"),
+                Loc.Get("L.Direct.Purchases.LoadAllConfirmTitle"),
+                ModernDialogType.Question,
+                confirmText: Loc.Get("L.Direct.Purchases.LoadAllConfirmBtn"),
+                cancelText: Loc.Get("L.Cancel"));
+
+            if (!confirmed)
+            {
+                OnPropertyChanged(nameof(IsFilterDay));
+                OnPropertyChanged(nameof(IsFilter90Days));
+                OnPropertyChanged(nameof(IsFilterAll));
+                return Task.CompletedTask;
+            }
+
+            _previousFilterBeforeAllLoad = PurchasesFilter == PurchaseTimeFilter.All
+                ? PurchaseTimeFilter.NinetyDays
+                : PurchasesFilter;
+            PurchasesFilter = next;
+            ApplyPurchasesFilter();
             return LoadPurchasesAsync(includeAllHistory: true, forceRefresh: false);
         }
+
+        PurchasesFilter = next;
+        ApplyPurchasesFilter();
 
         if (_auth.IsAuthenticated && _allPurchasedApps.Count == 0 && !IsLoadingPurchases)
         {
@@ -1678,6 +1709,76 @@ public sealed partial class DirectDownloadViewModel : ObservableObject, IPageAwa
         }
 
         return Task.CompletedTask;
+    }
+
+    [RelayCommand]
+    private void CancelPurchasesLoad()
+    {
+        _purchasesCts?.Cancel();
+        _purchasesCts = null;
+        IsLoadingPurchases = false;
+        IsLoadingAllHistory = false;
+
+        if (PurchasesFilter == PurchaseTimeFilter.All && !_allPurchasesIncludesHistory)
+        {
+            PurchasesFilter = _previousFilterBeforeAllLoad;
+        }
+        ApplyPurchasesFilter();
+    }
+
+    public void TogglePurchaseSelection(PurchasedAppViewModel? item)
+    {
+        if (item is null) return;
+        item.IsSelected = !item.IsSelected;
+        UpdatePurchaseSelectionMetrics();
+    }
+
+    [RelayCommand]
+    private void ClearPurchaseSelection()
+    {
+        foreach (var vm in VisiblePurchases)
+        {
+            vm.IsSelected = false;
+        }
+        UpdatePurchaseSelectionMetrics();
+    }
+
+    [RelayCommand]
+    private void DownloadSelectedPurchases()
+    {
+        var selected = VisiblePurchases.Where(p => p.IsSelected).ToList();
+        if (selected.Count == 0) return;
+
+        if (!_auth.IsAuthenticated)
+        {
+            ErrorText = Str("L.Direct.NeedLogin");
+            PurchasesError = Str("L.Direct.Purchases.NeedLogin");
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(DestinationFolder))
+        {
+            BrowseFolder();
+            if (string.IsNullOrWhiteSpace(DestinationFolder))
+            {
+                ErrorText = Str("L.Direct.NeedFolder");
+                return;
+            }
+        }
+
+        foreach (var item in selected)
+        {
+            if (item.IsInQueue) continue;
+            var app = item.Model.ToAppEntry();
+            EnqueueDownload(app, item.IconUrl, item.IconImage, fileNameOverride: null);
+        }
+
+        ClearPurchaseSelection();
+    }
+
+    private void UpdatePurchaseSelectionMetrics()
+    {
+        SelectedPurchasesCount = VisiblePurchases.Count(p => p.IsSelected);
     }
 
     [RelayCommand]
@@ -1874,6 +1975,7 @@ public sealed partial class DirectDownloadViewModel : ObservableObject, IPageAwa
         }
 
         SyncPurchaseQueueFlags();
+        UpdatePurchaseSelectionMetrics();
         PurchasesSummaryText = VisiblePurchases.Count > 0
             ? Loc.Format("L.Direct.Purchases.Count", VisiblePurchases.Count)
             : "";

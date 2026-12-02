@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using IPAStudio.App.ViewModels;
@@ -15,7 +16,11 @@ public partial class DirectDownloadView : UserControl
     {
         InitializeComponent();
         DataContextChanged += OnDataContextChanged;
-        Loaded += (_, _) => SyncPurchasesPanelImmediate();
+        Loaded += (_, _) =>
+        {
+            SyncPurchasesPanelImmediate();
+            SyncBatchBarImmediate();
+        };
     }
 
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
@@ -29,13 +34,35 @@ public partial class DirectDownloadView : UserControl
             _vm.PropertyChanged += OnViewModelPropertyChanged;
 
         SyncPurchasesPanelImmediate();
+        SyncBatchBarImmediate();
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(DirectDownloadViewModel.IsPurchasesOpen) && _vm is not null)
+        if (_vm is null) return;
+
+        if (e.PropertyName == nameof(DirectDownloadViewModel.IsPurchasesOpen))
         {
             AnimatePurchasesPanel(_vm.IsPurchasesOpen);
+        }
+        else if (e.PropertyName == nameof(DirectDownloadViewModel.IsMultiSelectActive))
+        {
+            AnimateBatchBar(_vm.IsMultiSelectActive);
+        }
+    }
+
+    private void PurchaseRowButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_vm is null || sender is not FrameworkElement { Tag: PurchasedAppViewModel item })
+            return;
+
+        if ((Keyboard.Modifiers & ModifierKeys.Control) != 0)
+        {
+            _vm.TogglePurchaseSelection(item);
+        }
+        else
+        {
+            _vm.SelectPurchaseCommand.Execute(item);
         }
     }
 
@@ -115,6 +142,70 @@ public partial class DirectDownloadView : UserControl
             PurchasesPanel.BeginAnimation(MaxWidthProperty, widthAnim, HandoffBehavior.SnapshotAndReplace);
             PurchasesPanel.BeginAnimation(OpacityProperty, opacityAnim, HandoffBehavior.SnapshotAndReplace);
             PurchasesSlide.BeginAnimation(TranslateTransform.XProperty, slideAnim, HandoffBehavior.SnapshotAndReplace);
+        }
+    }
+
+    private void SyncBatchBarImmediate()
+    {
+        var active = _vm?.IsMultiSelectActive ?? false;
+        PurchasesBatchBar.BeginAnimation(OpacityProperty, null);
+        PurchasesBatchSlide.BeginAnimation(TranslateTransform.YProperty, null);
+
+        if (active)
+        {
+            PurchasesBatchBar.Visibility = Visibility.Visible;
+            PurchasesBatchBar.Opacity = 1;
+            PurchasesBatchSlide.Y = 0;
+        }
+        else
+        {
+            PurchasesBatchBar.Visibility = Visibility.Collapsed;
+            PurchasesBatchBar.Opacity = 0;
+            PurchasesBatchSlide.Y = 16;
+        }
+    }
+
+    private void AnimateBatchBar(bool show)
+    {
+        if (show)
+        {
+            PurchasesBatchBar.Visibility = Visibility.Visible;
+
+            var enterEase = new CubicEase { EasingMode = EasingMode.EaseOut };
+            var opacityAnim = new DoubleAnimation(1.0, TimeSpan.FromMilliseconds(200))
+            {
+                EasingFunction = enterEase
+            };
+            var slideAnim = new DoubleAnimation(0, TimeSpan.FromMilliseconds(220))
+            {
+                EasingFunction = enterEase
+            };
+
+            PurchasesBatchBar.BeginAnimation(OpacityProperty, opacityAnim, HandoffBehavior.SnapshotAndReplace);
+            PurchasesBatchSlide.BeginAnimation(TranslateTransform.YProperty, slideAnim, HandoffBehavior.SnapshotAndReplace);
+        }
+        else
+        {
+            var exitEase = new CubicEase { EasingMode = EasingMode.EaseIn };
+            var opacityAnim = new DoubleAnimation(0.0, TimeSpan.FromMilliseconds(140))
+            {
+                EasingFunction = exitEase
+            };
+            var slideAnim = new DoubleAnimation(14, TimeSpan.FromMilliseconds(150))
+            {
+                EasingFunction = exitEase
+            };
+
+            opacityAnim.Completed += (_, _) =>
+            {
+                if (_vm is not { IsMultiSelectActive: true })
+                {
+                    PurchasesBatchBar.Visibility = Visibility.Collapsed;
+                }
+            };
+
+            PurchasesBatchBar.BeginAnimation(OpacityProperty, opacityAnim, HandoffBehavior.SnapshotAndReplace);
+            PurchasesBatchSlide.BeginAnimation(TranslateTransform.YProperty, slideAnim, HandoffBehavior.SnapshotAndReplace);
         }
     }
 }
