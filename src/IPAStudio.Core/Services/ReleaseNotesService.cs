@@ -56,6 +56,23 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.96",
+                    date: "03.12.2026",
+                    title: "Плавная прокрутка списка покупок и кнопка повторного поиска по Wi-Fi",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "АНИМАЦИИ",
+                            "Плавная прокрутка списка покупок",
+                            "Список покупок теперь прокручивается плавно с инерцией и попиксельным скроллом на частоте монитора вместо резких рывков по элементам."),
+                        new ReleaseItem(
+                            ReleaseCategory.Feature,
+                            "УСТРОЙСТВА",
+                            "Аккуратная кнопка «Поиск по Wi-Fi» на главном экране",
+                            "В строку статуса добавлена кнопка повторного сканирования локальной сети по Wi-Fi — помогает быстро переподключить iPhone/iPad, если беспроводное соединение пропало или не определилось сразу.")
+                    }),
+                new ReleaseNote(
                     version: "1.8.95",
                     date: "03.12.2026",
                     title: "Подтверждение и отмена загрузки всех покупок, а также Ctrl-выделение нескольких приложений",
@@ -1045,6 +1062,23 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.96",
+                date: "12/03/2026",
+                title: "Smooth Purchases List Scrolling and Wi-Fi Device Rescan Button",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "MOTION",
+                        "Smooth Inertia Scrolling for Purchases",
+                        "Added frame-rate-independent pixel-based smooth scrolling to the Purchases list instead of abrupt item-by-item jumps."),
+                    new ReleaseItem(
+                        ReleaseCategory.Feature,
+                        "DEVICES",
+                        "Compact Wi-Fi Rescan Button on Home Screen",
+                        "Added a Wi-Fi rescan button in the top status bar to immediately re-run mDNS/Bonjour device discovery when a wireless iPhone/iPad fails to appear automatically.")
+                }),
             new ReleaseNote(
                 version: "1.8.95",
                 date: "12/03/2026",

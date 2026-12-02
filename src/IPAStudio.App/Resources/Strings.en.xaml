@@ -1376,6 +1376,11 @@
     <sys:String x:Key="L.Direct.Purchases.LoadAllConfirmBtn">Load all</sys:String>
     <sys:String x:Key="L.Direct.Purchases.DownloadSelected">Download ({0})</sys:String>
     <sys:String x:Key="L.Direct.Purchases.ClearSelection">Clear selection</sys:String>
+    <sys:String x:Key="L.Devices.RescanWifi">Scan Wi-Fi</sys:String>
+    <sys:String x:Key="L.Devices.RescanWifiHint">Rescan local network for iPhone/iPad over Wi-Fi</sys:String>
+    <sys:String x:Key="L.Devices.ScanningWifi">Scanning Wi-Fi…</sys:String>
+    <sys:String x:Key="L.Devices.WifiScanFound">Wi-Fi devices found: {0}</sys:String>
+    <sys:String x:Key="L.Devices.WifiScanNone">No Wi-Fi devices found</sys:String>
 
     <!-- App uninstall and cache cleanup on device -->
     <sys:String x:Key="L.OnDevice.Uninstall">Uninstall from device</sys:String>

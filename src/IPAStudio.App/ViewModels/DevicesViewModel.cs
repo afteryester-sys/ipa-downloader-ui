@@ -163,6 +163,9 @@ public sealed partial class DevicesViewModel : ObservableObject, IPageAware
     [ObservableProperty]
     private bool _hasDevices;
 
+    [ObservableProperty]
+    private bool _isScanningWifi;
+
     public DevicesViewModel(
         DeviceService devices, CatalogService catalog, AuthService auth, InstallService install, StatisticsService stats)
     {
@@ -251,6 +254,38 @@ public sealed partial class DevicesViewModel : ObservableObject, IPageAware
 
     [RelayCommand]
     private void OpenDirectDownload() => _navigator?.GoTo(Page.DirectDownload);
+
+    [RelayCommand]
+    private async Task RescanWifiAsync()
+    {
+        if (IsScanningWifi) return;
+        IsScanningWifi = true;
+        try
+        {
+            _devices.StartMonitoring();
+            await _devices.PollOnceAsync(quiet: false).ConfigureAwait(true);
+            await Task.Delay(500).ConfigureAwait(true);
+            await _devices.PollOnceAsync(quiet: false).ConfigureAwait(true);
+
+            var wifiCount = _devices.ConnectedDevices.Count(d => d.IsNetworkLink);
+            var message = wifiCount > 0
+                ? Loc.Format("L.Devices.WifiScanFound", wifiCount)
+                : Loc.Get("L.Devices.WifiScanNone");
+
+            if (System.Windows.Application.Current?.MainWindow?.DataContext is ShellViewModel shell)
+            {
+                shell.ShowToast(Loc.Get("L.Devices.RescanWifi"), message, wifiCount > 0 ? "✓" : "ℹ");
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn($"Manual Wi-Fi rescan failed: {ex.Message}");
+        }
+        finally
+        {
+            IsScanningWifi = false;
+        }
+    }
 
     [RelayCommand]
     private void OpenFirmware() => _navigator?.GoTo(Page.Firmware);

@@ -4,6 +4,7 @@
              xmlns:conv="clr-namespace:IPAStudio.App.Converters">
     <UserControl.Resources>
         <conv:BoolToVisibilityConverter x:Key="BoolToVis" />
+        <conv:InverseBoolConverter x:Key="InverseBool" />
         <conv:BatteryToBrushConverter x:Key="BatteryBrush" />
         <!-- Declared here rather than relying on MainWindow's copy: this view is also
              loaded on its own, and a StaticResource must resolve within this file. -->
@@ -176,14 +177,39 @@
                     <TextBlock Text="{DynamicResource L.Devices.CatalogApps}"
                                Style="{StaticResource Text.Caption}" VerticalAlignment="Center" />
                 </StackPanel>
-                <!-- Loading progress (right-aligned) -->
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center"
-                            Visibility="{Binding IsCatalogLoading, Converter={StaticResource BoolToVis}}">
-                    <ProgressBar Style="{StaticResource Progress.Slim}" Width="120"
-                                 Value="{Binding CatalogLoadProgress, Mode=OneWay}" Maximum="100"
-                                 VerticalAlignment="Center" Margin="0,0,10,0" />
-                    <TextBlock Text="{DynamicResource L.Loading}"
-                               Style="{StaticResource Text.Caption}" VerticalAlignment="Center" />
+                <!-- Right side: catalog loading progress + compact Wi-Fi rescan button -->
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,14,0"
+                                Visibility="{Binding IsCatalogLoading, Converter={StaticResource BoolToVis}}">
+                        <ProgressBar Style="{StaticResource Progress.Slim}" Width="120"
+                                     Value="{Binding CatalogLoadProgress, Mode=OneWay}" Maximum="100"
+                                     VerticalAlignment="Center" Margin="0,0,10,0" />
+                        <TextBlock Text="{DynamicResource L.Loading}"
+                                   Style="{StaticResource Text.Caption}" VerticalAlignment="Center" />
+                    </StackPanel>
+
+                    <Button Style="{StaticResource Button.Ghost}" Padding="10,5"
+                            Command="{Binding RescanWifiCommand}"
+                            IsEnabled="{Binding IsScanningWifi, Converter={StaticResource InverseBool}}"
+                            ToolTip="{DynamicResource L.Devices.RescanWifiHint}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE701;" FontFamily="Segoe MDL2 Assets" FontSize="12"
+                                       Foreground="{DynamicResource Brush.Accent}"
+                                       VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <TextBlock VerticalAlignment="Center" FontSize="12">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Text" Value="{DynamicResource L.Devices.RescanWifi}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsScanningWifi}" Value="True">
+                                                <Setter Property="Text" Value="{DynamicResource L.Devices.ScanningWifi}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </StackPanel>
+                    </Button>
                 </StackPanel>
             </Grid>
         </Border>

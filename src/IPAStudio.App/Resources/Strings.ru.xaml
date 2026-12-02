@@ -1374,6 +1374,11 @@
     <sys:String x:Key="L.Direct.Purchases.LoadAllConfirmBtn">Загрузить все</sys:String>
     <sys:String x:Key="L.Direct.Purchases.DownloadSelected">Скачать ({0})</sys:String>
     <sys:String x:Key="L.Direct.Purchases.ClearSelection">Снять выделение</sys:String>
+    <sys:String x:Key="L.Devices.RescanWifi">Поиск по Wi-Fi</sys:String>
+    <sys:String x:Key="L.Devices.RescanWifiHint">Повторить поиск iPhone/iPad в локальной сети по Wi-Fi</sys:String>
+    <sys:String x:Key="L.Devices.ScanningWifi">Поиск по Wi-Fi…</sys:String>
+    <sys:String x:Key="L.Devices.WifiScanFound">По Wi-Fi найдено устройств: {0}</sys:String>
+    <sys:String x:Key="L.Devices.WifiScanNone">Устройства по Wi-Fi не найдены</sys:String>
 
     <!-- Удаление приложений и очистка кэша на устройстве -->
     <sys:String x:Key="L.OnDevice.Uninstall">Удалить с устройства</sys:String>
