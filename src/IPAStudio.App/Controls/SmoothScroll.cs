@@ -1,4 +1,4 @@
-using System.Diagnostics;
+using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -7,7 +7,7 @@ using System.Windows.Media;
 namespace IPAStudio.App.Controls;
 
 /// <summary>
-/// Attached behavior that adds 60/120fps eased smooth mouse-wheel scrolling
+/// Attached behavior that adds silky, monitor-synced smooth mouse-wheel scrolling
 /// to any <see cref="ListBox"/> or <see cref="ScrollViewer"/>.
 /// </summary>
 public static class SmoothScroll
@@ -64,6 +64,11 @@ public static class SmoothScroll
         var sv = element as ScrollViewer ?? FindScrollViewer(element);
         if (sv is null) return;
 
+        // Disable item-based logical scrolling so ScrollToVerticalOffset operates
+        // in true sub-pixel device-independent pixels without VirtualizingStackPanel snapping.
+        if (sv.CanContentScroll)
+            sv.CanContentScroll = false;
+
         var state = new ScrollState(element, sv);
         element.SetValue(StateProperty, state);
     }
@@ -94,11 +99,10 @@ public static class SmoothScroll
     {
         private readonly FrameworkElement _host;
         private readonly ScrollViewer _sv;
-        private readonly Stopwatch _clock = Stopwatch.StartNew();
 
         private double _targetOffset;
         private double _currentOffset;
-        private double _lastFrameTime;
+        private TimeSpan _lastRenderTime = TimeSpan.Zero;
         private bool _isAnimating;
         private bool _isProgrammaticScroll;
 
@@ -125,8 +129,8 @@ public static class SmoothScroll
                 _targetOffset = _sv.VerticalOffset;
             }
 
-            // ~102px per standard 120-delta notch, clamped to valid scroll bounds
-            var step = e.Delta * 0.85;
+            // Smooth ~110px per standard wheel notch with inertia accumulation
+            var step = e.Delta * 0.92;
             _targetOffset = Math.Clamp(_targetOffset - step, 0, _sv.ScrollableHeight);
 
             StartAnimation();
@@ -136,7 +140,6 @@ public static class SmoothScroll
         {
             if (_isProgrammaticScroll) return;
 
-            // User dragged the scrollbar thumb or list size changed externally
             if (!_isAnimating || Math.Abs(e.ExtentHeightChange) > 0.1 || Math.Abs(e.ViewportHeightChange) > 0.1)
             {
                 _currentOffset = _sv.VerticalOffset;
@@ -148,7 +151,7 @@ public static class SmoothScroll
         {
             if (_isAnimating) return;
             _isAnimating = true;
-            _lastFrameTime = _clock.Elapsed.TotalSeconds;
+            _lastRenderTime = TimeSpan.Zero;
             CompositionTarget.Rendering += OnRendering;
         }
 
@@ -161,15 +164,21 @@ public static class SmoothScroll
 
         private void OnRendering(object? sender, EventArgs e)
         {
-            var now = _clock.Elapsed.TotalSeconds;
-            var dt = Math.Clamp(now - _lastFrameTime, 0.001, 0.05);
-            _lastFrameTime = now;
+            if (e is not RenderingEventArgs args) return;
 
-            // Frame-rate independent exponential smoothing (silky on 60Hz, 120Hz, 144Hz+)
-            var factor = 1.0 - Math.Exp(-14.0 * dt);
+            // WPF can raise Rendering twice for the same frame timestamp; skip duplicate ticks.
+            if (_lastRenderTime == args.RenderingTime) return;
+
+            var dt = _lastRenderTime == TimeSpan.Zero
+                ? 1.0 / 60.0
+                : Math.Clamp((args.RenderingTime - _lastRenderTime).TotalSeconds, 0.001, 0.05);
+            _lastRenderTime = args.RenderingTime;
+
+            // Smooth exponential glide (~9.5 damping gives a fluid, non-snappy deceleration)
+            var factor = 1.0 - Math.Exp(-9.5 * dt);
             _currentOffset += (_targetOffset - _currentOffset) * factor;
 
-            if (Math.Abs(_targetOffset - _currentOffset) < 0.35)
+            if (Math.Abs(_targetOffset - _currentOffset) < 0.25)
             {
                 _currentOffset = _targetOffset;
                 ApplyOffset(_currentOffset);

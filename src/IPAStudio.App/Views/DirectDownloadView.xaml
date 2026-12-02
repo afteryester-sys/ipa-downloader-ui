@@ -1101,9 +1101,7 @@
                     <ListBox ItemsSource="{Binding VisiblePurchases}"
                              Background="Transparent" BorderThickness="0"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                             VirtualizingPanel.IsVirtualizing="True"
-                             VirtualizingPanel.VirtualizationMode="Standard"
-                             VirtualizingPanel.ScrollUnit="Pixel"
+                             ScrollViewer.CanContentScroll="False"
                              ctrl:SmoothScroll.IsEnabled="True">
                         <ListBox.Style>
                             <Style TargetType="ListBox">
@@ -1351,12 +1349,12 @@
                     </ListBox>
                 </Grid>
 
-                <!-- Multi-select Batch Action Bar (appears when >1 purchase is Ctrl-selected) -->
+                <!-- Multi-select Batch Action Bar (appears smoothly when >=1 purchase is Ctrl-selected) -->
                 <Border x:Name="PurchasesBatchBar" Grid.Row="5"
-                        Margin="0,10,0,0" Padding="10" CornerRadius="12"
+                        MaxHeight="0" Margin="0,10,0,0" Padding="10" CornerRadius="12"
                         Background="{DynamicResource Brush.Background}"
                         BorderBrush="{DynamicResource Brush.Accent}" BorderThickness="1"
-                        Opacity="0" Visibility="Collapsed">
+                        ClipToBounds="True" Opacity="0" Visibility="Collapsed">
                     <Border.RenderTransform>
                         <TranslateTransform x:Name="PurchasesBatchSlide" Y="16" />
                     </Border.RenderTransform>

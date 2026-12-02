@@ -1603,7 +1603,7 @@ public sealed partial class DirectDownloadViewModel : ObservableObject, IPageAwa
     [NotifyPropertyChangedFor(nameof(DownloadSelectedPurchasesLabel))]
     private int _selectedPurchasesCount;
 
-    public bool IsMultiSelectActive => SelectedPurchasesCount > 1;
+    public bool IsMultiSelectActive => SelectedPurchasesCount > 0;
 
     public string DownloadSelectedPurchasesLabel =>
         Loc.Format("L.Direct.Purchases.DownloadSelected", SelectedPurchasesCount);

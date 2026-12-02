@@ -148,20 +148,23 @@ public partial class DirectDownloadView : UserControl
     private void SyncBatchBarImmediate()
     {
         var active = _vm?.IsMultiSelectActive ?? false;
+        PurchasesBatchBar.BeginAnimation(MaxHeightProperty, null);
         PurchasesBatchBar.BeginAnimation(OpacityProperty, null);
         PurchasesBatchSlide.BeginAnimation(TranslateTransform.YProperty, null);
 
         if (active)
         {
             PurchasesBatchBar.Visibility = Visibility.Visible;
+            PurchasesBatchBar.MaxHeight = 76;
             PurchasesBatchBar.Opacity = 1;
             PurchasesBatchSlide.Y = 0;
         }
         else
         {
             PurchasesBatchBar.Visibility = Visibility.Collapsed;
+            PurchasesBatchBar.MaxHeight = 0;
             PurchasesBatchBar.Opacity = 0;
-            PurchasesBatchSlide.Y = 16;
+            PurchasesBatchSlide.Y = 12;
         }
     }
 
@@ -172,6 +175,10 @@ public partial class DirectDownloadView : UserControl
             PurchasesBatchBar.Visibility = Visibility.Visible;
 
             var enterEase = new CubicEase { EasingMode = EasingMode.EaseOut };
+            var heightAnim = new DoubleAnimation(76, TimeSpan.FromMilliseconds(220))
+            {
+                EasingFunction = enterEase
+            };
             var opacityAnim = new DoubleAnimation(1.0, TimeSpan.FromMilliseconds(200))
             {
                 EasingFunction = enterEase
@@ -181,22 +188,27 @@ public partial class DirectDownloadView : UserControl
                 EasingFunction = enterEase
             };
 
+            PurchasesBatchBar.BeginAnimation(MaxHeightProperty, heightAnim, HandoffBehavior.SnapshotAndReplace);
             PurchasesBatchBar.BeginAnimation(OpacityProperty, opacityAnim, HandoffBehavior.SnapshotAndReplace);
             PurchasesBatchSlide.BeginAnimation(TranslateTransform.YProperty, slideAnim, HandoffBehavior.SnapshotAndReplace);
         }
         else
         {
             var exitEase = new CubicEase { EasingMode = EasingMode.EaseIn };
-            var opacityAnim = new DoubleAnimation(0.0, TimeSpan.FromMilliseconds(140))
+            var heightAnim = new DoubleAnimation(0, TimeSpan.FromMilliseconds(160))
             {
                 EasingFunction = exitEase
             };
-            var slideAnim = new DoubleAnimation(14, TimeSpan.FromMilliseconds(150))
+            var opacityAnim = new DoubleAnimation(0.0, TimeSpan.FromMilliseconds(130))
+            {
+                EasingFunction = exitEase
+            };
+            var slideAnim = new DoubleAnimation(12, TimeSpan.FromMilliseconds(150))
             {
                 EasingFunction = exitEase
             };
 
-            opacityAnim.Completed += (_, _) =>
+            heightAnim.Completed += (_, _) =>
             {
                 if (_vm is not { IsMultiSelectActive: true })
                 {
@@ -204,6 +216,7 @@ public partial class DirectDownloadView : UserControl
                 }
             };
 
+            PurchasesBatchBar.BeginAnimation(MaxHeightProperty, heightAnim, HandoffBehavior.SnapshotAndReplace);
             PurchasesBatchBar.BeginAnimation(OpacityProperty, opacityAnim, HandoffBehavior.SnapshotAndReplace);
             PurchasesBatchSlide.BeginAnimation(TranslateTransform.YProperty, slideAnim, HandoffBehavior.SnapshotAndReplace);
         }

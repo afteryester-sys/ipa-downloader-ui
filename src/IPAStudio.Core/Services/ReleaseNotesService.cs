@@ -56,6 +56,23 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.98",
+                    date: "03.12.2026",
+                    title: "Исправление плавной прокрутки, мгновенное мультивыделение от 1 элемента и плавная панель действий",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "АНИМАЦИИ",
+                            "По-настоящему плавная прокрутка без рывков",
+                            "Отключена логическая пошаговая прокрутка контейнеров (CanContentScroll=False) и добавлена синхронизация с реальной меткой кадра WPF, что полностью убрало дёрганье при скролле списка покупок."),
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "ПОКУПКИ",
+                            "Активация панели выделения уже с 1 приложения и плавный выезд",
+                            "Панель пакетных действий («Скачать (N)» и «Снять выделение») теперь появляется уже при выделении первого приложения через Ctrl и плавно раздвигает высоту без скачка интерфейса.")
+                    }),
+                new ReleaseNote(
                     version: "1.8.97",
                     date: "03.12.2026",
                     title: "Автоматическая загрузка обновлений в настройках и ускоренная проверка новых версий",
@@ -1079,6 +1096,23 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.98",
+                date: "12/03/2026",
+                title: "True Sub-Pixel Smooth Scrolling, Single-Item Multi-Select Activation, and Smooth Batch Bar",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "MOTION",
+                        "Eliminated Jitter in Smooth Purchases Scrolling",
+                        "Disabled logical item-aligned scrolling (CanContentScroll=False) and synced SmoothScroll to RenderingEventArgs.RenderingTime for true sub-pixel fluid scrolling."),
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "PURCHASES",
+                        "Batch Bar Opens on First Ctrl-Selected App with Smooth Height Transition",
+                        "Multi-select mode now activates on >=1 selected app and animates MaxHeight alongside opacity and vertical slide to eliminate any layout snap.")
+                }),
             new ReleaseNote(
                 version: "1.8.97",
                 date: "12/03/2026",
