@@ -613,6 +613,12 @@
                                  Value="{Binding UpdateProgress}" Margin="0,0,0,12"
                                  Visibility="{Binding IsDownloadingUpdate, Converter={StaticResource BoolToVis}}" />
 
+                    <CheckBox Style="{StaticResource Check.Base}"
+                              Content="{DynamicResource L.Settings.Updates.AutoDownload}"
+                              ToolTip="{DynamicResource L.Settings.Updates.AutoDownloadHint}"
+                              IsChecked="{Binding AutoDownloadUpdates}"
+                              Margin="0,0,0,12" />
+
                     <StackPanel Orientation="Horizontal">
                         <Button Content="{DynamicResource L.Update.Check}" Style="{StaticResource Button.Secondary}"
                                 Command="{Binding CheckUpdateCommand}" IsEnabled="{Binding IsUpdateBusy, Converter={StaticResource InverseBool}}"

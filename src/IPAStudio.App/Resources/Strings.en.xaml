@@ -1381,6 +1381,8 @@
     <sys:String x:Key="L.Devices.ScanningWifi">Scanning Wi-Fi…</sys:String>
     <sys:String x:Key="L.Devices.WifiScanFound">Wi-Fi devices found: {0}</sys:String>
     <sys:String x:Key="L.Devices.WifiScanNone">No Wi-Fi devices found</sys:String>
+    <sys:String x:Key="L.Settings.Updates.AutoDownload">Automatically download updates</sys:String>
+    <sys:String x:Key="L.Settings.Updates.AutoDownloadHint">Download the installer in the background when a new version is found. Installation still requires your click.</sys:String>
 
     <!-- App uninstall and cache cleanup on device -->
     <sys:String x:Key="L.OnDevice.Uninstall">Uninstall from device</sys:String>

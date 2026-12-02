@@ -167,8 +167,8 @@ public sealed partial class UpdaterViewModel : ObservableObject
 
     private System.Windows.Threading.DispatcherTimer? _autoCheckTimer;
 
-    /// <summary>Once an hour. Releases appear a few times a day at most.</summary>
-    private static readonly TimeSpan AutoCheckInterval = TimeSpan.FromHours(1);
+    /// <summary>Every 15 minutes so newly published releases are discovered promptly.</summary>
+    private static readonly TimeSpan AutoCheckInterval = TimeSpan.FromMinutes(15);
 
     /// <summary>
     /// Delay before the first look. Gives the UI and devices time to settle before checking for updates.
@@ -235,6 +235,11 @@ public sealed partial class UpdaterViewModel : ObservableObject
                 $"{latest.Major}.{latest.Minor}.{latest.Build}");
             AppLog.Info($"Automatic check found update {latest.Major}.{latest.Minor}.{latest.Build}.");
             UpdateFound?.Invoke(latest);
+
+            if (_settings.Current.AutoDownloadUpdates && !IsBusy && !UpdateReady)
+            {
+                _ = DownloadAsync();
+            }
             return true;
         }
         catch (Exception ex)

@@ -443,6 +443,11 @@ public sealed class AppSettings
     public bool TaskCompletionNotificationsEnabled { get; set; } = true;
 
     /// <summary>
+    /// Automatically downloads new app updates in the background when found (installation still requires user click).
+    /// </summary>
+    public bool AutoDownloadUpdates { get; set; } = false;
+
+    /// <summary>
     /// Color mode for the Windows taskbar progress indicator: "green" (default Windows system progress) or "amber" (warm accent progress).
     /// </summary>
     public string TaskbarProgressColorMode { get; set; } = "green";

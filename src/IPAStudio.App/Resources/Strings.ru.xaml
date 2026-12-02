@@ -1379,6 +1379,8 @@
     <sys:String x:Key="L.Devices.ScanningWifi">Поиск по Wi-Fi…</sys:String>
     <sys:String x:Key="L.Devices.WifiScanFound">По Wi-Fi найдено устройств: {0}</sys:String>
     <sys:String x:Key="L.Devices.WifiScanNone">Устройства по Wi-Fi не найдены</sys:String>
+    <sys:String x:Key="L.Settings.Updates.AutoDownload">Автоматически скачивать обновления</sys:String>
+    <sys:String x:Key="L.Settings.Updates.AutoDownloadHint">Скачивать установщик в фоне при выходе новой версии. Установка по-прежнему запускается вручную.</sys:String>
 
     <!-- Удаление приложений и очистка кэша на устройстве -->
     <sys:String x:Key="L.OnDevice.Uninstall">Удалить с устройства</sys:String>

@@ -172,6 +172,16 @@ public sealed partial class SettingsViewModel : ObservableObject, IPageAware
     private bool _taskCompletionNotificationsEnabled;
 
     [ObservableProperty]
+    private bool _autoDownloadUpdates;
+
+    partial void OnAutoDownloadUpdatesChanged(bool value)
+    {
+        if (_settings.Current.AutoDownloadUpdates == value) return;
+        _settings.Current.AutoDownloadUpdates = value;
+        _settings.Save();
+    }
+
+    [ObservableProperty]
     private string _taskbarProgressColorMode = "green";
 
     public bool IsTaskbarColorGreen
@@ -609,6 +619,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IPageAware
         MaxParallelDownloads = _settings.Current.MaxParallelDownloads;
         MultitaskingEnabled = _settings.Current.MultitaskingEnabled;
         TaskCompletionNotificationsEnabled = _settings.Current.TaskCompletionNotificationsEnabled;
+        AutoDownloadUpdates = _settings.Current.AutoDownloadUpdates;
         MaxParallelInstallsPerDevice = _settings.Current.MaxParallelInstallsPerDevice;
         AccountEmail = _auth.CurrentAccount?.Email ?? "";
         ToolsFolder = _tools.ToolsRoot;
@@ -948,6 +959,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IPageAware
         _settings.Current.MaxParallelDownloads = Math.Clamp(MaxParallelDownloads, 1, 6);
         _settings.Current.MultitaskingEnabled = MultitaskingEnabled;
         _settings.Current.TaskCompletionNotificationsEnabled = TaskCompletionNotificationsEnabled;
+        _settings.Current.AutoDownloadUpdates = AutoDownloadUpdates;
         _settings.Current.MaxParallelInstallsPerDevice = Math.Clamp(MaxParallelInstallsPerDevice, 1, 4);
         _settings.Current.InstallMode = InstallMode;
         _settings.Current.ResumeMode = ResumeMode;

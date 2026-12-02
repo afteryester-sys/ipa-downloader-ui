@@ -56,6 +56,23 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.97",
+                    date: "03.12.2026",
+                    title: "Автоматическая загрузка обновлений в настройках и ускоренная проверка новых версий",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Feature,
+                            "ОБНОВЛЕНИЯ",
+                            "Опция «Автоматически скачивать обновления» в настройках",
+                            "В разделе «Обновления» появилась галочка для фонового скачивания установщика сразу при обнаружении новой версии. Установка по-прежнему требует вашего нажатия на кнопку."),
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "ОБНОВЛЕНИЯ",
+                            "Более частая фоновая проверка обновлений",
+                            "Интервал автоматической проверки новых релизов на GitHub сокращён с 1 часа до 15 минут (плюс проверка через 6 секунд после запуска приложения).")
+                    }),
+                new ReleaseNote(
                     version: "1.8.96",
                     date: "03.12.2026",
                     title: "Плавная прокрутка списка покупок и кнопка повторного поиска по Wi-Fi",
@@ -1062,6 +1079,23 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.97",
+                date: "12/03/2026",
+                title: "Auto-Download Updates Setting & Faster Background Update Checks",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Feature,
+                        "UPDATES",
+                        "Automatically Download Updates Option in Settings",
+                        "Added an opt-in checkbox in Settings under Updates to download new installer builds in the background as soon as they are detected. Installation still requires clicking the Install button."),
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "UPDATES",
+                        "Faster Background Update Polling",
+                        "Reduced background GitHub release polling interval from 1 hour to 15 minutes (in addition to the initial check 6 seconds after launch).")
+                }),
             new ReleaseNote(
                 version: "1.8.96",
                 date: "12/03/2026",
