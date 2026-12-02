@@ -36,12 +36,16 @@ public static class SmoothScroll
         if ((bool)e.NewValue)
         {
             element.Loaded += OnElementLoaded;
+            element.IsVisibleChanged += OnElementIsVisibleChanged;
+            element.PreviewMouseWheel += OnElementLazyMouseWheel;
             element.Unloaded += OnElementUnloaded;
             if (element.IsLoaded) Attach(element);
         }
         else
         {
             element.Loaded -= OnElementLoaded;
+            element.IsVisibleChanged -= OnElementIsVisibleChanged;
+            element.PreviewMouseWheel -= OnElementLazyMouseWheel;
             element.Unloaded -= OnElementUnloaded;
             Detach(element);
         }
@@ -52,25 +56,49 @@ public static class SmoothScroll
         if (sender is FrameworkElement element) Attach(element);
     }
 
+    private static void OnElementIsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (sender is FrameworkElement element && element.IsVisible)
+        {
+            element.Dispatcher.BeginInvoke(() => Attach(element));
+        }
+    }
+
+    private static void OnElementLazyMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (sender is not FrameworkElement element) return;
+        if (element.GetValue(StateProperty) is ScrollState state)
+        {
+            state.HandleMouseWheel(e);
+            return;
+        }
+
+        if (Attach(element) && element.GetValue(StateProperty) is ScrollState attached)
+        {
+            attached.HandleMouseWheel(e);
+        }
+    }
+
     private static void OnElementUnloaded(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement element) Detach(element);
     }
 
-    private static void Attach(FrameworkElement element)
+    private static bool Attach(FrameworkElement element)
     {
-        if (element.GetValue(StateProperty) is ScrollState) return;
+        if (element.GetValue(StateProperty) is ScrollState) return true;
 
         var sv = element as ScrollViewer ?? FindScrollViewer(element);
-        if (sv is null) return;
+        if (sv is null) return false;
 
         // Disable item-based logical scrolling so ScrollToVerticalOffset operates
         // in true sub-pixel device-independent pixels without VirtualizingStackPanel snapping.
         if (sv.CanContentScroll)
             sv.CanContentScroll = false;
 
-        var state = new ScrollState(element, sv);
+        var state = new ScrollState(sv);
         element.SetValue(StateProperty, state);
+        return true;
     }
 
     private static void Detach(FrameworkElement element)
@@ -97,7 +125,6 @@ public static class SmoothScroll
 
     private sealed class ScrollState : IDisposable
     {
-        private readonly FrameworkElement _host;
         private readonly ScrollViewer _sv;
 
         private double _targetOffset;
@@ -106,18 +133,15 @@ public static class SmoothScroll
         private bool _isAnimating;
         private bool _isProgrammaticScroll;
 
-        public ScrollState(FrameworkElement host, ScrollViewer sv)
+        public ScrollState(ScrollViewer sv)
         {
-            _host = host;
             _sv = sv;
             _currentOffset = sv.VerticalOffset;
             _targetOffset = sv.VerticalOffset;
-
-            _host.PreviewMouseWheel += OnPreviewMouseWheel;
             _sv.ScrollChanged += OnScrollChanged;
         }
 
-        private void OnPreviewMouseWheel(object sender, MouseWheelEventArgs e)
+        public void HandleMouseWheel(MouseWheelEventArgs e)
         {
             if (_sv.ScrollableHeight <= 0 || e.Delta == 0) return;
 
@@ -205,7 +229,6 @@ public static class SmoothScroll
         public void Dispose()
         {
             StopAnimation();
-            _host.PreviewMouseWheel -= OnPreviewMouseWheel;
             _sv.ScrollChanged -= OnScrollChanged;
         }
     }

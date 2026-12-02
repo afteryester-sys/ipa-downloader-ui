@@ -56,6 +56,18 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.99",
+                    date: "03.12.2026",
+                    title: "Исправление подключения плавной прокрутки на скрытых панелях",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "АНИМАЦИИ",
+                            "Плавная прокрутка списка покупок теперь гарантированно активируется",
+                            "Исправлена ошибка, из-за которой SmoothScroll не подключался к списку внутри изначально скрытой боковой панели «Покупки». Теперь прокрутка инициализируется при показе панели и первом прокручивании колесом мыши.")
+                    }),
+                new ReleaseNote(
                     version: "1.8.98",
                     date: "03.12.2026",
                     title: "Исправление плавной прокрутки, мгновенное мультивыделение от 1 элемента и плавная панель действий",
@@ -1096,6 +1108,18 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.99",
+                date: "12/03/2026",
+                title: "Fix SmoothScroll Attachment on Initially Collapsed Panels",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "MOTION",
+                        "Guaranteed SmoothScroll Attachment in Purchases Panel",
+                        "Fixed SmoothScroll failing to locate the internal ScrollViewer when the Purchases panel starts Collapsed; it now attaches on visibility change and first wheel event.")
+                }),
             new ReleaseNote(
                 version: "1.8.98",
                 date: "12/03/2026",
