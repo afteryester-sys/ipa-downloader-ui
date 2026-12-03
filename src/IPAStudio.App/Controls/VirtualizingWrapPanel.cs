@@ -704,7 +704,7 @@ public class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
     {
         var max = Math.Max(0, _extent.Height - _viewport.Height);
         var clamped = Math.Max(0, Math.Min(offset, max));
-        if (Math.Abs(clamped - _verticalOffset) < 0.5) return;
+        if (Math.Abs(clamped - _verticalOffset) < 0.05) return;
 
         _verticalOffset = clamped;
         // Re-measure rather than only re-arrange: a new range must be realised.

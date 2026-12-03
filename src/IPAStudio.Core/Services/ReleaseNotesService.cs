@@ -56,6 +56,18 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.100",
+                    date: "04.12.2026",
+                    title: "Плавная инерционная прокрутка во всех списках и разделах программы",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "АНИМАЦИИ",
+                            "Глобальная плавная прокрутка во всей программе",
+                            "Плавный попиксельный скролл с инерцией (SmoothScroll) подключён ко всем спискам, плиточным галереям и прокручиваемым экранам приложения (На устройстве, Каталог, Фото, Очередь, Настройки, Статистика и др.) с полным сохранением виртуализации на больших списках.")
+                    }),
+                new ReleaseNote(
                     version: "1.8.99",
                     date: "03.12.2026",
                     title: "Исправление подключения плавной прокрутки на скрытых панелях",
@@ -1108,6 +1120,18 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.100",
+                date: "12/04/2026",
+                title: "Global Smooth Inertia Scrolling Across All Lists and Views",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "MOTION",
+                        "App-Wide Smooth Scrolling with Preserved Virtualization",
+                        "Enabled smooth monitor-synced scrolling globally for all ListBox, ListView, and ScrollViewer controls across the entire app while preserving UI virtualization for large photo and app lists.")
+                }),
             new ReleaseNote(
                 version: "1.8.99",
                 date: "12/03/2026",

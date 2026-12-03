@@ -1,5 +1,6 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:ctrl="clr-namespace:IPAStudio.App.Controls">
 
     <!-- ============ Palette ============
          Color + brush resources live in Palette.Dark.xaml / Palette.Light.xaml and
@@ -55,6 +56,19 @@
         <Setter Property="FontFamily" Value="{StaticResource Font.Body}" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+    </Style>
+
+    <!-- ============ Smooth scrolling for all ListBox, ListView & ScrollViewer controls ============ -->
+    <Style TargetType="ListBox">
+        <Setter Property="ctrl:SmoothScroll.IsEnabled" Value="True" />
+    </Style>
+
+    <Style TargetType="ListView">
+        <Setter Property="ctrl:SmoothScroll.IsEnabled" Value="True" />
+    </Style>
+
+    <Style TargetType="ScrollViewer">
+        <Setter Property="ctrl:SmoothScroll.IsEnabled" Value="True" />
     </Style>
 
     <!-- ============ Buttons ============ -->

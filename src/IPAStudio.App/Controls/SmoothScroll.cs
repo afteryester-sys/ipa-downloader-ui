@@ -1,6 +1,7 @@
 using System;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 
@@ -8,7 +9,8 @@ namespace IPAStudio.App.Controls;
 
 /// <summary>
 /// Attached behavior that adds silky, monitor-synced smooth mouse-wheel scrolling
-/// to any <see cref="ListBox"/> or <see cref="ScrollViewer"/>.
+/// to any <see cref="ListBox"/>, <see cref="ListView"/>, or <see cref="ScrollViewer"/>.
+/// Preserves UI virtualization on large virtualized lists by switching them to pixel-unit scrolling.
 /// </summary>
 public static class SmoothScroll
 {
@@ -88,13 +90,26 @@ public static class SmoothScroll
     {
         if (element.GetValue(StateProperty) is ScrollState) return true;
 
+        if (element is ScrollViewer svDirect &&
+            svDirect.TemplatedParent is TextBoxBase or PasswordBox or ComboBox or ListBox or ListView)
+        {
+            return false;
+        }
+
         var sv = element as ScrollViewer ?? FindScrollViewer(element);
         if (sv is null) return false;
 
-        // Disable item-based logical scrolling so ScrollToVerticalOffset operates
-        // in true sub-pixel device-independent pixels without VirtualizingStackPanel snapping.
-        if (sv.CanContentScroll)
+        if (element is ItemsControl && VirtualizingPanel.GetIsVirtualizing(element))
+        {
+            // Keep UI virtualization intact for huge lists (Photos, AppPicker, DeviceLog),
+            // while ensuring VirtualizingStackPanel scrolls in device-independent pixels.
+            VirtualizingPanel.SetScrollUnit(element, ScrollUnit.Pixel);
+        }
+        else if (sv.CanContentScroll)
+        {
+            // Non-virtualized lists / ScrollViewers operate in true sub-pixel scrolling.
             sv.CanContentScroll = false;
+        }
 
         var state = new ScrollState(sv);
         element.SetValue(StateProperty, state);
