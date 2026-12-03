@@ -56,6 +56,18 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.101",
+                    date: "04.12.2026",
+                    title: "Плавный переезжающий слайд-индикатор на сегментированных переключателях",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "АНИМАЦИИ",
+                            "Плавный слайд-индикатор на вкладках периодов и фильтров",
+                            "Добавлен прерываемый плавный переезд подсветки (SegmentedSlider) при переключении вкладок в «Статистике» (Сегодня / 7 дней / Месяц / Год / Всё время) и в панели «Покупки» (За сутки / За 90 дней / Все).")
+                    }),
+                new ReleaseNote(
                     version: "1.8.100",
                     date: "04.12.2026",
                     title: "Плавная инерционная прокрутка во всех списках и разделах программы",
@@ -1120,6 +1132,18 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.101",
+                date: "12/04/2026",
+                title: "Smooth Sliding Pill Indicator on Segmented Switchers",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "MOTION",
+                        "Interruptible Sliding Pill Animation on Segmented Controls",
+                        "Added SegmentedSlider so the active pill smoothly glides and resizes between buttons in Statistics (Today / Week / Month / Year / All Time) and Purchases (24h / 90 days / All).")
+                }),
             new ReleaseNote(
                 version: "1.8.100",
                 date: "12/04/2026",

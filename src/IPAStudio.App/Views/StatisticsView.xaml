@@ -2,6 +2,7 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:conv="clr-namespace:IPAStudio.App.Converters"
+             xmlns:ctrl="clr-namespace:IPAStudio.App.Controls"
              xmlns:models="clr-namespace:IPAStudio.Core.Models;assembly=IPAStudio.Core">
     <UserControl.Resources>
         <conv:BoolToVisibilityConverter x:Key="BoolToVis" />
@@ -34,7 +35,6 @@
             </Setter>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="{DynamicResource Brush.SurfaceActive}" />
                     <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
                 </Trigger>
                 <Trigger Property="IsPressed" Value="True">
@@ -46,150 +46,45 @@
         <Style x:Key="PeriodButton.Today" TargetType="Button" BasedOn="{StaticResource PeriodButton}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding SelectedPeriod}" Value="{x:Static models:StatisticsPeriod.Today}">
-                    <Setter Property="Background" Value="{DynamicResource Brush.Accent}" />
                     <Setter Property="Foreground" Value="White" />
                     <Setter Property="FontWeight" Value="SemiBold" />
                 </DataTrigger>
-                <MultiDataTrigger>
-                    <MultiDataTrigger.Conditions>
-                        <Condition Binding="{Binding SelectedPeriod}" Value="{x:Static models:StatisticsPeriod.Today}" />
-                        <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True" />
-                    </MultiDataTrigger.Conditions>
-                    <Setter Property="Background" Value="{DynamicResource Brush.Accent}" />
-                    <Setter Property="Foreground" Value="White" />
-                    <Setter Property="FontWeight" Value="SemiBold" />
-                    <Setter Property="Opacity" Value="0.92" />
-                </MultiDataTrigger>
-                <MultiDataTrigger>
-                    <MultiDataTrigger.Conditions>
-                        <Condition Binding="{Binding SelectedPeriod}" Value="{x:Static models:StatisticsPeriod.Today}" />
-                        <Condition Binding="{Binding IsPressed, RelativeSource={RelativeSource Self}}" Value="True" />
-                    </MultiDataTrigger.Conditions>
-                    <Setter Property="Background" Value="{DynamicResource Brush.Accent}" />
-                    <Setter Property="Foreground" Value="White" />
-                    <Setter Property="FontWeight" Value="SemiBold" />
-                    <Setter Property="Opacity" Value="0.75" />
-                </MultiDataTrigger>
             </Style.Triggers>
         </Style>
 
         <Style x:Key="PeriodButton.Week" TargetType="Button" BasedOn="{StaticResource PeriodButton}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding SelectedPeriod}" Value="{x:Static models:StatisticsPeriod.Week}">
-                    <Setter Property="Background" Value="{DynamicResource Brush.Accent}" />
                     <Setter Property="Foreground" Value="White" />
                     <Setter Property="FontWeight" Value="SemiBold" />
                 </DataTrigger>
-                <MultiDataTrigger>
-                    <MultiDataTrigger.Conditions>
-                        <Condition Binding="{Binding SelectedPeriod}" Value="{x:Static models:StatisticsPeriod.Week}" />
-                        <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True" />
-                    </MultiDataTrigger.Conditions>
-                    <Setter Property="Background" Value="{DynamicResource Brush.Accent}" />
-                    <Setter Property="Foreground" Value="White" />
-                    <Setter Property="FontWeight" Value="SemiBold" />
-                    <Setter Property="Opacity" Value="0.92" />
-                </MultiDataTrigger>
-                <MultiDataTrigger>
-                    <MultiDataTrigger.Conditions>
-                        <Condition Binding="{Binding SelectedPeriod}" Value="{x:Static models:StatisticsPeriod.Week}" />
-                        <Condition Binding="{Binding IsPressed, RelativeSource={RelativeSource Self}}" Value="True" />
-                    </MultiDataTrigger.Conditions>
-                    <Setter Property="Background" Value="{DynamicResource Brush.Accent}" />
-                    <Setter Property="Foreground" Value="White" />
-                    <Setter Property="FontWeight" Value="SemiBold" />
-                    <Setter Property="Opacity" Value="0.75" />
-                </MultiDataTrigger>
             </Style.Triggers>
         </Style>
 
         <Style x:Key="PeriodButton.Month" TargetType="Button" BasedOn="{StaticResource PeriodButton}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding SelectedPeriod}" Value="{x:Static models:StatisticsPeriod.Month}">
-                    <Setter Property="Background" Value="{DynamicResource Brush.Accent}" />
                     <Setter Property="Foreground" Value="White" />
                     <Setter Property="FontWeight" Value="SemiBold" />
                 </DataTrigger>
-                <MultiDataTrigger>
-                    <MultiDataTrigger.Conditions>
-                        <Condition Binding="{Binding SelectedPeriod}" Value="{x:Static models:StatisticsPeriod.Month}" />
-                        <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True" />
-                    </MultiDataTrigger.Conditions>
-                    <Setter Property="Background" Value="{DynamicResource Brush.Accent}" />
-                    <Setter Property="Foreground" Value="White" />
-                    <Setter Property="FontWeight" Value="SemiBold" />
-                    <Setter Property="Opacity" Value="0.92" />
-                </MultiDataTrigger>
-                <MultiDataTrigger>
-                    <MultiDataTrigger.Conditions>
-                        <Condition Binding="{Binding SelectedPeriod}" Value="{x:Static models:StatisticsPeriod.Month}" />
-                        <Condition Binding="{Binding IsPressed, RelativeSource={RelativeSource Self}}" Value="True" />
-                    </MultiDataTrigger.Conditions>
-                    <Setter Property="Background" Value="{DynamicResource Brush.Accent}" />
-                    <Setter Property="Foreground" Value="White" />
-                    <Setter Property="FontWeight" Value="SemiBold" />
-                    <Setter Property="Opacity" Value="0.75" />
-                </MultiDataTrigger>
             </Style.Triggers>
         </Style>
 
         <Style x:Key="PeriodButton.Year" TargetType="Button" BasedOn="{StaticResource PeriodButton}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding SelectedPeriod}" Value="{x:Static models:StatisticsPeriod.Year}">
-                    <Setter Property="Background" Value="{DynamicResource Brush.Accent}" />
                     <Setter Property="Foreground" Value="White" />
                     <Setter Property="FontWeight" Value="SemiBold" />
                 </DataTrigger>
-                <MultiDataTrigger>
-                    <MultiDataTrigger.Conditions>
-                        <Condition Binding="{Binding SelectedPeriod}" Value="{x:Static models:StatisticsPeriod.Year}" />
-                        <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True" />
-                    </MultiDataTrigger.Conditions>
-                    <Setter Property="Background" Value="{DynamicResource Brush.Accent}" />
-                    <Setter Property="Foreground" Value="White" />
-                    <Setter Property="FontWeight" Value="SemiBold" />
-                    <Setter Property="Opacity" Value="0.92" />
-                </MultiDataTrigger>
-                <MultiDataTrigger>
-                    <MultiDataTrigger.Conditions>
-                        <Condition Binding="{Binding SelectedPeriod}" Value="{x:Static models:StatisticsPeriod.Year}" />
-                        <Condition Binding="{Binding IsPressed, RelativeSource={RelativeSource Self}}" Value="True" />
-                    </MultiDataTrigger.Conditions>
-                    <Setter Property="Background" Value="{DynamicResource Brush.Accent}" />
-                    <Setter Property="Foreground" Value="White" />
-                    <Setter Property="FontWeight" Value="SemiBold" />
-                    <Setter Property="Opacity" Value="0.75" />
-                </MultiDataTrigger>
             </Style.Triggers>
         </Style>
 
         <Style x:Key="PeriodButton.AllTime" TargetType="Button" BasedOn="{StaticResource PeriodButton}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding SelectedPeriod}" Value="{x:Static models:StatisticsPeriod.AllTime}">
-                    <Setter Property="Background" Value="{DynamicResource Brush.Accent}" />
                     <Setter Property="Foreground" Value="White" />
                     <Setter Property="FontWeight" Value="SemiBold" />
                 </DataTrigger>
-                <MultiDataTrigger>
-                    <MultiDataTrigger.Conditions>
-                        <Condition Binding="{Binding SelectedPeriod}" Value="{x:Static models:StatisticsPeriod.AllTime}" />
-                        <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True" />
-                    </MultiDataTrigger.Conditions>
-                    <Setter Property="Background" Value="{DynamicResource Brush.Accent}" />
-                    <Setter Property="Foreground" Value="White" />
-                    <Setter Property="FontWeight" Value="SemiBold" />
-                    <Setter Property="Opacity" Value="0.92" />
-                </MultiDataTrigger>
-                <MultiDataTrigger>
-                    <MultiDataTrigger.Conditions>
-                        <Condition Binding="{Binding SelectedPeriod}" Value="{x:Static models:StatisticsPeriod.AllTime}" />
-                        <Condition Binding="{Binding IsPressed, RelativeSource={RelativeSource Self}}" Value="True" />
-                    </MultiDataTrigger.Conditions>
-                    <Setter Property="Background" Value="{DynamicResource Brush.Accent}" />
-                    <Setter Property="Foreground" Value="White" />
-                    <Setter Property="FontWeight" Value="SemiBold" />
-                    <Setter Property="Opacity" Value="0.75" />
-                </MultiDataTrigger>
             </Style.Triggers>
         </Style>
 
@@ -291,23 +186,27 @@
 
                 <!-- Segmented Control Container -->
                 <Border Background="{DynamicResource Brush.SurfaceHover}" CornerRadius="8" Padding="2">
-                    <StackPanel Orientation="Horizontal">
-                        <Button Content="{DynamicResource L.Stats.Period.Today}"
-                                Style="{StaticResource PeriodButton.Today}"
-                                Command="{Binding SetPeriodCommand}" CommandParameter="Today" />
-                        <Button Content="{DynamicResource L.Stats.Period.Week}"
-                                Style="{StaticResource PeriodButton.Week}"
-                                Command="{Binding SetPeriodCommand}" CommandParameter="Week" />
-                        <Button Content="{DynamicResource L.Stats.Period.Month}"
-                                Style="{StaticResource PeriodButton.Month}"
-                                Command="{Binding SetPeriodCommand}" CommandParameter="Month" />
-                        <Button Content="{DynamicResource L.Stats.Period.Year}"
-                                Style="{StaticResource PeriodButton.Year}"
-                                Command="{Binding SetPeriodCommand}" CommandParameter="Year" />
-                        <Button Content="{DynamicResource L.Stats.Period.AllTime}"
-                                Style="{StaticResource PeriodButton.AllTime}"
-                                Command="{Binding SetPeriodCommand}" CommandParameter="AllTime" />
-                    </StackPanel>
+                    <Grid ctrl:SegmentedSlider.ActiveIndex="{Binding SelectedPeriod}"
+                          ctrl:SegmentedSlider.IndicatorBrush="{DynamicResource Brush.Accent}"
+                          ctrl:SegmentedSlider.CornerRadius="6">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Content="{DynamicResource L.Stats.Period.Today}"
+                                    Style="{StaticResource PeriodButton.Today}"
+                                    Command="{Binding SetPeriodCommand}" CommandParameter="Today" />
+                            <Button Content="{DynamicResource L.Stats.Period.Week}"
+                                    Style="{StaticResource PeriodButton.Week}"
+                                    Command="{Binding SetPeriodCommand}" CommandParameter="Week" />
+                            <Button Content="{DynamicResource L.Stats.Period.Month}"
+                                    Style="{StaticResource PeriodButton.Month}"
+                                    Command="{Binding SetPeriodCommand}" CommandParameter="Month" />
+                            <Button Content="{DynamicResource L.Stats.Period.Year}"
+                                    Style="{StaticResource PeriodButton.Year}"
+                                    Command="{Binding SetPeriodCommand}" CommandParameter="Year" />
+                            <Button Content="{DynamicResource L.Stats.Period.AllTime}"
+                                    Style="{StaticResource PeriodButton.AllTime}"
+                                    Command="{Binding SetPeriodCommand}" CommandParameter="AllTime" />
+                        </StackPanel>
+                    </Grid>
                 </Border>
             </StackPanel>
         </Grid>

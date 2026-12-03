@@ -929,7 +929,9 @@
                 <Border Grid.Row="1" CornerRadius="10" Padding="3" Margin="0,0,0,10"
                         Background="{DynamicResource Brush.Background}"
                         BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1">
-                    <Grid>
+                    <Grid ctrl:SegmentedSlider.ActiveIndex="{Binding PurchasesFilter}"
+                          ctrl:SegmentedSlider.IndicatorBrush="{DynamicResource Brush.SurfaceActive}"
+                          ctrl:SegmentedSlider.CornerRadius="8">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="*" />
@@ -945,11 +947,9 @@
                                     <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
                                     <Style.Triggers>
                                         <Trigger Property="IsMouseOver" Value="True">
-                                            <Setter Property="Background" Value="{DynamicResource Brush.SurfaceHover}" />
                                             <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
                                         </Trigger>
                                         <DataTrigger Binding="{Binding IsFilterDay}" Value="True">
-                                            <Setter Property="Background" Value="{DynamicResource Brush.SurfaceActive}" />
                                             <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
                                             <Setter Property="FontWeight" Value="SemiBold" />
                                         </DataTrigger>
@@ -967,11 +967,9 @@
                                     <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
                                     <Style.Triggers>
                                         <Trigger Property="IsMouseOver" Value="True">
-                                            <Setter Property="Background" Value="{DynamicResource Brush.SurfaceHover}" />
                                             <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
                                         </Trigger>
                                         <DataTrigger Binding="{Binding IsFilter90Days}" Value="True">
-                                            <Setter Property="Background" Value="{DynamicResource Brush.SurfaceActive}" />
                                             <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
                                             <Setter Property="FontWeight" Value="SemiBold" />
                                         </DataTrigger>
@@ -989,11 +987,9 @@
                                     <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
                                     <Style.Triggers>
                                         <Trigger Property="IsMouseOver" Value="True">
-                                            <Setter Property="Background" Value="{DynamicResource Brush.SurfaceHover}" />
                                             <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
                                         </Trigger>
                                         <DataTrigger Binding="{Binding IsFilterAll}" Value="True">
-                                            <Setter Property="Background" Value="{DynamicResource Brush.SurfaceActive}" />
                                             <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
                                             <Setter Property="FontWeight" Value="SemiBold" />
                                         </DataTrigger>
