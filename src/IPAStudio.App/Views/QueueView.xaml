@@ -67,7 +67,7 @@
 
                         <Border x:Name="CounterBadge" Grid.Column="1"
                                 Visibility="{Binding HasCounter, Converter={StaticResource BoolToVis}}"
-                                Background="{StaticResource Brush.AccentSoft}"
+                                Background="{DynamicResource Brush.AccentSoft}"
                                 CornerRadius="10"
                                 Padding="10,4"
                                 VerticalAlignment="Center"
@@ -79,7 +79,7 @@
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <TextBlock x:Name="CounterDoneText"
                                            Text="{Binding DoneCount}"
-                                           Foreground="{StaticResource Brush.Accent}"
+                                           Foreground="{DynamicResource Brush.Accent}"
                                            FontSize="12.5"
                                            FontWeight="Bold"
                                            RenderTransformOrigin="0.5,0.5">
@@ -88,12 +88,12 @@
                                     </TextBlock.RenderTransform>
                                 </TextBlock>
                                 <TextBlock Text=" / "
-                                           Foreground="{StaticResource Brush.TextMuted}"
+                                           Foreground="{DynamicResource Brush.TextMuted}"
                                            FontSize="12"
                                            FontWeight="SemiBold"
                                            VerticalAlignment="Center" />
                                 <TextBlock Text="{Binding TotalCount}"
-                                           Foreground="{StaticResource Brush.TextSecondary}"
+                                           Foreground="{DynamicResource Brush.TextMuted}"
                                            FontSize="12.5"
                                            FontWeight="SemiBold"
                                            VerticalAlignment="Center" />

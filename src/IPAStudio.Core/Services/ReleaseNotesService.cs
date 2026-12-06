@@ -56,6 +56,23 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.103",
+                    date: "07.12.2026",
+                    title: "Исправление зависания при установке IPA и изменении размера плиток",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "ОЧЕРЕДЬ",
+                            "Исправлен белый экран и зависание при установке IPA",
+                            "Исправлена ошибка ресурса Brush.TextSecondary в QueueView, из-за которой экран очереди установки падал с XamlParseException."),
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "НА УСТРОЙСТВЕ",
+                            "Исправлено зависание при смене размера плиток и обрезка кнопки",
+                            "Устранён бесконечный цикл перерасчёта VirtualizingWrapPanel (InvalidateScrollInfo вызывается только при реальном изменении размеров) и увеличена высота плитки до TileSize + 56, чтобы кнопка «Скачать» не обрезалась.")
+                    }),
+                new ReleaseNote(
                     version: "1.8.102",
                     date: "07.12.2026",
                     title: "Жёсткий график прошивок, счётчик очереди X/Y, исправление плитки, инфо устройства и кэша",
@@ -1164,6 +1181,23 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.103",
+                date: "12/07/2026",
+                title: "Fix IPA Install Freeze & Tile Resize Layout Loop",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "QUEUE",
+                        "Fixed blank screen / freeze when opening install queue",
+                        "Fixed a missing Brush.TextSecondary resource reference in QueueView that caused XamlParseException on load."),
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "ON DEVICE",
+                        "Fixed tile resize freeze and bottom button clipping",
+                        "Guarded ScrollOwner.InvalidateScrollInfo() in VirtualizingWrapPanel so layout converges without looping, and adjusted TileHeight to TileSize + 56 so the Download button never clips.")
+                }),
             new ReleaseNote(
                 version: "1.8.102",
                 date: "12/07/2026",

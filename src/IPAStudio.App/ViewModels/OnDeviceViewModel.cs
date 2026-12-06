@@ -517,7 +517,7 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
     /// lays out a uniform grid, and a tile that grew with its text would misplace every row
     /// after the first long name.
     /// </summary>
-    public double TileHeight => TileSize + 44;
+    public double TileHeight => TileSize + 56;
 
     /// <summary>Artwork size inside a tile, leaving a margin the tile does not look cramped in.</summary>
     public double TileIconSize => Math.Max(48, TileSize - 56);

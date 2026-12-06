@@ -51,6 +51,7 @@ public class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
     private static void OnTileSizeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is not VirtualizingWrapPanel panel) return;
+        if (Equals(e.OldValue, e.NewValue)) return;
 
         panel._itemSize = Size.Empty;
         panel._slotCount = -1;
@@ -222,6 +223,10 @@ public class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
 
         EnsureSlots(owner!, itemCount, itemWidth, itemHeight, viewportWidth);
 
+        var prevExtent = _extent;
+        var prevViewport = _viewport;
+        var prevOffset = _verticalOffset;
+
         // Width comes from the slot map, which in the shaped layout fills the viewport rather
         // than snapping to a whole number of equal columns.
         _extent = new Size(_slotExtentWidth > 0 ? _slotExtentWidth : _columns * itemWidth, _slotExtentHeight);
@@ -229,7 +234,15 @@ public class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
 
         // Narrowing the window or removing items can leave the offset past the end.
         _verticalOffset = Math.Max(0, Math.Min(_verticalOffset, Math.Max(0, _extent.Height - _viewport.Height)));
-        ScrollOwner?.InvalidateScrollInfo();
+
+        if (Math.Abs(prevExtent.Width - _extent.Width) > 0.5
+            || Math.Abs(prevExtent.Height - _extent.Height) > 0.5
+            || Math.Abs(prevViewport.Width - _viewport.Width) > 0.5
+            || Math.Abs(prevViewport.Height - _viewport.Height) > 0.5
+            || Math.Abs(prevOffset - _verticalOffset) > 0.5)
+        {
+            ScrollOwner?.InvalidateScrollInfo();
+        }
 
         // One tile row of slack above and below keeps tiles from popping in at the edges.
         var top = _verticalOffset - itemHeight;
