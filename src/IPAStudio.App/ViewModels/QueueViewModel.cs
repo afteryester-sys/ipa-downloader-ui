@@ -149,6 +149,7 @@ public sealed partial class QueueViewModel : ObservableObject, IPageAware
     private bool _isRunning;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ProgressCounterText))]
     private int _doneCount;
 
     [ObservableProperty]
@@ -162,6 +163,9 @@ public sealed partial class QueueViewModel : ObservableObject, IPageAware
     private bool _sessionExpired;
 
     public bool IsFinished => !IsRunning && Items.Count > 0;
+    public int TotalCount => Items.Count;
+    public bool HasCounter => Items.Count > 0;
+    public string ProgressCounterText => $"{DoneCount}/{Items.Count}";
 
     public QueueViewModel(AuthService auth, OperationService operations, StatisticsService stats)
     {
@@ -232,6 +236,9 @@ public sealed partial class QueueViewModel : ObservableObject, IPageAware
         DeviceName = _queue.Items.FirstOrDefault()?.TargetDevice.Name ?? "";
         IsRunning = _queue.IsRunning;
         RecountAndProgress();
+        OnPropertyChanged(nameof(TotalCount));
+        OnPropertyChanged(nameof(HasCounter));
+        OnPropertyChanged(nameof(ProgressCounterText));
     }
 
     public void OnNavigatedTo(INavigator navigator)

@@ -515,6 +515,8 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
         EvaluateSchedule();
     }
 
+    private bool IsBlockedBySchedule() => IsScheduleEnabled && !IsCurrentTimeInSchedule();
+
     public bool IsCurrentTimeInSchedule()
     {
         if (!IsScheduleEnabled) return true;
@@ -556,12 +558,14 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
             var inSchedule = IsCurrentTimeInSchedule();
             if (!inSchedule)
             {
-                foreach (var job in Jobs.Where(j => j.IsActive).ToList())
+                var scheduledText = string.Format(Loc.Get("L.Firmware.Job.Scheduled"), ScheduleStartHour, ScheduleEndHour);
+                foreach (var job in Jobs.Where(j => j.IsActive || j.State == FirmwareJobState.Queued).ToList())
                 {
-                    job.Cts?.Cancel();
+                    job.IsAssembling = false;
                     job.State = FirmwareJobState.WaitingSchedule;
-                    job.StatusText = string.Format(Loc.Get("L.Firmware.Job.Scheduled"), ScheduleStartHour, ScheduleEndHour);
+                    job.StatusText = scheduledText;
                     job.BytesPerSecond = 0;
+                    job.Cts?.Cancel();
                 }
             }
             else
@@ -570,6 +574,7 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
                 {
                     ResumeJob(job);
                 }
+                ProcessNextQueuedJob();
             }
             RecomputeAggregate();
         });
@@ -1296,6 +1301,18 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
     public void ProcessNextQueuedJob()
     {
         if (!IsSequentialDownload || IsServicePaused) return;
+        if (IsBlockedBySchedule())
+        {
+            var scheduledText = string.Format(Loc.Get("L.Firmware.Job.Scheduled"), ScheduleStartHour, ScheduleEndHour);
+            foreach (var q in Jobs.Where(j => j.State == FirmwareJobState.Queued).ToList())
+            {
+                q.State = FirmwareJobState.WaitingSchedule;
+                q.StatusText = scheduledText;
+                q.BytesPerSecond = 0;
+            }
+            RecomputeAggregate();
+            return;
+        }
         var hasActiveNetwork = Jobs.Any(j => j.IsNetworkDownloading);
         if (hasActiveNetwork) return;
 
@@ -1308,6 +1325,18 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
 
     public void StartAllQueuedJobs()
     {
+        if (IsBlockedBySchedule())
+        {
+            var scheduledText = string.Format(Loc.Get("L.Firmware.Job.Scheduled"), ScheduleStartHour, ScheduleEndHour);
+            foreach (var q in Jobs.Where(j => j.State == FirmwareJobState.Queued).ToList())
+            {
+                q.State = FirmwareJobState.WaitingSchedule;
+                q.StatusText = scheduledText;
+                q.BytesPerSecond = 0;
+            }
+            RecomputeAggregate();
+            return;
+        }
         var queued = Jobs.Where(j => j.State == FirmwareJobState.Queued).ToList();
         foreach (var job in queued)
         {
@@ -1509,6 +1538,14 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
     {
         if (job.IsActive) return;
         job.ErrorText = null;
+        if (IsBlockedBySchedule())
+        {
+            job.State = FirmwareJobState.WaitingSchedule;
+            job.StatusText = string.Format(Loc.Get("L.Firmware.Job.Scheduled"), ScheduleStartHour, ScheduleEndHour);
+            job.BytesPerSecond = 0;
+            RecomputeAggregate();
+            return;
+        }
         if (IsSequentialDownload && Jobs.Any(j => j != job && j.IsNetworkDownloading))
         {
             job.State = FirmwareJobState.Queued;
@@ -1626,6 +1663,12 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
             string savedPath;
             for (var attempt = 0; ; attempt++)
             {
+                if (IsBlockedBySchedule())
+                {
+                    job.Cts.Cancel();
+                    throw new OperationCanceledException(job.Cts.Token);
+                }
+
                 try
                 {
                     savedPath = await _downloads.DownloadToFileAsync(job.Firmware, job.DestinationPath,
@@ -1689,13 +1732,25 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
                                    ex is OperationCanceledException ||
                                    (ex is AggregateException agg && agg.Flatten().InnerExceptions.All(e => e is OperationCanceledException)))
         {
-            job.State = FirmwareJobState.Paused;
             job.BytesPerSecond = 0;
-            job.StatusText = Loc.Get("L.Firmware.Paused");
-            AddActivityLog("⏸️", string.Format(Loc.Get("L.Firmware.Log.DownloadPaused"), job.Title));
-            if (_jobOperations.Remove(job, out var op))
+            if (IsBlockedBySchedule() || job.State == FirmwareJobState.WaitingSchedule)
             {
-                op.Finish(OperationState.Cancelled, job.StatusText);
+                job.State = FirmwareJobState.WaitingSchedule;
+                job.StatusText = string.Format(Loc.Get("L.Firmware.Job.Scheduled"), ScheduleStartHour, ScheduleEndHour);
+                if (_jobOperations.Remove(job, out var op))
+                {
+                    op.Finish(OperationState.Cancelled, job.StatusText);
+                }
+            }
+            else
+            {
+                job.State = FirmwareJobState.Paused;
+                job.StatusText = Loc.Get("L.Firmware.Paused");
+                AddActivityLog("⏸️", string.Format(Loc.Get("L.Firmware.Log.DownloadPaused"), job.Title));
+                if (_jobOperations.Remove(job, out var op))
+                {
+                    op.Finish(OperationState.Cancelled, job.StatusText);
+                }
             }
         }
         catch (Exception ex)
@@ -1715,7 +1770,10 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
             job.IsAssembling = false;
             tcs.TrySetResult(true);
             RecomputeAggregate();
-            ProcessNextQueuedJob();
+            if (!IsBlockedBySchedule())
+            {
+                ProcessNextQueuedJob();
+            }
         }
     }
 

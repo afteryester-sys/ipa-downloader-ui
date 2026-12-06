@@ -125,14 +125,13 @@ public sealed partial class DeviceInfoViewModel : ObservableObject, IPageAware
             ? $"iOS {_device.OsVersion}"
             : $"{_device.Model} · iOS {_device.OsVersion}";
 
-        // Apple ID: prefer what the device exposes or what was cached for this UDID
+        // Apple ID: only show what the device actually exposes or what was previously cached for this UDID.
+        // Never fall back to the PC's IPA Studio login — that belongs to the App Store downloader, not the device.
         var knownAccount = !string.IsNullOrWhiteSpace(_device.AppleId)
             ? _device.AppleId
             : (_settings.Current.DeviceAppleIds.TryGetValue(_device.Udid, out var cachedId) && !string.IsNullOrWhiteSpace(cachedId))
                 ? cachedId
-                : !string.IsNullOrWhiteSpace(_auth.CurrentAccount?.Email)
-                    ? _auth.CurrentAccount!.Email
-                    : null;
+                : null;
 
         AppleId = knownAccount ?? (IsLoading
             ? Loc.Get("L.DeviceInfo.Detecting")
@@ -156,9 +155,15 @@ public sealed partial class DeviceInfoViewModel : ObservableObject, IPageAware
         });
         AddRow(Loc.Get("L.DeviceInfo.Model"), _device.Model);
         AddRow(Loc.Get("L.DeviceInfo.ModelIdentifier"), _device.ProductType);
+        AddRow(Loc.Get("L.DeviceInfo.HardwareModel"), _device.HardwareModel);
+        AddRow(Loc.Get("L.DeviceInfo.HardwarePlatform"), _device.HardwarePlatform);
+        AddRow(Loc.Get("L.DeviceInfo.CpuArchitecture"), _device.CpuArchitecture);
         AddRow(Loc.Get("L.DeviceInfo.OsVersion"), _device.OsVersion);
         AddRow(Loc.Get("L.DeviceInfo.Build"), _device.BuildVersion);
         AddRow(Loc.Get("L.DeviceInfo.DeviceClass"), _device.DeviceClass);
+        AddRow(Loc.Get("L.DeviceInfo.ActivationState"), _device.ActivationState);
+        AddRow(Loc.Get("L.DeviceInfo.Passcode"), FormatBool(_device.PasswordProtected));
+        AddRow(Loc.Get("L.DeviceInfo.TimeZone"), _device.TimeZone);
         // Identifiers get a copy button: these are the values people transcribe into
         // warranty checks, carrier forms and provisioning profiles, where a typo in a
         // 40-character UDID is both easy to make and hard to spot.
@@ -179,6 +184,15 @@ public sealed partial class DeviceInfoViewModel : ObservableObject, IPageAware
     {
         if (!string.IsNullOrWhiteSpace(value))
             Rows.Add(new DeviceInfoRow { Label = label, Value = value, Copyable = copyable });
+    }
+
+    private static string FormatBool(string raw)
+    {
+        if (string.Equals(raw, "true", StringComparison.OrdinalIgnoreCase))
+            return Loc.Get("L.Common.Yes");
+        if (string.Equals(raw, "false", StringComparison.OrdinalIgnoreCase))
+            return Loc.Get("L.Common.No");
+        return raw;
     }
 
     /// <summary>

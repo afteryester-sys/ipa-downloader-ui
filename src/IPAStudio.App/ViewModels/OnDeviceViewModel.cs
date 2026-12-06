@@ -279,12 +279,62 @@ public sealed partial class CacheGroupItemViewModel : ObservableObject
     public string DetailLine => !IsAvailable
         ? Loc.Get("L.OnDevice.Cache.Unavailable")
         : Loc.Format("L.OnDevice.Cache.FilesCount", Model.FileCount);
+    public string Breakdown { get; }
 
     public CacheGroupItemViewModel(DeviceCacheGroup model, Action onSelectionChanged)
     {
         Model = model;
         _onSelectionChanged = onSelectionChanged;
         _isSelected = model.DefaultSelected && IsAvailable && model.FileCount > 0;
+        Breakdown = BuildBreakdown();
+    }
+
+    private string BuildBreakdown()
+    {
+        if (!IsAvailable || Model.Entries.Count == 0) return "";
+
+        if (Kind == DeviceCacheKind.DeviceAppCaches)
+        {
+            var byApp = Model.Entries
+                .Where(e => !string.IsNullOrWhiteSpace(e.BundleId))
+                .GroupBy(e => e.BundleId!, StringComparer.OrdinalIgnoreCase)
+                .Select(g => (Name: g.Key, Bytes: g.Sum(x => x.Bytes)))
+                .OrderByDescending(x => x.Bytes)
+                .ToList();
+
+            if (byApp.Count == 0) return "";
+            var top = byApp.Take(3).Select(x => $"{x.Name} ({OnDeviceViewModel.FormatBytesPublic(x.Bytes)})");
+            var line = string.Join(", ", top);
+            return byApp.Count > 3 ? $"{line} +{byApp.Count - 3}" : line;
+        }
+
+        if (Kind == DeviceCacheKind.LocalAppCaches)
+        {
+            var byFolder = Model.Entries
+                .GroupBy(e =>
+                {
+                    var dir = System.IO.Path.GetDirectoryName(e.Path);
+                    var folder = string.IsNullOrEmpty(dir) ? "" : System.IO.Path.GetFileName(dir);
+                    return string.IsNullOrEmpty(folder) ? System.IO.Path.GetFileName(e.Path) : folder;
+                }, StringComparer.OrdinalIgnoreCase)
+                .Select(g => (Name: g.Key, Bytes: g.Sum(x => x.Bytes)))
+                .OrderByDescending(x => x.Bytes)
+                .ToList();
+
+            if (byFolder.Count == 0) return "";
+            var top = byFolder.Take(3).Select(x => $"{x.Name} ({OnDeviceViewModel.FormatBytesPublic(x.Bytes)})");
+            var line = string.Join(", ", top);
+            return byFolder.Count > 3 ? $"{line} +{byFolder.Count - 3}" : line;
+        }
+
+        var largest = Model.Entries
+            .OrderByDescending(e => e.Bytes)
+            .Take(2)
+            .Select(e => $"{System.IO.Path.GetFileName(e.Path)} ({OnDeviceViewModel.FormatBytesPublic(e.Bytes)})")
+            .ToList();
+
+        var summary = string.Join(", ", largest);
+        return Model.Entries.Count > 2 ? $"{summary} +{Model.Entries.Count - 2}" : summary;
     }
 }
 
@@ -467,7 +517,7 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
     /// lays out a uniform grid, and a tile that grew with its text would misplace every row
     /// after the first long name.
     /// </summary>
-    public double TileHeight => TileSize + 118;
+    public double TileHeight => TileSize + 44;
 
     /// <summary>Artwork size inside a tile, leaving a margin the tile does not look cramped in.</summary>
     public double TileIconSize => Math.Max(48, TileSize - 56);

@@ -56,6 +56,38 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.102",
+                    date: "07.12.2026",
+                    title: "Жёсткий график прошивок, счётчик очереди X/Y, исправление плитки, инфо устройства и кэша",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "ПРОШИВКИ",
+                            "Жёсткое соблюдение расписания загрузок IPSW",
+                            "Активные загрузки, авто-повторы и очередь прошивок теперь мгновенно приостанавливаются при выходе за пределы заданного времени и не запускаются до начала окна расписания."),
+                        new ReleaseItem(
+                            ReleaseCategory.Feature,
+                            "ОЧЕРЕДЬ",
+                            "Анимированный счётчик прогресса X / Y",
+                            "Справа в карточке общего прогресса установки добавлен компактный динамический счётчик установленных приложений (например, 3 / 15) с плавной моушн-анимацией смены чисел."),
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "НА УСТРОЙСТВЕ",
+                            "Исправлен размер плитки и кнопка скачивания",
+                            "Убрано пустое пространство внизу плиток и некорректное высокое выделение при наведении; текст кнопки больше не обрезается в «Скачать I…»."),
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "ИНФОРМАЦИЯ",
+                            "Больше кодов регионов, новые поля и честный Apple ID",
+                            "Расширен справочник кодов регионов Apple (KZ, BY, UA, AE, AM, GE, UZ, ZD, ZE, ZG и др.), добавлены поля аппаратной модели, процессора, архитектуры CPU, активации, код-пароля и часового пояса; убрана подстановка логина ПК вместо Apple ID устройства."),
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "КЭШ",
+                            "Детальная разбивка по категориям кэша",
+                            "В панели «Очистка кэша» теперь отображается подробная разбивка по самым крупным приложениям, папкам и файлам внутри каждой группы.")
+                    }),
+                new ReleaseNote(
                     version: "1.8.101",
                     date: "04.12.2026",
                     title: "Плавный переезжающий слайд-индикатор на сегментированных переключателях",
@@ -1132,6 +1164,38 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.102",
+                date: "12/07/2026",
+                title: "Strict Firmware Schedule, Animated Queue X/Y Counter, Tile Fix, Device Info & Cache Breakdown",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "FIRMWARE",
+                        "Strict IPSW download schedule enforcement",
+                        "Active downloads, retries, and queued jobs now pause immediately outside the configured schedule window and never start until the window opens."),
+                    new ReleaseItem(
+                        ReleaseCategory.Feature,
+                        "QUEUE",
+                        "Animated X / Y progress counter",
+                        "Added a right-aligned dynamic counter pill (e.g., 3 / 15) in the overall progress card with smooth slide and pop motion animations."),
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "ON DEVICE",
+                        "Fixed tile height, hover highlight, and button label",
+                        "Removed excess empty vertical space inside device app tiles so hover/selection highlights fit tightly and the download button no longer truncates."),
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "DEVICE INFO",
+                        "Expanded Apple region codes, hardware details & honest Apple ID",
+                        "Added dozens of missing Apple region codes, hardware model/platform/CPU/activation/passcode/timezone rows, additional Apple ID domain probes, and removed the misleading PC-login fallback."),
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "CACHE",
+                        "Detailed per-group cache breakdown",
+                        "The Cache Cleanup panel now lists the largest app bundle IDs, subfolders, and files inside each cache category.")
+                }),
             new ReleaseNote(
                 version: "1.8.101",
                 date: "12/04/2026",

@@ -460,6 +460,12 @@ public sealed class DeviceService : IAsyncDisposable
                 case "BluetoothAddress": device.BluetoothAddress = value; break;
                 case "RegionInfo": device.RegionInfo = value; break;
                 case "BuildVersion": device.BuildVersion = value; break;
+                case "HardwareModel": device.HardwareModel = value; break;
+                case "HardwarePlatform": device.HardwarePlatform = value; break;
+                case "CPUArchitecture": device.CpuArchitecture = value; break;
+                case "ActivationState": device.ActivationState = value; break;
+                case "TimeZone": device.TimeZone = value; break;
+                case "PasswordProtected": device.PasswordProtected = value; break;
             }
         }
     }
@@ -506,6 +512,12 @@ public sealed class DeviceService : IAsyncDisposable
         NeedIfEmpty(device.WifiAddress, "WiFiAddress", v => device.WifiAddress = v);
         NeedIfEmpty(device.BluetoothAddress, "BluetoothAddress", v => device.BluetoothAddress = v);
         NeedIfEmpty(device.PhoneNumber, "PhoneNumber", v => device.PhoneNumber = v);
+        NeedIfEmpty(device.HardwareModel, "HardwareModel", v => device.HardwareModel = v);
+        NeedIfEmpty(device.HardwarePlatform, "HardwarePlatform", v => device.HardwarePlatform = v);
+        NeedIfEmpty(device.CpuArchitecture, "CPUArchitecture", v => device.CpuArchitecture = v);
+        NeedIfEmpty(device.ActivationState, "ActivationState", v => device.ActivationState = v);
+        NeedIfEmpty(device.TimeZone, "TimeZone", v => device.TimeZone = v);
+        NeedIfEmpty(device.PasswordProtected, "PasswordProtected", v => device.PasswordProtected = v);
 
         // Name and DeviceClass have non-empty defaults ("iPhone"), so only override
         // them with a real keyed read when we know the dump was incomplete.
@@ -707,14 +719,15 @@ public sealed class DeviceService : IAsyncDisposable
             string lastErr = "";
             var entries = new[] { "AppleSmartBattery", "AppleARMPMUCharger" };
 
-            for (var attempt = 0; attempt < 3 && text.Length == 0; attempt++)
+            for (var attempt = 0; attempt < 2 && text.Length == 0; attempt++)
             {
                 foreach (var entry in entries)
                 {
                     var result = await RunToolAsync(
                         _tools.IdeviceDiagnosticsPath,
                         DeviceTransport.TargetArgs(device.Udid, "ioregentry", entry),
-                        ct).ConfigureAwait(false);
+                        ct,
+                        timeoutSeconds: 8).ConfigureAwait(false);
 
                     if (result is null) { lastErr = Loc.Get("L.Battery.Error.Timeout"); continue; }
 
@@ -821,6 +834,12 @@ public sealed class DeviceService : IAsyncDisposable
             DeviceTransport.TargetArgs(udid, "-q", "com.apple.AppleAccount",        "-k", "AppleID"),
             // MobileDeviceCompatibility (works with newer libimobiledevice)
             DeviceTransport.TargetArgs(udid, "-q", "com.apple.MobileDeviceCompatibility", "-k", "AppleID"),
+            // Find My iPhone / Find My Device / Setup Assistant domains
+            DeviceTransport.TargetArgs(udid, "-q", "com.apple.fmip",                     "-k", "AppleID"),
+            DeviceTransport.TargetArgs(udid, "-q", "com.apple.fmip",                     "-k", "Username"),
+            DeviceTransport.TargetArgs(udid, "-q", "com.apple.icloud.FindMyDevice",      "-k", "AppleID"),
+            DeviceTransport.TargetArgs(udid, "-q", "com.apple.icloud.FindMyDevice",      "-k", "Username"),
+            DeviceTransport.TargetArgs(udid, "-q", "com.apple.purplebuddy",              "-k", "AppleID"),
         };
 
         foreach (var args in probes)
@@ -841,7 +860,10 @@ public sealed class DeviceService : IAsyncDisposable
             "com.apple.mobile.iTunes",
             "com.apple.mobile.iTunes.store",
             "com.apple.mobile.data_sync",
-            "com.apple.account"
+            "com.apple.account",
+            "com.apple.fmip",
+            "com.apple.icloud.FindMyDevice",
+            "com.apple.mobile.ldbackup",
         };
 
         var emailRegex = new Regex(@"[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}", RegexOptions.Compiled);

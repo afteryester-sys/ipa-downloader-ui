@@ -81,6 +81,24 @@ public sealed class Device
     /// <summary>Build version, e.g. "21E236".</summary>
     public string BuildVersion { get; set; } = "";
 
+    /// <summary>Internal hardware board identifier, e.g. "D73AP".</summary>
+    public string HardwareModel { get; set; } = "";
+
+    /// <summary>SoC / hardware platform, e.g. "t8120".</summary>
+    public string HardwarePlatform { get; set; } = "";
+
+    /// <summary>CPU architecture, e.g. "arm64e".</summary>
+    public string CpuArchitecture { get; set; } = "";
+
+    /// <summary>Device activation state reported by lockdownd, e.g. "Activated".</summary>
+    public string ActivationState { get; set; } = "";
+
+    /// <summary>Configured IANA time zone on the device, e.g. "Europe/Moscow".</summary>
+    public string TimeZone { get; set; } = "";
+
+    /// <summary>Whether the device has a passcode lock enabled ("true" / "false" from lockdownd).</summary>
+    public string PasswordProtected { get; set; } = "";
+
     /// <summary>
     /// Whether this device is currently reached by cable or over the network. Set during
     /// discovery, which is the only place that can tell the two apart, and shown on the
