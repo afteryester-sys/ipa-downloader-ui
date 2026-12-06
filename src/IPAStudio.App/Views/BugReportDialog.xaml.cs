@@ -142,25 +142,32 @@ public partial class BugReportDialog : Window
 
             if (res.Success)
             {
-                StatusLabel.Text = string.IsNullOrWhiteSpace(res.ReportId)
-                    ? Loc.Get("L.BugReport.SiteSuccess")
-                    : Loc.Format("L.BugReport.SiteSuccessWithId", res.ReportId);
+                SetStatus(
+                    string.IsNullOrWhiteSpace(res.ReportId)
+                        ? Loc.Get("L.BugReport.SiteSuccess")
+                        : Loc.Format("L.BugReport.SiteSuccessWithId", res.ReportId),
+                    isError: false);
 
                 if (App.Services?.GetService(typeof(ViewModels.ShellViewModel)) is ViewModels.ShellViewModel shell)
                 {
                     shell.ShowToast(Loc.Get("L.BugReport.MenuTitle"), StatusLabel.Text, "✓");
                 }
             }
+            else if (res.StatusCode is 404 or 405)
+            {
+                OpenGitHubIssue();
+                SetStatus(Loc.Format("L.BugReport.SiteFallbackGitHub", $"HTTP {res.StatusCode}"), isError: false);
+            }
             else
             {
-                StatusLabel.Text = Loc.Format("L.BugReport.SiteUnavailable", res.ErrorMessage ?? "HTTP error");
+                SetStatus(Loc.Format("L.BugReport.SiteUnavailable", res.ErrorMessage ?? "HTTP error"), isError: true);
             }
         }
         catch (OperationCanceledException) { }
         catch (ObjectDisposedException) { }
         catch (Exception ex)
         {
-            if (!_isClosed) StatusLabel.Text = Loc.Format("L.BugReport.SiteUnavailable", ex.Message);
+            if (!_isClosed) SetStatus(Loc.Format("L.BugReport.SiteUnavailable", ex.Message), isError: true);
         }
         finally
         {
@@ -183,26 +190,37 @@ public partial class BugReportDialog : Window
         try
         {
             try { Clipboard.SetText(BuildFullReport()); } catch { /* best effort */ }
-
-            var issueUrl = _bugReportService.BuildGitHubIssueUrl(
-                SubjectBox.Text,
-                DescriptionBox.Text,
-                IncludeLogsCheck.IsChecked == true,
-                _deviceSummary);
-
-            Process.Start(new ProcessStartInfo
-            {
-                FileName = issueUrl,
-                UseShellExecute = true
-            });
-
-            StatusLabel.Text = Loc.Get("L.BugReport.OpenedBrowser");
+            OpenGitHubIssue();
+            SetStatus(Loc.Get("L.BugReport.OpenedBrowser"), isError: false);
         }
         catch (Exception ex)
         {
-            StatusLabel.Text = ex.Message;
+            SetStatus(ex.Message, isError: true);
             AppLog.Warn($"BugReport: failed to launch browser: {ex.Message}");
         }
+    }
+
+    private void OpenGitHubIssue()
+    {
+        var issueUrl = _bugReportService.BuildGitHubIssueUrl(
+            SubjectBox.Text,
+            DescriptionBox.Text,
+            IncludeLogsCheck.IsChecked == true,
+            _deviceSummary);
+
+        Process.Start(new ProcessStartInfo
+        {
+            FileName = issueUrl,
+            UseShellExecute = true
+        });
+    }
+
+    private void SetStatus(string text, bool isError)
+    {
+        StatusLabel.Text = text;
+        var brushKey = isError ? "Brush.Danger" : "Brush.Accent";
+        if (TryFindResource(brushKey) is System.Windows.Media.Brush brush)
+            StatusLabel.Foreground = brush;
     }
 
     private void OnCloseClicked(object sender, RoutedEventArgs e) => Close();

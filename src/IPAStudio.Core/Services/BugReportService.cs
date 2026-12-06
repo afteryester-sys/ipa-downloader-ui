@@ -130,20 +130,29 @@ public sealed class BugReportService
             ? "Bug report: error in IPA Studio"
             : subject.Trim();
 
-        var compactBody = BuildMarkdownReport(cleanTitle, description, includeDiagnostics, deviceSummary, maxLogLines: 15);
-        const int maxBodyChars = 1500;
-        if (compactBody.Length > maxBodyChars)
+        var compactBody = BuildMarkdownReport(cleanTitle, description, includeDiagnostics, deviceSummary, maxLogLines: 10);
+        const string clipboardNotice = "\n\n*(Полный отчёт и журнал скопированы в буфер обмена — вставьте через Ctrl+V)*";
+        var escapedTitle = Uri.EscapeDataString(cleanTitle);
+        var escapedBody = Uri.EscapeDataString(compactBody + clipboardNotice);
+
+        // Windows ShellExecute / browsers can truncate or reject URLs past ~2000 characters,
+        // and Cyrillic text expands ~6-9x when percent-encoded. Trim the body so the final
+        // URL stays safely under 1900 characters.
+        const int maxUrlLength = 1900;
+        var prefix = $"{GitHubRepoIssuesUrl}?title={escapedTitle}&body=";
+        const string suffix = "&labels=bug";
+        var maxEncodedBody = Math.Max(200, maxUrlLength - prefix.Length - suffix.Length);
+        if (escapedBody.Length > maxEncodedBody)
         {
-            compactBody = compactBody[..maxBodyChars] + "\n\n*(Полный отчёт и лог скопированы в буфер обмена — вставьте через Ctrl+V)*";
-        }
-        else if (includeDiagnostics)
-        {
-            compactBody += "\n\n*(Полный отчёт и журнал также скопированы в буфер обмена)*";
+            var body = compactBody;
+            while (body.Length > 80 && Uri.EscapeDataString(body + clipboardNotice).Length > maxEncodedBody)
+            {
+                body = body[..Math.Max(80, (int)(body.Length * 0.75))];
+            }
+            escapedBody = Uri.EscapeDataString(body + clipboardNotice);
         }
 
-        var escapedTitle = Uri.EscapeDataString(cleanTitle);
-        var escapedBody = Uri.EscapeDataString(compactBody);
-        return $"{GitHubRepoIssuesUrl}?title={escapedTitle}&body={escapedBody}&labels=bug";
+        return $"{prefix}{escapedBody}{suffix}";
     }
 
     /// <summary>

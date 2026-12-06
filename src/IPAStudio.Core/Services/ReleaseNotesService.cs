@@ -56,6 +56,23 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.104",
+                    date: "07.12.2026",
+                    title: "Надёжная отправка баг-репортов и аудит XAML-ресурсов",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "БАГ-РЕПОРТ",
+                            "Автоматический переход на GitHub при недоступном API сайта и безопасная длина URL",
+                            "Если сервер сайта возвращает HTTP 404/405, диалог баг-репорта теперь копирует полный отчёт с логами в буфер и сразу открывает GitHub Issues. Ссылка для браузера ограничена 1900 символами, чтобы кириллица не обрезалась Windows."),
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "СТАБИЛЬНОСТЬ",
+                            "Полный аудит всех XAML-ресурсов",
+                            "Проверены все StaticResource и DynamicResource ссылки во всех окнах и страницах приложения — отсутствующих ключей не найдено.")
+                    }),
+                new ReleaseNote(
                     version: "1.8.103",
                     date: "07.12.2026",
                     title: "Исправление зависания при установке IPA и изменении размера плиток",
@@ -1181,6 +1198,23 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.104",
+                date: "12/07/2026",
+                title: "Reliable Bug Report Submission & Full XAML Resource Audit",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "BUG REPORT",
+                        "Automatic GitHub fallback on 404/405 and safe URL length cap",
+                        "When the website bug-report endpoint returns HTTP 404/405, the dialog now copies the full report to clipboard and opens GitHub Issues automatically, keeping the URL under 1900 characters."),
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "STABILITY",
+                        "Verified all XAML resource references",
+                        "Audited every StaticResource and DynamicResource reference across all views with zero missing keys.")
+                }),
             new ReleaseNote(
                 version: "1.8.103",
                 date: "12/07/2026",

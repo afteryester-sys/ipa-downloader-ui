@@ -1100,6 +1100,7 @@
     <sys:String x:Key="L.BugReport.SiteSuccess">Багрепорт успешно отправлен разработчику на сайт!</sys:String>
     <sys:String x:Key="L.BugReport.SiteSuccessWithId">Багрепорт отправлен на сайт (ID: {0}).</sys:String>
     <sys:String x:Key="L.BugReport.SiteUnavailable">Сайт сейчас не принял отчёт ({0}). Полный текст уже скопирован в буфер — нажмите «Отправить на GitHub».</sys:String>
+    <sys:String x:Key="L.BugReport.SiteFallbackGitHub">Сервер сайта не настроен ({0}) — отчёт скопирован в буфер и открыт на GitHub.</sys:String>
     <sys:String x:Key="L.BugReport.NeedDescription">Пожалуйста, укажите тему или описание ошибки.</sys:String>
     <sys:String x:Key="L.BugReport.SendGitHub">Отправить на GitHub</sys:String>
     <sys:String x:Key="L.BugReport.CopyReport">Скопировать отчёт</sys:String>
