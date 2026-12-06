@@ -678,6 +678,7 @@
     <sys:String x:Key="L.DeviceInfo.Passcode">Код-пароль</sys:String>
     <sys:String x:Key="L.Common.Yes">Да</sys:String>
     <sys:String x:Key="L.Common.No">Нет</sys:String>
+    <sys:String x:Key="L.Common.CopyHint">Нажмите, чтобы скопировать</sys:String>
     <sys:String x:Key="L.DeviceInfo.Cycles">{0} циклов</sys:String>
     <sys:String x:Key="L.DeviceInfo.StorageSummary">Занято {0} из {1} · свободно {2}</sys:String>
     <sys:String x:Key="L.Unit.TB">ТБ</sys:String>

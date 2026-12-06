@@ -907,6 +907,7 @@
                         <TextBlock Text="{Binding AccountEmail}"
                                    Style="{StaticResource Text.Caption}" Margin="0,2,0,0"
                                    TextTrimming="CharacterEllipsis"
+                                   ctrl:CopyOnClick.Text="{Binding AccountEmail}"
                                    Visibility="{Binding AccountEmail, Converter={StaticResource NullToCollapsed}}" />
                     </StackPanel>
 

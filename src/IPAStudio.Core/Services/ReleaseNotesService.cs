@@ -56,6 +56,23 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.105",
+                    date: "07.12.2026",
+                    title: "Исправление зависания слайдера плиток и копирование iCloud по клику",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "НА УСТРОЙСТВЕ",
+                            "Оптимизировано изменение размера плиток без подвисаний",
+                            "Убран лишний повторный замер контейнеров на каждом кадре layout в VirtualizingWrapPanel (MeasureRealisedTile вызывается только при смене размера), а слайдер размера плитки получил задержку 60 мс."),
+                        new ReleaseItem(
+                            ReleaseCategory.Feature,
+                            "УДОБСТВО",
+                            "Копирование iCloud / Apple ID по клику",
+                            "Нажатие на email аккаунта в шапке экранов «Устройства», «На устройстве», «Мои покупки» и «Информация об устройстве» теперь копирует его в буфер обмена с уведомлением.")
+                    }),
+                new ReleaseNote(
                     version: "1.8.104",
                     date: "07.12.2026",
                     title: "Надёжная отправка баг-репортов и аудит XAML-ресурсов",
@@ -1198,6 +1215,23 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.105",
+                date: "12/07/2026",
+                title: "Fix Tile Slider Freeze & Click-to-Copy iCloud Email",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "ON DEVICE",
+                        "Eliminated tile resize freeze",
+                        "Avoided redundant per-pass unbounded container re-measurement in VirtualizingWrapPanel and added a 60ms binding delay on the tile size slider."),
+                    new ReleaseItem(
+                        ReleaseCategory.Feature,
+                        "USABILITY",
+                        "Click-to-copy iCloud / Apple ID",
+                        "Clicking the iCloud / Apple ID email in Devices, On Device, Purchases, and Device Info now copies it to the clipboard with a confirmation toast.")
+                }),
             new ReleaseNote(
                 version: "1.8.104",
                 date: "12/07/2026",

@@ -534,11 +534,9 @@ public class VirtualizingWrapPanel : VirtualizingPanel, IScrollInfo
         // The cost is one extra Measure of one on-screen container per pass, and it cannot
         // oscillate: the container is measured against an unbounded constraint, so it reports the
         // size the template asks for regardless of the slot it was last arranged in.
-        if (MeasureRealisedTile()) return;
-
-        // Nothing realised. Keep whatever was measured before rather than falling back to the
-        // nominal size, which would reflow the whole grid every time it scrolled past its end.
         if (!_itemSize.IsEmpty) return;
+
+        if (MeasureRealisedTile()) return;
 
         // Measure a tile, not a heading: with a date heading first in the list, measuring
         // index 0 would take the full-width band as the uniform tile size and collapse the

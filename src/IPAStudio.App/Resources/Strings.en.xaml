@@ -764,6 +764,7 @@
     <sys:String x:Key="L.DeviceInfo.Passcode">Passcode lock</sys:String>
     <sys:String x:Key="L.Common.Yes">Yes</sys:String>
     <sys:String x:Key="L.Common.No">No</sys:String>
+    <sys:String x:Key="L.Common.CopyHint">Click to copy</sys:String>
     <sys:String x:Key="L.DeviceInfo.Cycles">{0} cycles</sys:String>
     <sys:String x:Key="L.DeviceInfo.StorageSummary">{0} used of {1} · {2} free</sys:String>
     <sys:String x:Key="L.Unit.TB">TB</sys:String>

@@ -250,6 +250,7 @@
                         Margin="0,0,56,0">
                 <TextBlock Text="{Binding AccountEmail}" Style="{StaticResource Text.Caption}"
                            VerticalAlignment="Center" Margin="0,0,12,0"
+                           ctrl:CopyOnClick.Text="{Binding AccountEmail}"
                            Visibility="{Binding AccountEmail, Converter={StaticResource NullToCollapsed}}" />
                 <Button Content="{DynamicResource L.OnDevice.Refresh}" Style="{StaticResource Button.Ghost}"
                         Command="{Binding LoadCommand}"
@@ -316,7 +317,7 @@
                                    VerticalAlignment="Center" Margin="0,0,8,0" />
                         <Slider Width="110" VerticalAlignment="Center"
                                 Minimum="104" Maximum="208" TickFrequency="26" IsSnapToTickEnabled="True"
-                                Value="{Binding TileSize}" />
+                                Value="{Binding TileSize, Delay=60}" />
                     </StackPanel>
 
                     <!-- Turns clicks on the list into picking apps out. Only shown in click mode;
