@@ -672,7 +672,7 @@
 
                         <Grid Grid.Row="0" Margin="0,0,0,10">
                             <TextBox Text="{Binding DeviceSearchQuery, UpdateSourceTrigger=PropertyChanged}"
-                                     Height="34" Padding="30,6,10,6" FontSize="12.5"
+                                     Height="34" Padding="30,6,28,6" FontSize="12"
                                      VerticalContentAlignment="Center"
                                      Background="{DynamicResource Brush.Background}"
                                      Foreground="{DynamicResource Brush.Text}"
@@ -682,7 +682,18 @@
                                        Foreground="{DynamicResource Brush.TextMuted}"
                                        HorizontalAlignment="Left" VerticalAlignment="Center"
                                        Margin="10,0,0,0" IsHitTestVisible="False" />
+                            <TextBlock Text="{DynamicResource L.Stats.Devices.SearchHint}"
+                                       FontSize="11.5" Foreground="{DynamicResource Brush.TextMuted}"
+                                       HorizontalAlignment="Left" VerticalAlignment="Center"
+                                       Margin="31,0,28,0" TextTrimming="CharacterEllipsis" IsHitTestVisible="False"
+                                       Visibility="{Binding DeviceSearchQuery, Converter={StaticResource NullToCollapsed}, ConverterParameter=invert}" />
                         </Grid>
+
+                        <TextBlock Grid.Row="1" Text="{DynamicResource L.Stats.Devices.NoMatches}"
+                                   Style="{StaticResource Text.Caption}" TextAlignment="Center"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Margin="12" TextWrapping="Wrap"
+                                   Visibility="{Binding HasFilteredDevices, Converter={StaticResource BoolToVis}, ConverterParameter=invert}" />
 
                         <ListBox Grid.Row="1"
                                  ItemsSource="{Binding FilteredDevices}"

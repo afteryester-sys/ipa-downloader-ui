@@ -56,6 +56,18 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.107",
+                    date: "08.12.2026",
+                    title: "Глубокий поиск по всем полям и событиям устройств в «Статистике»",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "СТАТИСТИКА",
+                            "Поиск по всей сохранённой информации об устройствах",
+                            "Поиск во вкладке «Устройства» теперь ищет по номеру телефона (с нормализацией +7 / 8 и скобок/дефисов), серийному номеру, IMEI, IMEI 2, MEID, UDID, Apple ID, региону, MAC-адресам, модели, версии iOS и названиям установленных/удалённых приложений в журнале действий.")
+                    }),
+                new ReleaseNote(
                     version: "1.8.106",
                     date: "08.12.2026",
                     title: "Полный реестр подключённых устройств и журнал действий в «Статистике»",
@@ -1232,6 +1244,18 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.107",
+                date: "12/08/2026",
+                title: "Deep Search Across All Device Passport Fields & Action Logs",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "STATISTICS",
+                        "Full-text search across device passports and actions",
+                        "Devices search now matches phone numbers (with digit/+7/8 normalization), serial number, IMEI, IMEI 2, MEID, UDID, Apple ID, region, MAC addresses, model, iOS version, and app names in the action timeline.")
+                }),
             new ReleaseNote(
                 version: "1.8.106",
                 date: "12/08/2026",

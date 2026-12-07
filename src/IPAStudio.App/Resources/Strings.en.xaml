@@ -1351,6 +1351,8 @@
     <sys:String x:Key="L.Stats.Devices.PassportTitle">Saved Device Info</sys:String>
     <sys:String x:Key="L.Stats.Devices.TimelineTitle">Device Action History</sys:String>
     <sys:String x:Key="L.Stats.Devices.NoActions">No actions recorded for this device yet.</sys:String>
+    <sys:String x:Key="L.Stats.Devices.SearchHint">Search phone, serial, IMEI, Apple ID, app…</sys:String>
+    <sys:String x:Key="L.Stats.Devices.NoMatches">No devices match your search.</sys:String>
     <sys:String x:Key="L.Stats.ClearConfirmText">Are you sure you want to reset all stored statistics history?</sys:String>
     <sys:String x:Key="L.Ops.Detail.InstallFinishedCount">Installation of {0} apps successfully finished</sys:String>
     <sys:String x:Key="L.Ops.Detail.InstallFinishedSingle">App installation successfully finished</sys:String>

@@ -54,6 +54,60 @@ public sealed class DevicePassportViewModel
     public ObservableCollection<DeviceActionGroupViewModel> ActionGroups { get; } = new();
     public bool HasActions => ActionGroups.Count > 0;
 
+    public bool MatchesQuery(string query, string digitsQuery)
+    {
+        if (Contains(Name, query) ||
+            Contains(Model, query) ||
+            Contains(Subtitle, query) ||
+            Contains(Udid, query) ||
+            Contains(AppleId, query) ||
+            Contains(StorageSummary, query) ||
+            Contains(BatterySummary, query) ||
+            Contains(LastConnectionType, query) ||
+            Contains(FirstSeenText, query) ||
+            Contains(LastSeenText, query))
+        {
+            return true;
+        }
+
+        if (InfoRows.Any(r => Contains(r.Value, query)))
+            return true;
+
+        if (digitsQuery.Length >= 3 && !string.IsNullOrWhiteSpace(Record.PhoneNumber))
+        {
+            var phoneDigits = ExtractDigits(Record.PhoneNumber);
+            if (phoneDigits.Contains(digitsQuery, StringComparison.Ordinal))
+                return true;
+
+            // Normalize RU 8... vs +7... prefix when >= 10 digits
+            if (digitsQuery.Length >= 10 && phoneDigits.Length >= 10 &&
+                phoneDigits[^10..] == digitsQuery[^10..])
+            {
+                return true;
+            }
+        }
+
+        return Record.Actions.Any(a =>
+            Contains(a.Title, query) ||
+            Contains(a.Details, query) ||
+            a.Items.Any(item => Contains(item, query)));
+    }
+
+    private static bool Contains(string? source, string query) =>
+        !string.IsNullOrEmpty(source) && source.Contains(query, StringComparison.OrdinalIgnoreCase);
+
+    public static string ExtractDigits(string input)
+    {
+        if (string.IsNullOrEmpty(input)) return "";
+        Span<char> buf = stackalloc char[input.Length];
+        int len = 0;
+        foreach (var ch in input)
+        {
+            if (char.IsAsciiDigit(ch)) buf[len++] = ch;
+        }
+        return new string(buf[..len]);
+    }
+
     public DevicePassportViewModel(DevicePassportRecord record, bool isOnline)
     {
         Record = record;
@@ -397,13 +451,8 @@ public sealed partial class StatisticsViewModel : ObservableObject, IPageAware
         IEnumerable<DevicePassportViewModel> items = _allDevices;
         if (!string.IsNullOrEmpty(query))
         {
-            items = items.Where(d =>
-                d.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                d.Model.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                d.Udid.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                d.Record.SerialNumber.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                d.Record.PhoneNumber.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                d.Record.AppleId.Contains(query, StringComparison.OrdinalIgnoreCase));
+            var digitsQuery = DevicePassportViewModel.ExtractDigits(query);
+            items = items.Where(d => d.MatchesQuery(query, digitsQuery));
         }
 
         foreach (var item in items)

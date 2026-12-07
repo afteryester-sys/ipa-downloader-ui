@@ -1349,6 +1349,8 @@
     <sys:String x:Key="L.Stats.Devices.PassportTitle">Сохранённая информация об устройстве</sys:String>
     <sys:String x:Key="L.Stats.Devices.TimelineTitle">Журнал действий с устройством</sys:String>
     <sys:String x:Key="L.Stats.Devices.NoActions">Для этого устройства ещё не зафиксировано действий.</sys:String>
+    <sys:String x:Key="L.Stats.Devices.SearchHint">Поиск: номер, серийник, IMEI, Apple ID, приложение…</sys:String>
+    <sys:String x:Key="L.Stats.Devices.NoMatches">По вашему запросу устройства не найдены.</sys:String>
     <sys:String x:Key="L.Stats.ClearConfirmText">Вы уверены, что хотите сбросить всю сохранённую историю статистики?</sys:String>
     <sys:String x:Key="L.Ops.Detail.InstallFinishedCount">Установка {0} приложений успешно завершена</sys:String>
     <sys:String x:Key="L.Ops.Detail.InstallFinishedSingle">Установка приложения успешно завершена</sys:String>
