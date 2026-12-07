@@ -88,20 +88,61 @@
             </Style.Triggers>
         </Style>
 
-        <Style x:Key="TabButton.Overview" TargetType="Button" BasedOn="{StaticResource PeriodButton}">
+        <Style x:Key="ModeTabButton" TargetType="Button">
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Padding" Value="14,0" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="14"
+                                Padding="{TemplateBinding Padding}"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              RecognizesAccessKey="False" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                    <Setter Property="Opacity" Value="0.8" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="TabButton.Overview" TargetType="Button" BasedOn="{StaticResource ModeTabButton}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsOverviewTab}" Value="True">
                     <Setter Property="Foreground" Value="White" />
-                    <Setter Property="FontWeight" Value="SemiBold" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
 
-        <Style x:Key="TabButton.Devices" TargetType="Button" BasedOn="{StaticResource PeriodButton}">
+        <Style x:Key="TabButton.Devices" TargetType="Button" BasedOn="{StaticResource ModeTabButton}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsDevicesTab}" Value="True">
                     <Setter Property="Foreground" Value="White" />
-                    <Setter Property="FontWeight" Value="SemiBold" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="ModeSwitcherGrid" TargetType="Grid">
+            <Setter Property="ctrl:SegmentedSlider.IndicatorBrush" Value="{DynamicResource Brush.Accent}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsDevicesTab}" Value="True">
+                    <Setter Property="ctrl:SegmentedSlider.IndicatorBrush" Value="#E05555" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -182,16 +223,17 @@
                     <TextBlock Text="{DynamicResource L.Stats.Title}" Style="{StaticResource Text.Title}" FontSize="18" FontWeight="SemiBold" />
                     <TextBlock Text="{DynamicResource L.Stats.Subtitle}" Style="{StaticResource Text.Caption}" FontSize="11.5" Margin="0,2,0,0" />
                 </StackPanel>
-            </StackPanel>
 
-            <!-- Period Switcher & Actions (Right) -->
-            <!-- 60px right margin keeps comfortably clear of MainWindow Settings gear button -->
-            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,60,0">
-                <!-- Overview / Devices Mode Switcher -->
-                <Border Background="{DynamicResource Brush.SurfaceHover}" CornerRadius="8" Padding="2" Margin="0,0,10,0">
-                    <Grid ctrl:SegmentedSlider.ActiveIndex="{Binding ActiveTabIndex}"
-                          ctrl:SegmentedSlider.IndicatorBrush="{DynamicResource Brush.Accent}"
-                          ctrl:SegmentedSlider.CornerRadius="6">
+                <!-- Stationary Overview / Devices Capsule Switcher (anchored on left like afteryester.ru/services/notes) -->
+                <Border Background="{DynamicResource Brush.SurfaceHover}"
+                        BorderBrush="{DynamicResource Brush.Border}"
+                        BorderThickness="1"
+                        CornerRadius="18" Height="36" Padding="3"
+                        Margin="18,0,0,0" VerticalAlignment="Center">
+                    <Grid Style="{StaticResource ModeSwitcherGrid}"
+                          ctrl:SegmentedSlider.ActiveIndex="{Binding ActiveTabIndex}"
+                          ctrl:SegmentedSlider.CornerRadius="14"
+                          ctrl:SegmentedSlider.HasShadow="True">
                         <StackPanel Orientation="Horizontal">
                             <Button Content="{DynamicResource L.Stats.Tab.Overview}"
                                     Style="{StaticResource TabButton.Overview}"
@@ -202,7 +244,11 @@
                         </StackPanel>
                     </Grid>
                 </Border>
+            </StackPanel>
 
+            <!-- Period Switcher & Actions (Right) -->
+            <!-- 60px right margin keeps comfortably clear of MainWindow Settings gear button -->
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,60,0">
                 <!-- Action Controls: Refresh and Clear -->
                 <Button Command="{Binding RefreshCommand}" Style="{StaticResource Button.Secondary}"
                         Width="32" Height="32" Padding="0" Margin="0,0,6,0" ToolTip="{DynamicResource L.Refresh}">

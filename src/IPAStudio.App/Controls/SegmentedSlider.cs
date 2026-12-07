@@ -43,6 +43,16 @@ public static class SegmentedSlider
     public static CornerRadius GetCornerRadius(DependencyObject obj) => (CornerRadius)obj.GetValue(CornerRadiusProperty);
     public static void SetCornerRadius(DependencyObject obj, CornerRadius value) => obj.SetValue(CornerRadiusProperty, value);
 
+    public static readonly DependencyProperty HasShadowProperty =
+        DependencyProperty.RegisterAttached(
+            "HasShadow",
+            typeof(bool),
+            typeof(SegmentedSlider),
+            new PropertyMetadata(false, OnVisualPropertyChanged));
+
+    public static bool GetHasShadow(DependencyObject obj) => (bool)obj.GetValue(HasShadowProperty);
+    public static void SetHasShadow(DependencyObject obj, bool value) => obj.SetValue(HasShadowProperty, value);
+
     private static readonly DependencyProperty StateProperty =
         DependencyProperty.RegisterAttached(
             "State",
@@ -122,8 +132,40 @@ public static class SegmentedSlider
 
         public void SyncVisuals()
         {
-            _pill.Background = GetIndicatorBrush(_grid) ?? Brushes.Transparent;
+            var brush = GetIndicatorBrush(_grid);
+            if (brush is SolidColorBrush targetSolid)
+            {
+                if (_pill.Background is SolidColorBrush currentSolid && !currentSolid.IsFrozen && HasInitialized)
+                {
+                    currentSolid.BeginAnimation(
+                        SolidColorBrush.ColorProperty,
+                        new ColorAnimation(targetSolid.Color, TimeSpan.FromMilliseconds(280))
+                        {
+                            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut }
+                        },
+                        HandoffBehavior.SnapshotAndReplace);
+                }
+                else
+                {
+                    _pill.Background = new SolidColorBrush(targetSolid.Color);
+                }
+            }
+            else
+            {
+                _pill.Background = brush ?? Brushes.Transparent;
+            }
+
             _pill.CornerRadius = GetCornerRadius(_grid);
+            _pill.Effect = GetHasShadow(_grid)
+                ? new System.Windows.Media.Effects.DropShadowEffect
+                {
+                    Color = Colors.Black,
+                    BlurRadius = 8,
+                    ShadowDepth = 2,
+                    Direction = 270,
+                    Opacity = 0.22
+                }
+                : null;
         }
 
         public void UpdatePosition(bool animate)
@@ -165,8 +207,8 @@ public static class SegmentedSlider
                 return;
             }
 
-            var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-            var duration = TimeSpan.FromMilliseconds(220);
+            var ease = new CubicEase { EasingMode = EasingMode.EaseInOut };
+            var duration = TimeSpan.FromMilliseconds(280);
 
             var moveAnim = new DoubleAnimation(targetX, duration) { EasingFunction = ease };
             var widthAnim = new DoubleAnimation(targetWidth, duration) { EasingFunction = ease };

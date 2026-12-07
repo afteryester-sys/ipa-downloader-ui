@@ -56,6 +56,18 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.108",
+                    date: "08.12.2026",
+                    title: "Капсульный переключатель «Обзор / Устройства» с плавным переходом цвета",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "СТАТИСТИКА",
+                            "Неподвижный капсульный слайдер с анимацией цвета и тени",
+                            "Переключатель «Обзор / Устройства» закреплён в левой части шапки и больше не уезжает при скрытии фильтра периодов. Добавлены плавный переезд (280 мс EaseInOut), мягкая тень и плавная смена цвета и текста в стиле веб-версии.")
+                    }),
+                new ReleaseNote(
                     version: "1.8.107",
                     date: "08.12.2026",
                     title: "Глубокий поиск по всем полям и событиям устройств в «Статистике»",
@@ -1244,6 +1256,18 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.108",
+                date: "12/08/2026",
+                title: "Stationary Capsule Mode Switcher with Smooth Color & Shadow Transition",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "STATISTICS",
+                        "Fixed-position capsule switcher for Overview / Devices",
+                        "Anchored the Overview / Devices capsule switcher on the left header so it never shifts horizontally when the period filter hides, with 280ms EaseInOut glide, drop shadow, and smooth pill color transition.")
+                }),
             new ReleaseNote(
                 version: "1.8.107",
                 date: "12/08/2026",
