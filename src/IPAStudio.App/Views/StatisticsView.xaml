@@ -198,8 +198,9 @@
         <!-- ===== Header Row ===== -->
         <Grid Grid.Row="0" Margin="0,0,0,18">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
             <!-- Back, Home and Title -->
@@ -212,43 +213,46 @@
                     </StackPanel>
                 </Button>
                 <Button Command="{Binding GoHomeCommand}" Style="{StaticResource Button.Ghost}"
-                        Width="32" Height="32" Padding="0" Margin="0,0,14,0" VerticalAlignment="Center" ToolTip="{DynamicResource L.Home}">
+                        Width="32" Height="32" Padding="0" Margin="0,0,12,0" VerticalAlignment="Center" ToolTip="{DynamicResource L.Home}">
                     <TextBlock Text="&#xE80F;" FontFamily="Segoe MDL2 Assets" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Button>
-                <Border Width="34" Height="34" CornerRadius="8" Background="{DynamicResource Brush.SurfaceHover}" Margin="0,0,12,0" VerticalAlignment="Center">
+                <Border Width="34" Height="34" CornerRadius="8" Background="{DynamicResource Brush.SurfaceHover}" Margin="0,0,10,0" VerticalAlignment="Center">
                     <TextBlock Text="&#xE9D9;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="{DynamicResource Brush.Accent}"
                                HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Border>
-                <StackPanel VerticalAlignment="Center">
-                    <TextBlock Text="{DynamicResource L.Stats.Title}" Style="{StaticResource Text.Title}" FontSize="18" FontWeight="SemiBold" />
-                    <TextBlock Text="{DynamicResource L.Stats.Subtitle}" Style="{StaticResource Text.Caption}" FontSize="11.5" Margin="0,2,0,0" />
+                <StackPanel VerticalAlignment="Center" MaxWidth="205">
+                    <TextBlock Text="{DynamicResource L.Stats.Title}" Style="{StaticResource Text.Title}" FontSize="17" FontWeight="SemiBold"
+                               TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{DynamicResource L.Stats.Subtitle}" Style="{StaticResource Text.Caption}" FontSize="11" Margin="0,2,0,0"
+                               TextTrimming="CharacterEllipsis" />
                 </StackPanel>
-
-                <!-- Stationary Overview / Devices Capsule Switcher (anchored on left like afteryester.ru/services/notes) -->
-                <Border Background="{DynamicResource Brush.SurfaceHover}"
-                        BorderBrush="{DynamicResource Brush.Border}"
-                        BorderThickness="1"
-                        CornerRadius="18" Height="36" Padding="3"
-                        Margin="18,0,0,0" VerticalAlignment="Center">
-                    <Grid Style="{StaticResource ModeSwitcherGrid}"
-                          ctrl:SegmentedSlider.ActiveIndex="{Binding ActiveTabIndex}"
-                          ctrl:SegmentedSlider.CornerRadius="14"
-                          ctrl:SegmentedSlider.HasShadow="True">
-                        <StackPanel Orientation="Horizontal">
-                            <Button Content="{DynamicResource L.Stats.Tab.Overview}"
-                                    Style="{StaticResource TabButton.Overview}"
-                                    Command="{Binding SetTabCommand}" CommandParameter="Overview" />
-                            <Button Content="{DynamicResource L.Stats.Tab.Devices}"
-                                    Style="{StaticResource TabButton.Devices}"
-                                    Command="{Binding SetTabCommand}" CommandParameter="Devices" />
-                        </StackPanel>
-                    </Grid>
-                </Border>
             </StackPanel>
+
+            <!-- Stationary Overview / Devices Capsule Switcher -->
+            <Border Grid.Column="1"
+                    Background="{DynamicResource Brush.SurfaceHover}"
+                    BorderBrush="{DynamicResource Brush.Border}"
+                    BorderThickness="1"
+                    CornerRadius="18" Height="36" Padding="3"
+                    Margin="14,0,12,0" VerticalAlignment="Center">
+                <Grid Style="{StaticResource ModeSwitcherGrid}"
+                      ctrl:SegmentedSlider.ActiveIndex="{Binding ActiveTabIndex}"
+                      ctrl:SegmentedSlider.CornerRadius="14"
+                      ctrl:SegmentedSlider.HasShadow="True">
+                    <StackPanel Orientation="Horizontal">
+                        <Button Content="{DynamicResource L.Stats.Tab.Overview}"
+                                Style="{StaticResource TabButton.Overview}"
+                                Command="{Binding SetTabCommand}" CommandParameter="Overview" />
+                        <Button Content="{DynamicResource L.Stats.Tab.Devices}"
+                                Style="{StaticResource TabButton.Devices}"
+                                Command="{Binding SetTabCommand}" CommandParameter="Devices" />
+                    </StackPanel>
+                </Grid>
+            </Border>
 
             <!-- Period Switcher & Actions (Right) -->
             <!-- 60px right margin keeps comfortably clear of MainWindow Settings gear button -->
-            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,60,0">
+            <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,60,0">
                 <!-- Action Controls: Refresh and Clear -->
                 <Button Command="{Binding RefreshCommand}" Style="{StaticResource Button.Secondary}"
                         Width="32" Height="32" Padding="0" Margin="0,0,6,0" ToolTip="{DynamicResource L.Refresh}">

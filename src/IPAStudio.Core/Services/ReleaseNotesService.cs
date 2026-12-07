@@ -56,6 +56,18 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.109",
+                    date: "08.12.2026",
+                    title: "Исправление видимости переключателя «Обзор / Устройства» в шапке",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "СТАТИСТИКА",
+                            "Переключатель больше не обрезается длинным подзаголовком",
+                            "Вынесена отдельная колонка под переключатель «Обзор / Устройства» и ограничена ширина заголовка с многоточием, чтобы кнопка всегда оставалась на виду и не сдвигалась.")
+                    }),
+                new ReleaseNote(
                     version: "1.8.108",
                     date: "08.12.2026",
                     title: "Капсульный переключатель «Обзор / Устройства» с плавным переходом цвета",
@@ -1256,6 +1268,18 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.109",
+                date: "12/08/2026",
+                title: "Fix Overview / Devices Switcher Clipping in Statistics Header",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "STATISTICS",
+                        "Prevented subtitle from pushing mode switcher off-screen",
+                        "Placed the Overview / Devices capsule in its own Auto column with a capped ellipsis title block so it is always visible and stationary.")
+                }),
             new ReleaseNote(
                 version: "1.8.108",
                 date: "12/08/2026",
