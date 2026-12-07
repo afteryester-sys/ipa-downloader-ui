@@ -1427,6 +1427,16 @@ public sealed partial class PhotosViewModel : ObservableObject, IPageAware
             StatusText = !string.IsNullOrEmpty(albumName)
                 ? Loc.Format("L.Photos.ExportedAlbum", albumName, count, items.Count, targetFolder)
                 : Loc.Format("L.Photos.Exported", count, items.Count);
+            if (count > 0 && _device is not null && App.Services?.GetService(typeof(StatisticsService)) is StatisticsService stats)
+            {
+                stats.RecordDeviceAction(
+                    _device.Udid,
+                    _device.Model,
+                    "PhotoExport",
+                    $"Экспорт фото/видео ({count} шт.)",
+                    StatusText,
+                    succeeded: count > 0);
+            }
         });
     }
 
@@ -1593,6 +1603,16 @@ public sealed partial class PhotosViewModel : ObservableObject, IPageAware
         if (syncRes is { Success: true, Copied: > 0 })
         {
             StatusText = Loc.Format("L.Photos.SyncSuccess", syncRes.Copied, syncRes.Total, syncRes.AlbumName);
+            if (_device is not null && App.Services?.GetService(typeof(StatisticsService)) is StatisticsService stats)
+            {
+                stats.RecordDeviceAction(
+                    _device.Udid,
+                    _device.Model,
+                    "PhotoImport",
+                    $"Синхронизация фото ({syncRes.Copied} шт.)",
+                    $"Альбом «{syncRes.AlbumName}»",
+                    succeeded: true);
+            }
             if (App.Services?.GetService(typeof(ShellViewModel)) is ShellViewModel shell)
             {
                 shell.ShowToast(Loc.Get("L.Photos.SyncTitle"), StatusText, "📷");
@@ -1613,6 +1633,17 @@ public sealed partial class PhotosViewModel : ObservableObject, IPageAware
             StatusText = importRes.AppearedInLibrary
                 ? Loc.Format("L.Photos.Imported", importRes.Copied, importRes.Total)
                 : Loc.Format("L.Photos.ImportedNotInLibrary", importRes.Copied, importRes.Total);
+
+            if (_device is not null && App.Services?.GetService(typeof(StatisticsService)) is StatisticsService stats)
+            {
+                stats.RecordDeviceAction(
+                    _device.Udid,
+                    _device.Model,
+                    "PhotoImport",
+                    $"Импорт фото/видео ({importRes.Copied} шт.)",
+                    StatusText,
+                    succeeded: true);
+            }
 
             if (App.Services?.GetService(typeof(ShellViewModel)) is ShellViewModel shell)
             {

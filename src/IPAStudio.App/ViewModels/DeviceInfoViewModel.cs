@@ -113,6 +113,10 @@ public sealed partial class DeviceInfoViewModel : ObservableObject, IPageAware
         {
             IsLoading = false;
             Render();
+            if (_device is not null && App.Services?.GetService(typeof(StatisticsService)) is StatisticsService stats)
+            {
+                stats.UpsertDevicePassport(_device);
+            }
         }
     }
 

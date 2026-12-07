@@ -88,6 +88,24 @@
             </Style.Triggers>
         </Style>
 
+        <Style x:Key="TabButton.Overview" TargetType="Button" BasedOn="{StaticResource PeriodButton}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsOverviewTab}" Value="True">
+                    <Setter Property="Foreground" Value="White" />
+                    <Setter Property="FontWeight" Value="SemiBold" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="TabButton.Devices" TargetType="Button" BasedOn="{StaticResource PeriodButton}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsDevicesTab}" Value="True">
+                    <Setter Property="Foreground" Value="White" />
+                    <Setter Property="FontWeight" Value="SemiBold" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
         <!-- Destructive Action Button Style (calm ghost, danger highlight on hover) -->
         <Style x:Key="StatsDangerButton" TargetType="Button">
             <Setter Property="Width" Value="32" />
@@ -169,23 +187,49 @@
             <!-- Period Switcher & Actions (Right) -->
             <!-- 60px right margin keeps comfortably clear of MainWindow Settings gear button -->
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,60,0">
-                <!-- Action Controls: Refresh and Clear grouped cleanly on the left of segmented period -->
+                <!-- Overview / Devices Mode Switcher -->
+                <Border Background="{DynamicResource Brush.SurfaceHover}" CornerRadius="8" Padding="2" Margin="0,0,10,0">
+                    <Grid ctrl:SegmentedSlider.ActiveIndex="{Binding ActiveTabIndex}"
+                          ctrl:SegmentedSlider.IndicatorBrush="{DynamicResource Brush.Accent}"
+                          ctrl:SegmentedSlider.CornerRadius="6">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Content="{DynamicResource L.Stats.Tab.Overview}"
+                                    Style="{StaticResource TabButton.Overview}"
+                                    Command="{Binding SetTabCommand}" CommandParameter="Overview" />
+                            <Button Content="{DynamicResource L.Stats.Tab.Devices}"
+                                    Style="{StaticResource TabButton.Devices}"
+                                    Command="{Binding SetTabCommand}" CommandParameter="Devices" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- Action Controls: Refresh and Clear -->
                 <Button Command="{Binding RefreshCommand}" Style="{StaticResource Button.Secondary}"
                         Width="32" Height="32" Padding="0" Margin="0,0,6,0" ToolTip="{DynamicResource L.Refresh}">
                     <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Button>
 
                 <Button Command="{Binding ClearStatsCommand}" Style="{StaticResource StatsDangerButton}"
-                        Margin="0,0,10,0" ToolTip="{DynamicResource L.Stats.Clear}">
+                        Margin="0,0,10,0" ToolTip="{DynamicResource L.Stats.Clear}"
+                        Visibility="{Binding IsOverviewTab, Converter={StaticResource BoolToVis}}">
                     <TextBlock Text="&#xE74D;" FontFamily="Segoe MDL2 Assets" FontSize="13"
                                HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Button>
 
+                <Button Command="{Binding ClearDeviceHistoryCommand}" Style="{StaticResource StatsDangerButton}"
+                        Margin="0,0,2,0" ToolTip="{DynamicResource L.Stats.Devices.ClearTooltip}"
+                        Visibility="{Binding IsDevicesTab, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="&#xE72E;" FontFamily="Segoe MDL2 Assets" FontSize="13"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Button>
+
                 <!-- Subtle separator between actions and period filter -->
-                <Rectangle Width="1" Height="16" Fill="{DynamicResource Brush.Border}" Margin="0,0,10,0" VerticalAlignment="Center" />
+                <Rectangle Width="1" Height="16" Fill="{DynamicResource Brush.Border}" Margin="0,0,10,0" VerticalAlignment="Center"
+                           Visibility="{Binding IsOverviewTab, Converter={StaticResource BoolToVis}}" />
 
                 <!-- Segmented Control Container -->
-                <Border Background="{DynamicResource Brush.SurfaceHover}" CornerRadius="8" Padding="2">
+                <Border Background="{DynamicResource Brush.SurfaceHover}" CornerRadius="8" Padding="2"
+                        Visibility="{Binding IsOverviewTab, Converter={StaticResource BoolToVis}}">
                     <Grid ctrl:SegmentedSlider.ActiveIndex="{Binding SelectedPeriod}"
                           ctrl:SegmentedSlider.IndicatorBrush="{DynamicResource Brush.Accent}"
                           ctrl:SegmentedSlider.CornerRadius="6">
@@ -211,8 +255,19 @@
             </StackPanel>
         </Grid>
 
+        <!-- ===== Overview Tab Root ===== -->
+        <Grid x:Name="OverviewRoot" Grid.Row="1" Grid.RowSpan="2"
+              Visibility="{Binding IsOverviewTab, Converter={StaticResource BoolToVis}}">
+            <Grid.RenderTransform>
+                <TranslateTransform x:Name="OverviewSlide" Y="0" />
+            </Grid.RenderTransform>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
         <!-- ===== Row 1: KPI Metric Cards (4 cards, unified calm style) ===== -->
-        <Grid Grid.Row="1" Margin="0,0,0,16">
+        <Grid Grid.Row="0" Margin="0,0,0,16">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="14" />
@@ -329,7 +384,7 @@
         </Grid>
 
         <!-- ===== Row 2: Charts and Detailed Breakdown ===== -->
-        <Grid Grid.Row="2">
+        <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="6*" />
                 <ColumnDefinition Width="16" />
@@ -572,6 +627,328 @@
                     </Border>
                 </StackPanel>
             </ScrollViewer>
+        </Grid>
+        </Grid>
+
+        <!-- ===== Devices History Tab Root ===== -->
+        <Grid x:Name="DevicesRoot" Grid.Row="1" Grid.RowSpan="2"
+              Visibility="{Binding IsDevicesTab, Converter={StaticResource BoolToVis}}">
+            <Grid.RenderTransform>
+                <TranslateTransform x:Name="DevicesSlide" Y="0" />
+            </Grid.RenderTransform>
+
+            <!-- Empty state when no devices have been recorded yet -->
+            <Border Style="{StaticResource StatCard}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Padding="36,28" MaxWidth="440"
+                    Visibility="{Binding HasAnyDevices, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
+                <StackPanel HorizontalAlignment="Center">
+                    <Border Width="52" Height="52" CornerRadius="14" Background="{DynamicResource Brush.AccentSoft}" Margin="0,0,0,14">
+                        <TextBlock Text="&#xE8EA;" FontFamily="Segoe MDL2 Assets" FontSize="24"
+                                   Foreground="{DynamicResource Brush.Accent}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <TextBlock Text="{DynamicResource L.Stats.Devices.EmptyTitle}" Style="{StaticResource Text.Body}"
+                               FontSize="15" FontWeight="SemiBold" TextAlignment="Center" />
+                    <TextBlock Text="{DynamicResource L.Stats.Devices.EmptySubtitle}" Style="{StaticResource Text.Caption}"
+                               TextAlignment="Center" TextWrapping="Wrap" Margin="0,6,0,0" />
+                </StackPanel>
+            </Border>
+
+            <!-- Master-detail devices workspace -->
+            <Grid Visibility="{Binding HasAnyDevices, Converter={StaticResource BoolToVis}}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="320" />
+                    <ColumnDefinition Width="16" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Left: Search + Devices List -->
+                <Border Grid.Column="0" Style="{StaticResource StatCard}" Padding="12">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="0" Margin="0,0,0,10">
+                            <TextBox Text="{Binding DeviceSearchQuery, UpdateSourceTrigger=PropertyChanged}"
+                                     Height="34" Padding="30,6,10,6" FontSize="12.5"
+                                     VerticalContentAlignment="Center"
+                                     Background="{DynamicResource Brush.Background}"
+                                     Foreground="{DynamicResource Brush.Text}"
+                                     BorderBrush="{DynamicResource Brush.Border}"
+                                     BorderThickness="1" />
+                            <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="12"
+                                       Foreground="{DynamicResource Brush.TextMuted}"
+                                       HorizontalAlignment="Left" VerticalAlignment="Center"
+                                       Margin="10,0,0,0" IsHitTestVisible="False" />
+                        </Grid>
+
+                        <ListBox Grid.Row="1"
+                                 ItemsSource="{Binding FilteredDevices}"
+                                 SelectedItem="{Binding SelectedDevice, Mode=TwoWay}"
+                                 Background="Transparent" BorderThickness="0"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                            <ListBox.ItemContainerStyle>
+                                <Style TargetType="ListBoxItem">
+                                    <Setter Property="Padding" Value="0" />
+                                    <Setter Property="Margin" Value="0,0,0,6" />
+                                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                    <Setter Property="Cursor" Value="Hand" />
+                                    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ListBoxItem">
+                                                <Border x:Name="Card" CornerRadius="10" Padding="12,10"
+                                                        Background="{DynamicResource Brush.Background}"
+                                                        BorderBrush="{DynamicResource Brush.Border}"
+                                                        BorderThickness="1">
+                                                    <ContentPresenter />
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="Card" Property="Background" Value="{DynamicResource Brush.SurfaceHover}" />
+                                                    </Trigger>
+                                                    <Trigger Property="IsSelected" Value="True">
+                                                        <Setter TargetName="Card" Property="Background" Value="{DynamicResource Brush.AccentSoft}" />
+                                                        <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ListBox.ItemContainerStyle>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <Grid Grid.Column="0" Margin="0,0,10,0" VerticalAlignment="Center">
+                                            <Border Width="34" Height="34" CornerRadius="9" Background="{DynamicResource Brush.SurfaceHover}">
+                                                <TextBlock Text="&#xE8EA;" FontFamily="Segoe MDL2 Assets" FontSize="15"
+                                                           Foreground="{DynamicResource Brush.Accent}"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
+                                            <Ellipse Width="9" Height="9" Fill="{DynamicResource Brush.Success}"
+                                                     Stroke="{DynamicResource Brush.Surface}" StrokeThickness="1.5"
+                                                     HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-2,-2,0"
+                                                     Visibility="{Binding IsOnline, Converter={StaticResource BoolToVis}}" />
+                                        </Grid>
+
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource Brush.Text}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Subtitle}" Style="{StaticResource Text.Caption}"
+                                                       FontSize="11" TextTrimming="CharacterEllipsis" Margin="0,1,0,0" />
+                                            <TextBlock Text="{Binding LastSeenText}" Style="{StaticResource Text.Caption}"
+                                                       FontSize="10" Opacity="0.8" Margin="0,3,0,0" />
+                                        </StackPanel>
+
+                                        <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="8,0,0,0">
+                                            <Border CornerRadius="6" Padding="6,2" Background="{DynamicResource Brush.SurfaceHover}" HorizontalAlignment="Right">
+                                                <TextBlock Text="{Binding LastConnectionType}" FontSize="10" FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource Brush.TextMuted}" />
+                                            </Border>
+                                            <TextBlock Text="{Binding ActionCount}" FontSize="10.5" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource Brush.Accent}" HorizontalAlignment="Right" Margin="0,4,2,0" />
+                                        </StackPanel>
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Grid>
+                </Border>
+
+                <!-- Right: Selected Device Full Passport & Action History -->
+                <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto"
+                              Visibility="{Binding HasSelectedDevice, Converter={StaticResource BoolToVis}}">
+                    <StackPanel x:Name="DeviceDetailPanel" DataContext="{Binding SelectedDevice}" Margin="0,0,4,8">
+                        <StackPanel.RenderTransform>
+                            <TranslateTransform x:Name="DeviceDetailSlide" Y="0" />
+                        </StackPanel.RenderTransform>
+
+                        <!-- Hero Passport Card -->
+                        <Border Style="{StaticResource StatCard}" Margin="0,0,0,12">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                <Border Grid.Column="0" Width="46" Height="46" CornerRadius="12"
+                                        Background="{DynamicResource Brush.AccentSoft}" Margin="0,0,14,0" VerticalAlignment="Center">
+                                    <TextBlock Text="&#xE8EA;" FontFamily="Segoe MDL2 Assets" FontSize="20"
+                                               Foreground="{DynamicResource Brush.Accent}"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource Brush.Text}" />
+                                        <Border CornerRadius="6" Padding="7,2" Margin="10,0,0,0" VerticalAlignment="Center"
+                                                Background="{DynamicResource Brush.SuccessSoft}"
+                                                Visibility="{Binding IsOnline, Converter={StaticResource BoolToVis}}">
+                                            <TextBlock Text="{DynamicResource L.Stats.Devices.Online}" FontSize="10.5" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource Brush.Success}" />
+                                        </Border>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding Subtitle}" Style="{StaticResource Text.Caption}" FontSize="12" Margin="0,2,0,0" />
+                                    <WrapPanel Margin="0,8,0,0">
+                                        <Border CornerRadius="6" Padding="8,3" Margin="0,0,6,4" Background="{DynamicResource Brush.SurfaceHover}"
+                                                Visibility="{Binding HasAppleId, Converter={StaticResource BoolToVis}}"
+                                                ctrl:CopyOnClick.Text="{Binding AppleId}">
+                                            <TextBlock Text="{Binding AppleId, StringFormat='Apple ID: {0}'}" FontSize="11"
+                                                       Foreground="{DynamicResource Brush.Accent}" FontWeight="SemiBold" />
+                                        </Border>
+                                        <Border CornerRadius="6" Padding="8,3" Margin="0,0,6,4" Background="{DynamicResource Brush.SurfaceHover}"
+                                                Visibility="{Binding StorageSummary, Converter={StaticResource NullToCollapsed}}">
+                                            <TextBlock Text="{Binding StorageSummary}" FontSize="11" Foreground="{DynamicResource Brush.Text}" />
+                                        </Border>
+                                        <Border CornerRadius="6" Padding="8,3" Margin="0,0,6,4" Background="{DynamicResource Brush.SurfaceHover}"
+                                                Visibility="{Binding BatterySummary, Converter={StaticResource NullToCollapsed}}">
+                                            <TextBlock Text="{Binding BatterySummary}" FontSize="11" Foreground="{DynamicResource Brush.Text}" />
+                                        </Border>
+                                    </WrapPanel>
+                                </StackPanel>
+
+                                <StackPanel Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="12,0,0,0">
+                                    <TextBlock Text="{Binding LastSeenText, StringFormat='Последний визит: {0}'}"
+                                               Style="{StaticResource Text.Caption}" FontSize="11" HorizontalAlignment="Right" />
+                                    <TextBlock Text="{Binding FirstSeenText, StringFormat='Впервые замечен: {0}'}"
+                                               Style="{StaticResource Text.Caption}" FontSize="10.5" Opacity="0.8" HorizontalAlignment="Right" Margin="0,2,0,0" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <!-- Full Device Info Passport Rows -->
+                        <Border Style="{StaticResource StatCard}" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="{DynamicResource L.Stats.Devices.PassportTitle}"
+                                           FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Text}"
+                                           Margin="0,0,0,10" />
+                                <ItemsControl ItemsSource="{Binding InfoRows}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <UniformGrid Columns="2" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Padding="8,6" Margin="0,0,8,6" CornerRadius="7"
+                                                    Background="{DynamicResource Brush.Background}">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Grid.Column="0" Text="{Binding Label}" Style="{StaticResource Text.Caption}"
+                                                               FontSize="11" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding Value}" FontSize="11.5" FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource Brush.Text}" TextTrimming="CharacterEllipsis"
+                                                               HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                               ToolTip="{Binding Value}" />
+                                                    <Button Grid.Column="2" Style="{StaticResource Button.Ghost}" Padding="4,2" Margin="6,0,0,0"
+                                                            Visibility="{Binding Copyable, Converter={StaticResource BoolToVis}}"
+                                                            Command="{Binding DataContext.CopyValueCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                            CommandParameter="{Binding Value}"
+                                                            ToolTip="{DynamicResource L.Common.CopyHint}">
+                                                        <TextBlock Text="&#xE8C8;" FontFamily="Segoe MDL2 Assets" FontSize="11" />
+                                                    </Button>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Actions Timeline -->
+                        <Border Style="{StaticResource StatCard}">
+                            <StackPanel>
+                                <TextBlock Text="{DynamicResource L.Stats.Devices.TimelineTitle}"
+                                           FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Text}"
+                                           Margin="0,0,0,10" />
+
+                                <TextBlock Text="{DynamicResource L.Stats.Devices.NoActions}"
+                                           Style="{StaticResource Text.Caption}"
+                                           Visibility="{Binding HasActions, Converter={StaticResource BoolToVis}, ConverterParameter=invert}" />
+
+                                <ItemsControl ItemsSource="{Binding ActionGroups}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Margin="0,0,0,12">
+                                                <TextBlock Text="{Binding DateTitle}" FontSize="11.5" FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource Brush.Accent}" Margin="0,0,0,6" />
+                                                <ItemsControl ItemsSource="{Binding Actions}">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <Border Padding="10,8" Margin="0,0,0,6" CornerRadius="8"
+                                                                    Background="{DynamicResource Brush.Background}">
+                                                                <Grid>
+                                                                    <Grid.ColumnDefinitions>
+                                                                        <ColumnDefinition Width="Auto" />
+                                                                        <ColumnDefinition Width="*" />
+                                                                        <ColumnDefinition Width="Auto" />
+                                                                    </Grid.ColumnDefinitions>
+
+                                                                    <Border Grid.Column="0" Width="28" Height="28" CornerRadius="7"
+                                                                            Background="{DynamicResource Brush.SurfaceHover}"
+                                                                            Margin="0,0,10,0" VerticalAlignment="Top">
+                                                                        <TextBlock Text="{Binding IconGlyph}" FontFamily="Segoe MDL2 Assets"
+                                                                                   FontSize="12.5" Foreground="{DynamicResource Brush.Accent}"
+                                                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                                    </Border>
+
+                                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                                        <TextBlock Text="{Binding Title}" FontSize="12" FontWeight="SemiBold"
+                                                                                   Foreground="{DynamicResource Brush.Text}" />
+                                                                        <TextBlock Text="{Binding Details}" Style="{StaticResource Text.Caption}"
+                                                                                   FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0"
+                                                                                   Visibility="{Binding HasDetails, Converter={StaticResource BoolToVis}}" />
+                                                                        <ItemsControl ItemsSource="{Binding Items}" Margin="0,6,0,0"
+                                                                                      Visibility="{Binding HasItems, Converter={StaticResource BoolToVis}}">
+                                                                            <ItemsControl.ItemsPanel>
+                                                                                <ItemsPanelTemplate>
+                                                                                    <WrapPanel Orientation="Horizontal" />
+                                                                                </ItemsPanelTemplate>
+                                                                            </ItemsControl.ItemsPanel>
+                                                                            <ItemsControl.ItemTemplate>
+                                                                                <DataTemplate>
+                                                                                    <Border CornerRadius="6" Padding="7,2.5" Margin="0,0,5,4"
+                                                                                            Background="{DynamicResource Brush.SurfaceHover}">
+                                                                                        <TextBlock Text="{Binding}" FontSize="10.5"
+                                                                                                   Foreground="{DynamicResource Brush.Text}" />
+                                                                                    </Border>
+                                                                                </DataTemplate>
+                                                                            </ItemsControl.ItemTemplate>
+                                                                        </ItemsControl>
+                                                                    </StackPanel>
+
+                                                                    <TextBlock Grid.Column="2" Text="{Binding TimeText}"
+                                                                               Style="{StaticResource Text.Caption}" FontSize="10.5"
+                                                                               VerticalAlignment="Top" Margin="10,2,0,0" />
+                                                                </Grid>
+                                                            </Border>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
         </Grid>
     </Grid>
 </UserControl>

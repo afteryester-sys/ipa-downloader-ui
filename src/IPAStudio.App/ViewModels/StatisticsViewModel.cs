@@ -1,18 +1,194 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Linq;
+using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using IPAStudio.App.Services;
+using IPAStudio.App.Views;
 using IPAStudio.Core.Localization;
 using IPAStudio.Core.Models;
 using IPAStudio.Core.Services;
 
 namespace IPAStudio.App.ViewModels;
 
+public sealed class DeviceActionViewModel
+{
+    public string TimeText { get; init; } = "";
+    public string IconGlyph { get; init; } = "\uE8EA";
+    public string Title { get; init; } = "";
+    public string Details { get; init; } = "";
+    public List<string> Items { get; init; } = new();
+    public bool HasItems => Items.Count > 0;
+    public bool HasDetails => !string.IsNullOrWhiteSpace(Details);
+    public bool Succeeded { get; init; } = true;
+    public string Kind { get; init; } = "Connection";
+}
+
+public sealed class DeviceActionGroupViewModel
+{
+    public string DateTitle { get; init; } = "";
+    public ObservableCollection<DeviceActionViewModel> Actions { get; } = new();
+}
+
+public sealed class DevicePassportViewModel
+{
+    public DevicePassportRecord Record { get; }
+    public string Udid => Record.Udid;
+    public string Name => string.IsNullOrWhiteSpace(Record.Name) ? Model : Record.Name;
+    public string Model => string.IsNullOrWhiteSpace(Record.Model) ? "iPhone" : Record.Model;
+    public string Subtitle => string.IsNullOrWhiteSpace(Record.OsVersion)
+        ? Model
+        : $"{Model} · iOS {Record.OsVersion}";
+    public string LastConnectionType => string.IsNullOrWhiteSpace(Record.LastConnectionType) ? "USB" : Record.LastConnectionType;
+    public bool IsOnline { get; init; }
+    public string FirstSeenText => Record.FirstSeenAt.ToString("dd.MM.yyyy HH:mm");
+    public string LastSeenText => Record.LastSeenAt.ToString("dd.MM.yyyy HH:mm");
+    public int ActionCount => Record.Actions.Count;
+    public string AppleId => Record.AppleId;
+    public bool HasAppleId => !string.IsNullOrWhiteSpace(Record.AppleId);
+    public string StorageSummary { get; init; } = "";
+    public string BatterySummary { get; init; } = "";
+    public List<DeviceInfoRow> InfoRows { get; init; } = new();
+    public ObservableCollection<DeviceActionGroupViewModel> ActionGroups { get; } = new();
+    public bool HasActions => ActionGroups.Count > 0;
+
+    public DevicePassportViewModel(DevicePassportRecord record, bool isOnline)
+    {
+        Record = record;
+        IsOnline = isOnline;
+        StorageSummary = FormatStorage(record);
+        BatterySummary = FormatBattery(record);
+        InfoRows = BuildInfoRows(record);
+
+        var today = DateTime.Today;
+        var yesterday = today.AddDays(-1);
+        foreach (var dayGroup in record.Actions
+                     .OrderByDescending(a => a.Timestamp)
+                     .GroupBy(a => a.Timestamp.Date))
+        {
+            var dateLabel = dayGroup.Key == today
+                ? Loc.Get("L.Stats.Period.Today")
+                : dayGroup.Key == yesterday
+                    ? Loc.Get("L.Stats.Devices.Yesterday")
+                    : dayGroup.Key.ToString("dd.MM.yyyy");
+
+            var groupVm = new DeviceActionGroupViewModel { DateTitle = dateLabel };
+            foreach (var action in dayGroup)
+            {
+                groupVm.Actions.Add(new DeviceActionViewModel
+                {
+                    TimeText = action.Timestamp.ToString("HH:mm"),
+                    IconGlyph = action.Kind switch
+                    {
+                        "Install" => "\uE896",
+                        "Uninstall" => "\uE74D",
+                        "CacheClean" => "\uEA99",
+                        "PhotoExport" => "\uE8B9",
+                        "PhotoImport" => "\uE8B6",
+                        _ => "\uE8EA",
+                    },
+                    Title = action.Title,
+                    Details = action.Details,
+                    Items = action.Items,
+                    Succeeded = action.Succeeded,
+                    Kind = action.Kind,
+                });
+            }
+            ActionGroups.Add(groupVm);
+        }
+    }
+
+    private static List<DeviceInfoRow> BuildInfoRows(DevicePassportRecord r)
+    {
+        var rows = new List<DeviceInfoRow>();
+        void Add(string label, string value, bool copyable = false)
+        {
+            if (!string.IsNullOrWhiteSpace(value))
+                rows.Add(new DeviceInfoRow { Label = label, Value = value, Copyable = copyable });
+        }
+
+        Add(Loc.Get("L.DeviceInfo.Model"), r.Model);
+        Add(Loc.Get("L.DeviceInfo.ModelIdentifier"), r.ProductType);
+        Add(Loc.Get("L.DeviceInfo.HardwareModel"), r.HardwareModel);
+        Add(Loc.Get("L.DeviceInfo.HardwarePlatform"), r.HardwarePlatform);
+        Add(Loc.Get("L.DeviceInfo.CpuArchitecture"), r.CpuArchitecture);
+        Add(Loc.Get("L.DeviceInfo.OsVersion"), r.OsVersion);
+        Add(Loc.Get("L.DeviceInfo.Build"), r.BuildVersion);
+        Add(Loc.Get("L.DeviceInfo.DeviceClass"), r.DeviceClass);
+        Add(Loc.Get("L.DeviceInfo.ActivationState"), r.ActivationState);
+        if (!string.IsNullOrWhiteSpace(r.PasswordProtected))
+        {
+            var passText = string.Equals(r.PasswordProtected, "true", StringComparison.OrdinalIgnoreCase)
+                ? Loc.Get("L.Common.Yes")
+                : string.Equals(r.PasswordProtected, "false", StringComparison.OrdinalIgnoreCase)
+                    ? Loc.Get("L.Common.No")
+                    : r.PasswordProtected;
+            Add(Loc.Get("L.DeviceInfo.Passcode"), passText);
+        }
+        Add(Loc.Get("L.DeviceInfo.TimeZone"), r.TimeZone);
+        Add(Loc.Get("L.DeviceInfo.SerialNumber"), r.SerialNumber, copyable: true);
+        Add("IMEI", r.Imei, copyable: true);
+        Add("IMEI 2", r.Imei2, copyable: true);
+        Add("MEID", r.Meid, copyable: true);
+        Add("UDID", r.Udid, copyable: true);
+        Add(Loc.Get("L.DeviceInfo.PhoneNumber"), r.PhoneNumber, copyable: true);
+        Add(Loc.Get("L.DeviceInfo.Region"), AppleRegionCodes.Describe(r.RegionInfo));
+        Add(Loc.Get("L.DeviceInfo.WifiAddress"), r.WifiAddress, copyable: true);
+        Add(Loc.Get("L.DeviceInfo.BluetoothAddress"), r.BluetoothAddress, copyable: true);
+        return rows;
+    }
+
+    private static string FormatStorage(DevicePassportRecord r)
+    {
+        if (r.TotalDiskCapacity <= 0) return "";
+        var total = OnDeviceViewModel.FormatBytesPublic(r.TotalDiskCapacity);
+        if (r.FreeDiskSpace < 0) return total;
+        var used = OnDeviceViewModel.FormatBytesPublic(Math.Max(0, r.TotalDiskCapacity - r.FreeDiskSpace));
+        var free = OnDeviceViewModel.FormatBytesPublic(r.FreeDiskSpace);
+        return Loc.Format("L.DeviceInfo.StorageSummary", used, total, free);
+    }
+
+    private static string FormatBattery(DevicePassportRecord r)
+    {
+        var parts = new List<string>(3);
+        if (r.BatteryLevel >= 0) parts.Add($"{r.BatteryLevel}%");
+        if (r.BatteryHealthPercent >= 0) parts.Add($"{Loc.Get("L.DeviceInfo.BatteryCapacity")}: {r.BatteryHealthPercent}%");
+        if (r.BatteryCycleCount >= 0) parts.Add(Loc.Format("L.DeviceInfo.Cycles", r.BatteryCycleCount));
+        return parts.Count > 0 ? string.Join(" · ", parts) : "";
+    }
+}
+
 public sealed partial class StatisticsViewModel : ObservableObject, IPageAware
 {
     private readonly StatisticsService _stats;
     private INavigator? _navigator;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsOverviewTab))]
+    [NotifyPropertyChangedFor(nameof(ActiveTabIndex))]
+    private bool _isDevicesTab;
+
+    public bool IsOverviewTab => !IsDevicesTab;
+    public int ActiveTabIndex => IsDevicesTab ? 1 : 0;
+
+    [ObservableProperty]
+    private string _deviceSearchQuery = "";
+
+    partial void OnDeviceSearchQueryChanged(string value) => ApplyDeviceFilter();
+
+    private readonly List<DevicePassportViewModel> _allDevices = new();
+
+    public ObservableCollection<DevicePassportViewModel> FilteredDevices { get; } = new();
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSelectedDevice))]
+    private DevicePassportViewModel? _selectedDevice;
+
+    public bool HasSelectedDevice => SelectedDevice is not null;
+    public bool HasAnyDevices => _allDevices.Count > 0;
+    public bool HasFilteredDevices => FilteredDevices.Count > 0;
 
     [ObservableProperty]
     private StatisticsPeriod _selectedPeriod = StatisticsPeriod.Month;
@@ -80,6 +256,42 @@ public sealed partial class StatisticsViewModel : ObservableObject, IPageAware
 
     [RelayCommand]
     private void GoHome() => _navigator?.GoHome();
+
+    [RelayCommand]
+    private void SetTab(string tab)
+    {
+        IsDevicesTab = string.Equals(tab, "Devices", StringComparison.OrdinalIgnoreCase);
+    }
+
+    [RelayCommand]
+    private void CopyValue(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return;
+        try
+        {
+            Clipboard.SetText(value);
+            if (App.Services?.GetService(typeof(ShellViewModel)) is ShellViewModel shell)
+            {
+                shell.ShowToast(value, Loc.Get("L.Common.Copied"), "✓");
+            }
+        }
+        catch { /* best effort */ }
+    }
+
+    [RelayCommand]
+    private void ClearDeviceHistory()
+    {
+        var prompt = new PasswordPromptWindow("SEREGA")
+        {
+            Owner = Application.Current?.MainWindow
+        };
+        if (prompt.ShowDialog() == true)
+        {
+            _stats.ClearDeviceHistory();
+            SelectedDevice = null;
+            RefreshData();
+        }
+    }
 
     [RelayCommand]
     private void SetPeriod(string periodStr)
@@ -153,6 +365,56 @@ public sealed partial class StatisticsViewModel : ObservableObject, IPageAware
 
             RecentActivity.Clear();
             foreach (var item in summary.RecentActivity) RecentActivity.Add(item);
+
+            RefreshDevicePassports();
         });
+    }
+
+    private void RefreshDevicePassports()
+    {
+        var previousUdid = SelectedDevice?.Udid;
+        var connected = (App.Services?.GetService(typeof(DeviceService)) as DeviceService)?.ConnectedDevices;
+        var onlineUdids = new HashSet<string>(
+            connected?.Select(d => d.Udid) ?? Enumerable.Empty<string>(),
+            StringComparer.OrdinalIgnoreCase);
+
+        _allDevices.Clear();
+        foreach (var record in _stats.GetDevicePassports())
+        {
+            _allDevices.Add(new DevicePassportViewModel(record, onlineUdids.Contains(record.Udid)));
+        }
+
+        OnPropertyChanged(nameof(HasAnyDevices));
+        ApplyDeviceFilter(previousUdid);
+    }
+
+    private void ApplyDeviceFilter(string? preferredUdid = null)
+    {
+        var udidToSelect = preferredUdid ?? SelectedDevice?.Udid;
+        var query = DeviceSearchQuery?.Trim() ?? "";
+
+        FilteredDevices.Clear();
+        IEnumerable<DevicePassportViewModel> items = _allDevices;
+        if (!string.IsNullOrEmpty(query))
+        {
+            items = items.Where(d =>
+                d.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                d.Model.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                d.Udid.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                d.Record.SerialNumber.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                d.Record.PhoneNumber.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                d.Record.AppleId.Contains(query, StringComparison.OrdinalIgnoreCase));
+        }
+
+        foreach (var item in items)
+        {
+            FilteredDevices.Add(item);
+        }
+
+        OnPropertyChanged(nameof(HasFilteredDevices));
+        SelectedDevice = (!string.IsNullOrEmpty(udidToSelect)
+                ? FilteredDevices.FirstOrDefault(d => string.Equals(d.Udid, udidToSelect, StringComparison.OrdinalIgnoreCase))
+                : null)
+            ?? FilteredDevices.FirstOrDefault();
     }
 }

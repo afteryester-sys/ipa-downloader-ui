@@ -116,3 +116,54 @@ public sealed class StatisticsSummary
     public List<TimelinePointStat> Timeline { get; set; } = new();
     public List<RecentActivityStat> RecentActivity { get; set; } = new();
 }
+
+public sealed class DeviceActionRecord
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public DateTime Timestamp { get; set; } = DateTime.Now;
+    public string Kind { get; set; } = "Connection"; // Connection, Install, Uninstall, CacheClean, PhotoExport, PhotoImport
+    public string Title { get; set; } = "";
+    public string Details { get; set; } = "";
+    public List<string> Items { get; set; } = new();
+    public bool Succeeded { get; set; } = true;
+}
+
+public sealed class DevicePassportRecord
+{
+    public string Udid { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Model { get; set; } = "";
+    public string ProductType { get; set; } = "";
+    public string OsVersion { get; set; } = "";
+    public string BuildVersion { get; set; } = "";
+    public string DeviceClass { get; set; } = "";
+    public string SerialNumber { get; set; } = "";
+    public string Imei { get; set; } = "";
+    public string Imei2 { get; set; } = "";
+    public string Meid { get; set; } = "";
+    public string PhoneNumber { get; set; } = "";
+    public string RegionInfo { get; set; } = "";
+    public string WifiAddress { get; set; } = "";
+    public string BluetoothAddress { get; set; } = "";
+    public string AppleId { get; set; } = "";
+    public string HardwareModel { get; set; } = "";
+    public string HardwarePlatform { get; set; } = "";
+    public string CpuArchitecture { get; set; } = "";
+    public string ActivationState { get; set; } = "";
+    public string TimeZone { get; set; } = "";
+    public string PasswordProtected { get; set; } = "";
+    public long TotalDiskCapacity { get; set; } = -1;
+    public long FreeDiskSpace { get; set; } = -1;
+    public int BatteryLevel { get; set; } = -1;
+    public int BatteryHealthPercent { get; set; } = -1;
+    public int BatteryCycleCount { get; set; } = -1;
+    public string LastConnectionType { get; set; } = "USB";
+    public DateTime FirstSeenAt { get; set; } = DateTime.Now;
+    public DateTime LastSeenAt { get; set; } = DateTime.Now;
+    public List<DeviceActionRecord> Actions { get; set; } = new();
+}
+
+public sealed class DeviceHistoryStore
+{
+    public List<DevicePassportRecord> Devices { get; set; } = new();
+}

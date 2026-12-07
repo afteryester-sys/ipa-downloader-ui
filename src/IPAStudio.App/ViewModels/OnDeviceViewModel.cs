@@ -1531,6 +1531,17 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
                 OnPropertyChanged(nameof(IsEmpty));
                 BatchStatus = Loc.Format("L.OnDevice.Uninstalled", item.Name);
                 NotifyToast(Loc.Get("L.OnDevice.Title"), BatchStatus, "✓");
+                if (App.Services?.GetService(typeof(StatisticsService)) is StatisticsService stats)
+                {
+                    stats.RecordDeviceAction(
+                        TargetDevice.Udid,
+                        TargetDevice.Model,
+                        "Uninstall",
+                        $"Удалено приложение: {item.Name}",
+                        item.App.BundleId,
+                        new[] { item.Name },
+                        succeeded: true);
+                }
                 if (IsCacheToolOpen && CacheGroups.Count > 0 && !IsCacheBusy)
                 {
                     _ = ScanCacheInternalAsync(preserveResultBanner: false);
@@ -1630,6 +1641,19 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
                 Loc.Get("L.OnDevice.Title"),
                 BatchStatus,
                 failed == 0 ? "✓" : (removed > 0 ? "⚠" : "✕"));
+
+            if (removed > 0 && TargetDevice is not null && App.Services?.GetService(typeof(StatisticsService)) is StatisticsService stats)
+            {
+                var removedNames = targets.Where(t => !Apps.Contains(t)).Select(t => t.Name).ToList();
+                stats.RecordDeviceAction(
+                    TargetDevice.Udid,
+                    TargetDevice.Model,
+                    "Uninstall",
+                    $"Удалены приложения ({removed} шт.)",
+                    string.Join(", ", removedNames.Take(5)),
+                    removedNames,
+                    succeeded: failed == 0);
+            }
 
             if (removed > 0 && IsCacheToolOpen && CacheGroups.Count > 0 && !IsCacheBusy)
             {
@@ -1849,6 +1873,18 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
                 Loc.Get("L.OnDevice.Cache.Title"),
                 CacheResultText,
                 result.SkippedFiles == 0 ? "✓" : "⚠");
+
+            if (!string.IsNullOrWhiteSpace(udid) && App.Services?.GetService(typeof(StatisticsService)) is StatisticsService stats)
+            {
+                stats.RecordDeviceAction(
+                    udid,
+                    TargetDevice?.Model,
+                    "CacheClean",
+                    "Очистка кэша",
+                    CacheResultText ?? "",
+                    selected.Select(g => Loc.Get(g.TitleKey)),
+                    succeeded: result.SkippedFiles == 0);
+            }
 
             IsClearingCache = false;
             await ScanCacheInternalAsync(preserveResultBanner: true).ConfigureAwait(true);

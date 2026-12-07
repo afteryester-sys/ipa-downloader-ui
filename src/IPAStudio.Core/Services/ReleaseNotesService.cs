@@ -56,6 +56,23 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.106",
+                    date: "08.12.2026",
+                    title: "Полный реестр подключённых устройств и журнал действий в «Статистике»",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Feature,
+                            "СТАТИСТИКА",
+                            "Вкладка «Устройства» с полным паспортом каждой трубки",
+                            "В шапке «Статистики» добавлено переключение «Обзор / Устройства» с плавной моушн-анимацией. Для каждого распознанного iPhone/iPad сохраняется полный паспорт (модель, серийный номер, IMEI, UDID, номер телефона, Apple ID, регион, аккумулятор, память, даты визитов) и сгруппированный по дням журнал действий (установки приложений списком, удаления, очистка кэша, фото, подключения USB/Wi-Fi)."),
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "ЗАЩИТА И ПАМЯТЬ",
+                            "Очистка истории устройств по паролю и компактное хранение",
+                            "История устройств хранится отдельно и ограничена по объёму (до 250 устройств и 150 событий на устройство, без раздувания логов), а её очистка вынесена на отдельную кнопку с проверкой пароля.")
+                    }),
+                new ReleaseNote(
                     version: "1.8.105",
                     date: "07.12.2026",
                     title: "Исправление зависания слайдера плиток и копирование iCloud по клику",
@@ -1215,6 +1232,23 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.106",
+                date: "12/08/2026",
+                title: "Recognized Devices Passport & Action Timeline in Statistics",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Feature,
+                        "STATISTICS",
+                        "Devices tab with full saved passport and action timeline",
+                        "Added a smooth animated Overview / Devices switcher in Statistics. Every recognized iPhone/iPad saves its full Device Info snapshot (Serial, IMEI, UDID, phone number, Apple ID, region, battery, storage, first/last seen dates) and a day-grouped timeline of installs, uninstalls, cache cleanups, photo transfers, and connections."),
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "SECURITY & STORAGE",
+                        "Password-protected clear and bounded compact storage",
+                        "Device history is stored separately with strict size caps (max 250 devices, 150 events/device) and requires a password via a dedicated clear button.")
+                }),
             new ReleaseNote(
                 version: "1.8.105",
                 date: "12/07/2026",

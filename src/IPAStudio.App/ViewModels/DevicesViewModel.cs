@@ -316,10 +316,7 @@ public sealed partial class DevicesViewModel : ObservableObject, IPageAware
 
     private void OnDeviceConnected(object? sender, Device device)
     {
-        _stats.RecordDeviceConnection(
-            device.Model,
-            device.Udid,
-            device.IsNetworkLink ? "Wi-Fi" : "USB");
+        _stats.RecordDeviceSession(device);
 
         RunOnUi(() =>
         {

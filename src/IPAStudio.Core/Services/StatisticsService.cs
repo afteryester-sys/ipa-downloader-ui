@@ -11,9 +11,15 @@ namespace IPAStudio.Core.Services;
 public sealed class StatisticsService
 {
     private readonly string _storagePath;
+    private readonly string _deviceHistoryPath;
     private readonly ToolLocator _tools;
     private readonly object _lock = new();
     private StatisticsStore _store = new();
+    private DeviceHistoryStore _deviceStore = new();
+
+    private const int MaxStoredDevices = 250;
+    private const int MaxActionsPerDevice = 150;
+    private const int MaxItemsPerAction = 50;
 
     public event EventHandler? StatisticsChanged;
 
@@ -24,6 +30,7 @@ public sealed class StatisticsService
         var dir = Path.Combine(localAppData, "IPAStudio");
         Directory.CreateDirectory(dir);
         _storagePath = Path.Combine(dir, "statistics.json");
+        _deviceHistoryPath = Path.Combine(dir, "device_history.json");
 
         if (!File.Exists(_storagePath))
         {
@@ -34,6 +41,8 @@ public sealed class StatisticsService
         {
             Load();
         }
+
+        LoadDeviceHistory();
     }
 
     private void Load()
@@ -446,5 +455,281 @@ public sealed class StatisticsService
                 Timestamp = now.AddDays(-1)
             });
         }
+    }
+
+    // ─────────────────────────── Device Passports & Action History ───────────────────────────
+
+    private void LoadDeviceHistory()
+    {
+        lock (_lock)
+        {
+            try
+            {
+                if (File.Exists(_deviceHistoryPath))
+                {
+                    var json = File.ReadAllText(_deviceHistoryPath);
+                    var loaded = JsonSerializer.Deserialize<DeviceHistoryStore>(json);
+                    if (loaded is not null) _deviceStore = loaded;
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex.Message);
+                _deviceStore = new DeviceHistoryStore();
+            }
+        }
+    }
+
+    private void SaveDeviceHistory()
+    {
+        lock (_lock)
+        {
+            try
+            {
+                var json = JsonSerializer.Serialize(_deviceStore, new JsonSerializerOptions { WriteIndented = false });
+                File.WriteAllText(_deviceHistoryPath, json);
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex.Message);
+            }
+        }
+        StatisticsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private DevicePassportRecord GetOrCreatePassportLocked(string udid, string? fallbackModel = null)
+    {
+        var existing = _deviceStore.Devices.FirstOrDefault(d =>
+            string.Equals(d.Udid, udid, StringComparison.OrdinalIgnoreCase));
+        if (existing is not null) return existing;
+
+        var created = new DevicePassportRecord
+        {
+            Udid = udid,
+            Model = string.IsNullOrWhiteSpace(fallbackModel) ? "iPhone" : fallbackModel,
+            FirstSeenAt = DateTime.Now,
+            LastSeenAt = DateTime.Now,
+        };
+        _deviceStore.Devices.Insert(0, created);
+
+        if (_deviceStore.Devices.Count > MaxStoredDevices)
+        {
+            _deviceStore.Devices.Sort((a, b) => b.LastSeenAt.CompareTo(a.LastSeenAt));
+            _deviceStore.Devices.RemoveRange(MaxStoredDevices, _deviceStore.Devices.Count - MaxStoredDevices);
+        }
+
+        return created;
+    }
+
+    private static void MergeNonEmpty(string? value, Action<string> assign)
+    {
+        if (!string.IsNullOrWhiteSpace(value)) assign(value);
+    }
+
+    public void UpsertDevicePassport(Device device)
+    {
+        if (device is null || string.IsNullOrWhiteSpace(device.Udid)) return;
+
+        lock (_lock)
+        {
+            var p = GetOrCreatePassportLocked(device.Udid, device.Model);
+            p.LastSeenAt = DateTime.Now;
+            p.LastConnectionType = device.IsNetworkLink ? "Wi-Fi" : "USB";
+
+            MergeNonEmpty(device.Name, v => p.Name = v);
+            MergeNonEmpty(device.Model, v => p.Model = v);
+            MergeNonEmpty(device.ProductType, v => p.ProductType = v);
+            MergeNonEmpty(device.OsVersion, v => p.OsVersion = v);
+            MergeNonEmpty(device.BuildVersion, v => p.BuildVersion = v);
+            MergeNonEmpty(device.DeviceClass, v => p.DeviceClass = v);
+            MergeNonEmpty(device.SerialNumber, v => p.SerialNumber = v);
+            MergeNonEmpty(device.Imei, v => p.Imei = v);
+            MergeNonEmpty(device.Imei2, v => p.Imei2 = v);
+            MergeNonEmpty(device.Meid, v => p.Meid = v);
+            MergeNonEmpty(device.PhoneNumber, v => p.PhoneNumber = v);
+            MergeNonEmpty(device.RegionInfo, v => p.RegionInfo = v);
+            MergeNonEmpty(device.WifiAddress, v => p.WifiAddress = v);
+            MergeNonEmpty(device.BluetoothAddress, v => p.BluetoothAddress = v);
+            MergeNonEmpty(device.AppleId, v => p.AppleId = v);
+            MergeNonEmpty(device.HardwareModel, v => p.HardwareModel = v);
+            MergeNonEmpty(device.HardwarePlatform, v => p.HardwarePlatform = v);
+            MergeNonEmpty(device.CpuArchitecture, v => p.CpuArchitecture = v);
+            MergeNonEmpty(device.ActivationState, v => p.ActivationState = v);
+            MergeNonEmpty(device.TimeZone, v => p.TimeZone = v);
+            MergeNonEmpty(device.PasswordProtected, v => p.PasswordProtected = v);
+
+            if (device.TotalDiskCapacity > 0) p.TotalDiskCapacity = device.TotalDiskCapacity;
+            if (device.FreeDiskSpace >= 0) p.FreeDiskSpace = device.FreeDiskSpace;
+            if (device.BatteryLevel >= 0) p.BatteryLevel = device.BatteryLevel;
+            if (device.BatteryHealthPercent >= 0) p.BatteryHealthPercent = device.BatteryHealthPercent;
+            if (device.BatteryCycleCount >= 0) p.BatteryCycleCount = device.BatteryCycleCount;
+        }
+        SaveDeviceHistory();
+    }
+
+    public void RecordDeviceSession(Device device)
+    {
+        if (device is null || string.IsNullOrWhiteSpace(device.Udid)) return;
+
+        var connType = device.IsNetworkLink ? "Wi-Fi" : "USB";
+        RecordDeviceConnection(device.Model, device.Udid, connType);
+
+        lock (_lock)
+        {
+            var p = GetOrCreatePassportLocked(device.Udid, device.Model);
+            p.LastSeenAt = DateTime.Now;
+            p.LastConnectionType = connType;
+
+            MergeNonEmpty(device.Name, v => p.Name = v);
+            MergeNonEmpty(device.Model, v => p.Model = v);
+            MergeNonEmpty(device.ProductType, v => p.ProductType = v);
+            MergeNonEmpty(device.OsVersion, v => p.OsVersion = v);
+            MergeNonEmpty(device.BuildVersion, v => p.BuildVersion = v);
+            MergeNonEmpty(device.DeviceClass, v => p.DeviceClass = v);
+            MergeNonEmpty(device.SerialNumber, v => p.SerialNumber = v);
+            MergeNonEmpty(device.Imei, v => p.Imei = v);
+            MergeNonEmpty(device.Imei2, v => p.Imei2 = v);
+            MergeNonEmpty(device.Meid, v => p.Meid = v);
+            MergeNonEmpty(device.PhoneNumber, v => p.PhoneNumber = v);
+            MergeNonEmpty(device.RegionInfo, v => p.RegionInfo = v);
+            MergeNonEmpty(device.WifiAddress, v => p.WifiAddress = v);
+            MergeNonEmpty(device.BluetoothAddress, v => p.BluetoothAddress = v);
+            MergeNonEmpty(device.AppleId, v => p.AppleId = v);
+            MergeNonEmpty(device.HardwareModel, v => p.HardwareModel = v);
+            MergeNonEmpty(device.HardwarePlatform, v => p.HardwarePlatform = v);
+            MergeNonEmpty(device.CpuArchitecture, v => p.CpuArchitecture = v);
+            MergeNonEmpty(device.ActivationState, v => p.ActivationState = v);
+            MergeNonEmpty(device.TimeZone, v => p.TimeZone = v);
+            MergeNonEmpty(device.PasswordProtected, v => p.PasswordProtected = v);
+            if (device.TotalDiskCapacity > 0) p.TotalDiskCapacity = device.TotalDiskCapacity;
+            if (device.FreeDiskSpace >= 0) p.FreeDiskSpace = device.FreeDiskSpace;
+            if (device.BatteryLevel >= 0) p.BatteryLevel = device.BatteryLevel;
+
+            // Coalesce repeated connection events within 10 minutes to keep logs compact
+            var latest = p.Actions.FirstOrDefault();
+            if (latest is not null
+                && latest.Kind == "Connection"
+                && latest.Details == connType
+                && (DateTime.Now - latest.Timestamp).TotalMinutes < 10)
+            {
+                latest.Timestamp = DateTime.Now;
+            }
+            else
+            {
+                AddActionLocked(p, "Connection", $"Подключение ({connType})", connType, null, true);
+            }
+        }
+        SaveDeviceHistory();
+    }
+
+    public void RecordDeviceAction(
+        string udid,
+        string? deviceModel,
+        string kind,
+        string title,
+        string details = "",
+        IEnumerable<string>? items = null,
+        bool succeeded = true)
+    {
+        if (string.IsNullOrWhiteSpace(udid)) return;
+
+        lock (_lock)
+        {
+            var p = GetOrCreatePassportLocked(udid, deviceModel);
+            p.LastSeenAt = DateTime.Now;
+            AddActionLocked(p, kind, title, details, items, succeeded);
+        }
+        SaveDeviceHistory();
+    }
+
+    private static void AddActionLocked(
+        DevicePassportRecord passport,
+        string kind,
+        string title,
+        string details,
+        IEnumerable<string>? items,
+        bool succeeded)
+    {
+        var itemList = items?
+            .Where(s => !string.IsNullOrWhiteSpace(s))
+            .Take(MaxItemsPerAction)
+            .ToList() ?? new List<string>();
+
+        passport.Actions.Insert(0, new DeviceActionRecord
+        {
+            Timestamp = DateTime.Now,
+            Kind = kind,
+            Title = title,
+            Details = details,
+            Items = itemList,
+            Succeeded = succeeded,
+        });
+
+        if (passport.Actions.Count > MaxActionsPerDevice)
+        {
+            passport.Actions.RemoveRange(MaxActionsPerDevice, passport.Actions.Count - MaxActionsPerDevice);
+        }
+    }
+
+    public IReadOnlyList<DevicePassportRecord> GetDevicePassports()
+    {
+        lock (_lock)
+        {
+            return _deviceStore.Devices
+                .OrderByDescending(d => d.LastSeenAt)
+                .Select(d => new DevicePassportRecord
+                {
+                    Udid = d.Udid,
+                    Name = d.Name,
+                    Model = d.Model,
+                    ProductType = d.ProductType,
+                    OsVersion = d.OsVersion,
+                    BuildVersion = d.BuildVersion,
+                    DeviceClass = d.DeviceClass,
+                    SerialNumber = d.SerialNumber,
+                    Imei = d.Imei,
+                    Imei2 = d.Imei2,
+                    Meid = d.Meid,
+                    PhoneNumber = d.PhoneNumber,
+                    RegionInfo = d.RegionInfo,
+                    WifiAddress = d.WifiAddress,
+                    BluetoothAddress = d.BluetoothAddress,
+                    AppleId = d.AppleId,
+                    HardwareModel = d.HardwareModel,
+                    HardwarePlatform = d.HardwarePlatform,
+                    CpuArchitecture = d.CpuArchitecture,
+                    ActivationState = d.ActivationState,
+                    TimeZone = d.TimeZone,
+                    PasswordProtected = d.PasswordProtected,
+                    TotalDiskCapacity = d.TotalDiskCapacity,
+                    FreeDiskSpace = d.FreeDiskSpace,
+                    BatteryLevel = d.BatteryLevel,
+                    BatteryHealthPercent = d.BatteryHealthPercent,
+                    BatteryCycleCount = d.BatteryCycleCount,
+                    LastConnectionType = d.LastConnectionType,
+                    FirstSeenAt = d.FirstSeenAt,
+                    LastSeenAt = d.LastSeenAt,
+                    Actions = d.Actions.Select(a => new DeviceActionRecord
+                    {
+                        Id = a.Id,
+                        Timestamp = a.Timestamp,
+                        Kind = a.Kind,
+                        Title = a.Title,
+                        Details = a.Details,
+                        Items = new List<string>(a.Items),
+                        Succeeded = a.Succeeded
+                    }).ToList()
+                })
+                .ToList();
+        }
+    }
+
+    public void ClearDeviceHistory()
+    {
+        lock (_lock)
+        {
+            _deviceStore.Devices.Clear();
+        }
+        SaveDeviceHistory();
     }
 }

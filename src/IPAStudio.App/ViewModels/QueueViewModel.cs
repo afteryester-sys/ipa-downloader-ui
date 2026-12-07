@@ -313,6 +313,45 @@ public sealed partial class QueueViewModel : ObservableObject, IPageAware
                 }
             }
 
+            // Record grouped per-device install summary for the device passport timeline
+            foreach (var group in queue.Items.GroupBy(i => i.TargetDevice.Udid))
+            {
+                var dev = group.First().TargetDevice;
+                var okApps = group
+                    .Where(i => i.Stage is QueueStage.Done)
+                    .Select(i => string.IsNullOrWhiteSpace(i.App.LatestVersion) ? i.App.Name : $"{i.App.Name} {i.App.LatestVersion}")
+                    .ToList();
+                var errApps = group
+                    .Where(i => i.Stage is QueueStage.Failed)
+                    .Select(i => i.App.Name)
+                    .ToList();
+
+                if (okApps.Count > 0)
+                {
+                    var verb = operation?.Kind == OperationKind.Transfer ? "Перенесены приложения" : "Установлены приложения";
+                    _stats.RecordDeviceAction(
+                        dev.Udid,
+                        dev.Model,
+                        "Install",
+                        $"{verb} ({okApps.Count} шт.)",
+                        string.Join(", ", okApps.Take(5)),
+                        okApps,
+                        succeeded: true);
+                }
+
+                if (errApps.Count > 0)
+                {
+                    _stats.RecordDeviceAction(
+                        dev.Udid,
+                        dev.Model,
+                        "Install",
+                        $"Ошибки установки ({errApps.Count} шт.)",
+                        string.Join(", ", errApps.Take(5)),
+                        errApps,
+                        succeeded: false);
+                }
+            }
+
             string finishText;
             var singleApp = queue.Items.FirstOrDefault(a => a.Stage is QueueStage.Done);
             var singleName = singleApp?.App.Name;
