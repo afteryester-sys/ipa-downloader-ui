@@ -74,9 +74,9 @@ public sealed class ICloudService : IDisposable
     private string? _dsid;
     private readonly Dictionary<string, string> _webServices = new(StringComparer.OrdinalIgnoreCase);
 
-    public ICloudService(ToolLocator tools)
+    public ICloudService(ToolLocator tools, string sessionKey = "default")
     {
-        _store = new ICloudSessionStore(tools);
+        _store = new ICloudSessionStore(tools, sessionKey);
 
         var handler = new HttpClientHandler
         {
@@ -94,8 +94,34 @@ public sealed class ICloudService : IDisposable
     /// <summary>The signed-in Apple ID, when known.</summary>
     public string? AccountName { get; private set; }
 
+    /// <summary>Saved Apple ID email for this session slot, or null when none is saved.</summary>
+    public string? SavedAccountName => _store.PeekAccountName();
+
     /// <summary>True when a previous session was saved and can be resumed without a password.</summary>
     public bool HasSavedSession => _store.Load(new CookieContainer()) is not null;
+
+    public async Task<bool> IsNetworkReachableAsync(CancellationToken ct = default)
+    {
+        if (!System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable())
+            return false;
+
+        try
+        {
+            using var reqCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            reqCts.CancelAfter(TimeSpan.FromSeconds(5));
+            using var req = new HttpRequestMessage(HttpMethod.Head, "https://www.icloud.com/favicon.ico");
+            using var res = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, reqCts.Token).ConfigureAwait(false);
+            return (int)res.StatusCode < 500;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch
+        {
+            return false;
+        }
+    }
 
     /// <summary>
     /// Where Apple sent the six-digit code: a masked phone number when it went out by SMS

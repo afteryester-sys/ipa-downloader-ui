@@ -995,6 +995,18 @@
     <sys:String x:Key="L.ICloud.Downloaded">Downloaded {0} photos.</sys:String>
     <sys:String x:Key="L.ICloud.DownloadedWithErrors">Downloaded {0} photos, {1} failed.</sys:String>
     <sys:String x:Key="L.ICloud.DownloadFailed">The download failed.</sys:String>
+    <sys:String x:Key="L.ICloud.AddAccount">Add account</sys:String>
+    <sys:String x:Key="L.ICloud.NewAccountTab">New sign-in</sys:String>
+    <sys:String x:Key="L.ICloud.SavedSessionFallback">Saved iCloud account</sys:String>
+    <sys:String x:Key="L.ICloud.ResumePromptTitle">Saved iCloud session found</sys:String>
+    <sys:String x:Key="L.ICloud.ResumePromptSubtitle">Continue with this account or sign in to a different one?</sys:String>
+    <sys:String x:Key="L.ICloud.ContinueSession">Continue with this session</sys:String>
+    <sys:String x:Key="L.ICloud.UseAnotherAccount">Sign in to another</sys:String>
+    <sys:String x:Key="L.ICloud.CloseDownloadingConfirm">Account "{0}" is still downloading photos. Close this tab and stop the download?</sys:String>
+    <sys:String x:Key="L.ICloud.Pause">Pause</sys:String>
+    <sys:String x:Key="L.ICloud.Resume">Resume</sys:String>
+    <sys:String x:Key="L.ICloud.DownloadPaused">Paused ({0} of {1} downloaded). Click Resume to continue.</sys:String>
+    <sys:String x:Key="L.ICloud.WaitingNetwork">Connection lost — waiting for internet to auto-resume ({0} of {1} downloaded)…</sys:String>
 
 
     <!-- ===== On the device (apps installed on the connected iPhone/iPad) ===== -->

@@ -56,6 +56,23 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.110",
+                    date: "09.12.2026",
+                    title: "Многоаккаунтный iCloud, выбор сохранённой сессии и пауза/докачка фото",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Feature,
+                            "ICLOUD",
+                            "Окно выбора сессии и параллельные вкладки аккаунтов",
+                            "При входе в iCloud, если есть сохранённая сессия, появляется окно с именем аккаунта и выбором: продолжить с ней или войти в другой. Кнопка «Добавить аккаунт» открывает дополнительные вкладки с плавной анимацией переключения — можно работать с другим iCloud параллельно, не прерывая скачивание фото в первой вкладке."),
+                        new ReleaseItem(
+                            ReleaseCategory.Feature,
+                            "ЗАГРУЗКА ФОТО",
+                            "Пауза, возобновление и авто-докачка после обрыва интернета",
+                            "Добавлены кнопки «Пауза», «Продолжить» и «Отмена», прогресс-бар со счётчиком X / Y, а также автоматическое ожидание восстановления сети при пропаже интернета с продолжением с того же места.")
+                    }),
+                new ReleaseNote(
                     version: "1.8.109",
                     date: "08.12.2026",
                     title: "Исправление видимости переключателя «Обзор / Устройства» в шапке",
@@ -1268,6 +1285,23 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.110",
+                date: "12/09/2026",
+                title: "Multi-Account iCloud Tabs, Saved Session Prompt & Pause/Resume Photo Downloads",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Feature,
+                        "ICLOUD",
+                        "Saved session prompt and parallel account tabs",
+                        "Entering iCloud with a saved session now prompts to continue with that account (showing its email) or sign in to another. Additional iCloud accounts can be opened in parallel animated tabs without interrupting active photo downloads."),
+                    new ReleaseItem(
+                        ReleaseCategory.Feature,
+                        "PHOTO DOWNLOADS",
+                        "Pause, resume, and automatic offline recovery",
+                        "Added Pause, Resume, Cancel, determinate X / Y progress bar, and automatic network-loss detection that waits for internet recovery and resumes from the exact next photo.")
+                }),
             new ReleaseNote(
                 version: "1.8.109",
                 date: "12/08/2026",

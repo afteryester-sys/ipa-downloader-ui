@@ -909,6 +909,18 @@
     <sys:String x:Key="L.ICloud.Downloaded">Скачано фото: {0}.</sys:String>
     <sys:String x:Key="L.ICloud.DownloadedWithErrors">Скачано {0}, с ошибкой {1}.</sys:String>
     <sys:String x:Key="L.ICloud.DownloadFailed">Не удалось скачать.</sys:String>
+    <sys:String x:Key="L.ICloud.AddAccount">Добавить аккаунт</sys:String>
+    <sys:String x:Key="L.ICloud.NewAccountTab">Новый вход</sys:String>
+    <sys:String x:Key="L.ICloud.SavedSessionFallback">Сохранённый iCloud</sys:String>
+    <sys:String x:Key="L.ICloud.ResumePromptTitle">Найдена сохранённая сессия iCloud</sys:String>
+    <sys:String x:Key="L.ICloud.ResumePromptSubtitle">Продолжить работу с этим аккаунтом или войти в другой?</sys:String>
+    <sys:String x:Key="L.ICloud.ContinueSession">Продолжить с этой сессией</sys:String>
+    <sys:String x:Key="L.ICloud.UseAnotherAccount">Войти в другой аккаунт</sys:String>
+    <sys:String x:Key="L.ICloud.CloseDownloadingConfirm">В аккаунте «{0}» ещё скачиваются фото. Закрыть вкладку и остановить загрузку?</sys:String>
+    <sys:String x:Key="L.ICloud.Pause">Пауза</sys:String>
+    <sys:String x:Key="L.ICloud.Resume">Продолжить</sys:String>
+    <sys:String x:Key="L.ICloud.DownloadPaused">Пауза (скачано {0} из {1}). Нажмите «Продолжить» для докачки.</sys:String>
+    <sys:String x:Key="L.ICloud.WaitingNetwork">Нет интернета — ожидание сети для авто-возобновления (скачано {0} из {1})…</sys:String>
 
 
     <!-- ===== On the device (apps installed on the connected iPhone/iPad) ===== -->

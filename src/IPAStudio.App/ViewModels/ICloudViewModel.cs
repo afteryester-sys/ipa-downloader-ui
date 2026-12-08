@@ -1,12 +1,16 @@
 using System.Collections.ObjectModel;
 using System.IO;
+using System.Net.Http;
+using System.Net.NetworkInformation;
+using System.Windows.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using IPAStudio.App.Services;
 using IPAStudio.Core.Diagnostics;
 using IPAStudio.Core.Localization;
 using IPAStudio.Core.Models;
 using IPAStudio.Core.Services.ICloud;
-using System.Windows.Media.Imaging;
+using IPAStudio.Core.Tools;
 using Microsoft.Win32;
 
 namespace IPAStudio.App.ViewModels;
@@ -38,89 +42,120 @@ public sealed partial class ICloudAssetViewModel : ObservableObject
 }
 
 /// <summary>
-/// iCloud screen: signs in to the account and browses contacts, photos and notes
-/// straight from iCloud, independent of whether a device is plugged in.
-///
-/// Sign-in is a two-step flow because Apple requires two-factor auth on essentially all
-/// accounts: password first, then the six-digit code. After that Apple issues a trust
-/// token, so later launches resume silently.
+/// Single isolated iCloud account tab: owns its own <see cref="ICloudService"/>, auth state,
+/// library lists, and an independent pause/resume/offline-resilient photo download queue.
 /// </summary>
-public sealed partial class ICloudViewModel : ObservableObject, IPageAware
+public sealed partial class ICloudAccountTabViewModel : ObservableObject, IDisposable
 {
     private readonly ICloudService _icloud;
-    private INavigator? _navigator;
+    private readonly bool _ownsService;
     private CancellationTokenSource? _cts;
+    private CancellationTokenSource? _downloadCts;
 
-    public ICloudViewModel(ICloudService icloud) => _icloud = icloud;
+    private List<ICloudAsset> _downloadQueue = new();
+    private string _downloadFolder = "";
+    private string? _downloadAlbumName;
+    private int _downloadIndex;
+    private int _downloadDone;
+    private int _downloadFailed;
+
+    public ICloudAccountTabViewModel(ICloudService icloud, bool ownsService)
+    {
+        _icloud = icloud;
+        _ownsService = ownsService;
+    }
+
+    public string TabTitle => !string.IsNullOrWhiteSpace(AccountName)
+        ? AccountName
+        : (!string.IsNullOrWhiteSpace(AppleId) ? AppleId : Loc.Get("L.ICloud.NewAccountTab"));
 
     // ── sign-in state ──
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TabTitle))]
     private string _appleId = "";
 
-    /// <summary>
-    /// Bound from the PasswordBox in code-behind (WPF won't bind PasswordBox directly).
-    /// Cleared the moment sign-in finishes so it does not linger in memory.
-    /// </summary>
     [ObservableProperty]
     private string _password = "";
 
     [ObservableProperty]
     private string _twoFactorCode = "";
 
-    /// <summary>True while Apple is waiting for the six-digit code.</summary>
     [ObservableProperty]
     private bool _needsTwoFactorCode;
 
-    /// <summary>
-    /// Where the code went, in words. Accounts without a second Apple device get an SMS or
-    /// a call, and telling someone to "check your other device" then sends them looking for
-    /// a code that is already sitting in their messages.
-    /// </summary>
     [ObservableProperty]
     private string _twoFactorDeliveryText = "";
 
-    /// <summary>
-    /// True when the code went to the account's other Apple devices and a trusted number is
-    /// on file, so switching to a text message is worth offering. Hidden once the code has
-    /// already been texted - there is nothing left to switch to.
-    /// </summary>
     [ObservableProperty]
     private bool _canSendSms;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TabTitle))]
     private bool _isSignedIn;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TabTitle))]
     private string _accountName = "";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowIndeterminateProgress))]
     private bool _isBusy;
 
     [ObservableProperty]
     private string _statusText = "";
 
-    /// <summary>Set when something went wrong, so the view can style it as an error.</summary>
     [ObservableProperty]
     private bool _hasError;
+
+    // ── download queue state (pause / resume / offline auto-retry) ──
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowDownloadControls))]
+    [NotifyPropertyChangedFor(nameof(ShowIndeterminateProgress))]
+    [NotifyCanExecuteChangedFor(nameof(PauseDownloadCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ResumeDownloadCommand))]
+    [NotifyCanExecuteChangedFor(nameof(CancelDownloadCommand))]
+    [NotifyCanExecuteChangedFor(nameof(DownloadPhotosCommand))]
+    [NotifyCanExecuteChangedFor(nameof(DownloadAlbumCommand))]
+    private bool _isDownloadingPhotos;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowDownloadControls))]
+    [NotifyPropertyChangedFor(nameof(CanPauseDownload))]
+    [NotifyPropertyChangedFor(nameof(CanResumeDownload))]
+    [NotifyCanExecuteChangedFor(nameof(PauseDownloadCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ResumeDownloadCommand))]
+    [NotifyCanExecuteChangedFor(nameof(CancelDownloadCommand))]
+    [NotifyCanExecuteChangedFor(nameof(DownloadPhotosCommand))]
+    [NotifyCanExecuteChangedFor(nameof(DownloadAlbumCommand))]
+    private bool _isDownloadPaused;
+
+    [ObservableProperty]
+    private bool _isWaitingForNetwork;
+
+    [ObservableProperty]
+    private double _downloadProgress;
+
+    [ObservableProperty]
+    private string _downloadCounterText = "";
+
+    public bool ShowDownloadControls => IsDownloadingPhotos || IsDownloadPaused;
+    public bool ShowIndeterminateProgress => IsBusy && !IsDownloadingPhotos;
+    public bool CanPauseDownload => IsDownloadingPhotos && !IsDownloadPaused;
+    public bool CanResumeDownload => IsDownloadPaused && _downloadQueue.Count > 0;
+    private bool CanCancelDownload() => IsDownloadingPhotos || IsDownloadPaused;
 
     // ── data ──
 
     public ObservableCollection<ICloudContact> Contacts { get; } = new();
     public ObservableCollection<ICloudAssetViewModel> Photos { get; } = new();
     public ObservableCollection<ICloudNote> Notes { get; } = new();
-
-    /// <summary>Albums in the iCloud library, with "all photos" first.</summary>
     public ObservableCollection<ICloudAlbum> Albums { get; } = new();
 
-    /// <summary>
-    /// Which album the grid is showing. Assigning it reloads the grid, so it is also what
-    /// the album list binds its selection to.
-    /// </summary>
     [ObservableProperty]
     private ICloudAlbum? _selectedAlbum;
 
-    /// <summary>The note being read, or null while the list is showing.</summary>
     [ObservableProperty]
     private ICloudNote? _openNote;
 
@@ -130,24 +165,7 @@ public sealed partial class ICloudViewModel : ObservableObject, IPageAware
 
     public int SelectedPhotoCount => Photos.Count(p => p.IsSelected);
 
-    public void OnNavigatedTo(INavigator navigator)
-    {
-        _navigator = navigator;
-        _ = TryResumeAsync();
-    }
-
-    [RelayCommand]
-    private void Back() => _navigator?.GoBack();
-
-    /// <summary>Straight to the device list, skipping the whole path taken to get here.</summary>
-    [RelayCommand]
-    private void GoHome() => _navigator?.GoHome();
-
-    /// <summary>
-    /// Attempts to pick up a stored session so a returning user goes straight to their
-    /// data without retyping anything.
-    /// </summary>
-    private async Task TryResumeAsync()
+    public async Task TryResumeAsync()
     {
         if (IsSignedIn || IsBusy) return;
         if (!_icloud.HasSavedSession) return;
@@ -196,7 +214,6 @@ public sealed partial class ICloudViewModel : ObservableObject, IPageAware
         }
         finally
         {
-            // The password has served its purpose (one SRP proof); don't keep it around.
             Password = "";
             IsBusy = false;
         }
@@ -271,18 +288,9 @@ public sealed partial class ICloudViewModel : ObservableObject, IPageAware
         _ => Loc.Get("L.ICloud.CodeSentDevice"),
     };
 
-    /// <summary>
-    /// Asks Apple to send the code again. Separate from starting over, which throws away
-    /// the password too — the usual reason to be here is a push that never arrived.
-    /// </summary>
     [RelayCommand]
     private Task ResendCode() => RequestCodeAsync(preferSms: false);
 
-    /// <summary>
-    /// Asks Apple to text the code instead. The point of a separate command is that the
-    /// other Apple device is not always to hand, and the push route gives the user no way
-    /// out on its own.
-    /// </summary>
     [RelayCommand]
     private Task SendCodeBySms() => RequestCodeAsync(preferSms: true);
 
@@ -325,8 +333,9 @@ public sealed partial class ICloudViewModel : ObservableObject, IPageAware
     }
 
     [RelayCommand]
-    private void SignOut()
+    public void SignOut()
     {
+        CancelDownload();
         _cts?.Cancel();
         _icloud.SignOut();
 
@@ -354,7 +363,6 @@ public sealed partial class ICloudViewModel : ObservableObject, IPageAware
     [RelayCommand]
     private async Task Refresh() => await LoadCurrentTabAsync();
 
-    /// <summary>Loads whichever list the user is looking at, once.</summary>
     private async Task LoadCurrentTabAsync()
     {
         if (!IsSignedIn || IsBusy) return;
@@ -387,8 +395,6 @@ public sealed partial class ICloudViewModel : ObservableObject, IPageAware
                         foreach (var a in albums) Albums.Add(a);
                     }
 
-                    // Seeding the selection would reload through OnSelectedAlbumChanged and
-                    // re-enter this method, so the change handler sits out this one assignment.
                     if (SelectedAlbum is null)
                     {
                         _reloadOnAlbumChange = false;
@@ -416,8 +422,6 @@ public sealed partial class ICloudViewModel : ObservableObject, IPageAware
         }
         catch (ICloudRequestException ex)
         {
-            // A rejected request is not an empty account: say so, and name the code so the
-            // difference between "nothing there" and "Apple said no" is visible.
             AppLog.Warn($"iCloud load failed: {ex.Message}");
             Fail(ex.StatusCode is 401 or 421
                 ? Loc.Get("L.ICloud.SessionExpired")
@@ -434,28 +438,16 @@ public sealed partial class ICloudViewModel : ObservableObject, IPageAware
         }
     }
 
-    /// <summary>
-    /// False only while the album selection is being seeded, so choosing an album still
-    /// reloads the grid but the initial load does not reload itself.
-    /// </summary>
     private bool _reloadOnAlbumChange = true;
 
     partial void OnSelectedAlbumChanged(ICloudAlbum? value)
     {
-        // Also fires for the seeded selection that skips the reload: the button depends on
-        // there being an album at all, not on how the album got selected.
         DownloadAlbumCommand.NotifyCanExecuteChanged();
         if (_reloadOnAlbumChange) _ = LoadCurrentTabAsync();
     }
 
-    /// <summary>
-    /// Fills the grid from one album, or the whole library, and then fetches the previews.
-    /// </summary>
     private async Task LoadPhotosAsync(ICloudAlbum? album, CancellationToken ct)
     {
-        // One call for all three album kinds: a real album, a smart album and the whole
-        // library need different CloudKit queries, and picking between them here meant the
-        // smart albums silently fell through to "everything".
         var photos = album is null
             ? await _icloud.GetPhotosAsync(ct: ct).ConfigureAwait(true)
             : await _icloud.GetAlbumAssetsAsync(album, ct: ct).ConfigureAwait(true);
@@ -469,19 +461,9 @@ public sealed partial class ICloudViewModel : ObservableObject, IPageAware
             ? Loc.Get("L.ICloud.NoPhotos")
             : Loc.Format("L.ICloud.PhotoCount", photos.Count);
 
-        // Deliberately not awaited: the grid is usable while the tiles fill in, and a slow
-        // preview must not hold up the count the user is waiting for.
         _ = LoadPreviewsAsync(Photos.ToList(), ct);
     }
 
-    /// <summary>
-    /// Fetches the grid previews a few at a time.
-    ///
-    /// The tiles cannot simply bind to the CloudKit url: it is signed for the logged-in
-    /// session, and an unauthenticated fetch by the image control gets a 401 - which is why
-    /// the grid used to show nothing but placeholders. Concurrency is capped because a large
-    /// library would otherwise open a request per photo at once.
-    /// </summary>
     private async Task LoadPreviewsAsync(List<ICloudAssetViewModel> rows, CancellationToken ct)
     {
         const int Parallelism = 6;
@@ -492,8 +474,6 @@ public sealed partial class ICloudViewModel : ObservableObject, IPageAware
         {
             var tasks = rows.Select(async row =>
             {
-                // Either rendition will do; skipping on a missing thumbnail alone left the
-                // assets that only publish a medium rendition permanently blank.
                 if (row.PreviewAttempted) return;
                 if (row.Item.ThumbnailUrl is null && row.Item.PreviewUrl is null) return;
                 row.PreviewAttempted = true;
@@ -507,8 +487,6 @@ public sealed partial class ICloudViewModel : ObservableObject, IPageAware
                     var image = DecodePreview(bytes);
                     if (image is null) return;
 
-                    // Freezing lets the bitmap cross to the UI thread; without it the
-                    // assignment throws because it was created on a worker.
                     image.Freeze();
                     Interlocked.Increment(ref loaded);
 
@@ -523,21 +501,13 @@ public sealed partial class ICloudViewModel : ObservableObject, IPageAware
             await Task.WhenAll(tasks).ConfigureAwait(true);
             AppLog.Info($"icloud: {loaded} of {rows.Count} previews loaded");
         }
-        catch (OperationCanceledException)
-        {
-            // Album switched or signed out mid-fetch; the newer load owns the grid.
-        }
+        catch (OperationCanceledException) { }
         catch (Exception ex)
         {
             AppLog.Warn($"icloud: preview loading stopped ({ex.Message})");
         }
     }
 
-    /// <summary>
-    /// Decodes a preview at tile size. iCloud thumbnails are jpeg whatever the original
-    /// was, so a HEIC or video original still previews here even when Windows has no codec
-    /// for the file itself.
-    /// </summary>
     private static BitmapImage? DecodePreview(byte[] bytes)
     {
         try
@@ -547,7 +517,7 @@ public sealed partial class ICloudViewModel : ObservableObject, IPageAware
             image.BeginInit();
             image.CacheOption = BitmapCacheOption.OnLoad;
             image.CreateOptions = BitmapCreateOptions.PreservePixelFormat;
-            image.DecodePixelWidth = 160; // tiles render at 132 wide
+            image.DecodePixelWidth = 160;
             image.StreamSource = stream;
             image.EndInit();
             return image;
@@ -559,10 +529,6 @@ public sealed partial class ICloudViewModel : ObservableObject, IPageAware
         }
     }
 
-    /// <summary>
-    /// Opens a note. The list query returns only a snippet, so the body is fetched here -
-    /// which is why tapping a note used to do nothing.
-    /// </summary>
     [RelayCommand]
     private async Task OpenNoteBody(ICloudNote? note)
     {
@@ -576,8 +542,6 @@ public sealed partial class ICloudViewModel : ObservableObject, IPageAware
             var body = await _icloud.GetNoteBodyAsync(note, _cts?.Token ?? default)
                 .ConfigureAwait(true);
 
-            // Store the empty string rather than null for a genuinely empty note, so it is
-            // not fetched again every time it is opened.
             note.Body = body ?? "";
             OnPropertyChanged(nameof(OpenNote));
         }
@@ -598,8 +562,6 @@ public sealed partial class ICloudViewModel : ObservableObject, IPageAware
     [RelayCommand(CanExecute = nameof(CanExportContacts))]
     private async Task ExportContacts()
     {
-        // Both formats are offered because they cover both phones: a .vcf imports directly on
-        // an iPhone and on Android, while .csv is what Google Contacts and Excel expect.
         var dialog = new SaveFileDialog
         {
             Title = Loc.Get("L.ICloud.ExportContacts"),
@@ -612,8 +574,6 @@ public sealed partial class ICloudViewModel : ObservableObject, IPageAware
 
         try
         {
-            // The chosen filter decides the format, but a name typed with the other extension
-            // wins: saving "contacts.csv" must not quietly write a vCard.
             var isCsv = dialog.FileName.EndsWith(".csv", StringComparison.OrdinalIgnoreCase)
                         || (dialog.FilterIndex == 2 && !dialog.FileName.EndsWith(".vcf", StringComparison.OrdinalIgnoreCase));
 
@@ -641,14 +601,13 @@ public sealed partial class ICloudViewModel : ObservableObject, IPageAware
         DownloadPhotosCommand.NotifyCanExecuteChanged();
     }
 
-    /// <summary>Called by the view when a checkbox changes, to refresh the counter.</summary>
     public void OnPhotoSelectionChanged()
     {
         OnPropertyChanged(nameof(SelectedPhotoCount));
         DownloadPhotosCommand.NotifyCanExecuteChanged();
     }
 
-    private bool CanDownloadPhotos() => SelectedPhotoCount > 0 && !IsBusy;
+    private bool CanDownloadPhotos() => SelectedPhotoCount > 0 && !IsBusy && !IsDownloadingPhotos && !IsDownloadPaused;
 
     [RelayCommand(CanExecute = nameof(CanDownloadPhotos))]
     private async Task DownloadPhotos()
@@ -657,18 +616,11 @@ public sealed partial class ICloudViewModel : ObservableObject, IPageAware
         if (dialog.ShowDialog() != true) return;
 
         var selected = Photos.Where(p => p.IsSelected).Select(p => p.Item).ToList();
-        await DownloadAssetsAsync(selected, dialog.FolderName, albumName: null).ConfigureAwait(true);
+        await StartDownloadQueueAsync(selected, dialog.FolderName, albumName: null).ConfigureAwait(true);
     }
 
-    private bool CanDownloadAlbum() => SelectedAlbum is not null && !IsBusy;
+    private bool CanDownloadAlbum() => SelectedAlbum is not null && !IsBusy && !IsDownloadingPhotos && !IsDownloadPaused;
 
-    /// <summary>
-    /// Downloads every photo of the selected album, without ticking each tile first.
-    ///
-    /// The album is re-queried rather than taken from the grid: the grid holds whatever was
-    /// loaded for the current view, and "the whole album" has to mean the album on Apple's
-    /// side, not the part of it that happens to be on screen.
-    /// </summary>
     [RelayCommand(CanExecute = nameof(CanDownloadAlbum))]
     private async Task DownloadAlbum()
     {
@@ -678,8 +630,6 @@ public sealed partial class ICloudViewModel : ObservableObject, IPageAware
         var dialog = new OpenFolderDialog { Title = Loc.Get("L.ICloud.PickDownloadFolder") };
         if (dialog.ShowDialog() != true) return;
 
-        // Each album lands in a folder of its own, so downloading several in a row does not
-        // pile them into one heap. Album names come from the user and can hold anything.
         var folder = album.IsAllPhotos
             ? dialog.FolderName
             : Path.Combine(dialog.FolderName, SafeFolderName(album.Name));
@@ -717,52 +667,151 @@ public sealed partial class ICloudViewModel : ObservableObject, IPageAware
             return;
         }
 
-        // IsBusy is handed straight over to the download loop, which sets it again: dropping it
-        // here would briefly re-enable the buttons between listing and downloading.
-        await DownloadAssetsAsync(assets, folder, album.Name).ConfigureAwait(true);
+        IsBusy = false;
+        await StartDownloadQueueAsync(assets, folder, album.Name).ConfigureAwait(true);
     }
 
-    /// <summary>
-    /// The download loop shared by "download selected" and "download the whole album": one
-    /// asset at a time, reporting progress and surviving individual failures.
-    /// </summary>
-    /// <param name="albumName">Album being saved, for the progress line; null for a selection.</param>
-    private async Task DownloadAssetsAsync(
-        IReadOnlyList<ICloudAsset> assets, string folder, string? albumName)
+    private async Task StartDownloadQueueAsync(IReadOnlyList<ICloudAsset> assets, string folder, string? albumName)
     {
-        _cts?.Cancel();
-        _cts = new CancellationTokenSource();
-        var ct = _cts.Token;
+        _downloadCts?.Cancel();
+        _downloadQueue = assets.ToList();
+        _downloadFolder = folder;
+        _downloadAlbumName = albumName;
+        _downloadIndex = 0;
+        _downloadDone = 0;
+        _downloadFailed = 0;
+        IsDownloadPaused = false;
+        IsWaitingForNetwork = false;
+        DownloadProgress = 0;
+        UpdateDownloadCounter();
 
+        await RunDownloadQueueAsync().ConfigureAwait(true);
+    }
+
+    [RelayCommand(CanExecute = nameof(CanPauseDownload))]
+    private void PauseDownload()
+    {
+        if (!IsDownloadingPhotos || IsDownloadPaused) return;
+        IsDownloadPaused = true;
+        IsWaitingForNetwork = false;
+        _downloadCts?.Cancel();
+        StatusText = Loc.Format("L.ICloud.DownloadPaused", _downloadDone, _downloadQueue.Count);
+    }
+
+    [RelayCommand(CanExecute = nameof(CanResumeDownload))]
+    private async Task ResumeDownload()
+    {
+        if (!IsDownloadPaused || _downloadQueue.Count == 0) return;
+        IsDownloadPaused = false;
+        HasError = false;
+        await RunDownloadQueueAsync().ConfigureAwait(true);
+    }
+
+    [RelayCommand(CanExecute = nameof(CanCancelDownload))]
+    private void CancelDownload()
+    {
+        IsDownloadPaused = false;
+        IsWaitingForNetwork = false;
+        _downloadCts?.Cancel();
+        var done = _downloadDone;
+        _downloadQueue.Clear();
+        _downloadIndex = 0;
+        IsDownloadingPhotos = false;
+        DownloadProgress = 0;
+        DownloadCounterText = "";
+        if (done > 0)
+        {
+            StatusText = Loc.Format("L.ICloud.Downloaded", done);
+        }
+    }
+
+    private void UpdateDownloadCounter()
+    {
+        var total = _downloadQueue.Count;
+        var completed = _downloadDone + _downloadFailed;
+        DownloadCounterText = total > 0 ? $"{completed} / {total}" : "";
+        DownloadProgress = total > 0 ? Math.Clamp(100.0 * completed / total, 0, 100) : 0;
+    }
+
+    private async Task RunDownloadQueueAsync()
+    {
+        if (_downloadQueue.Count == 0) return;
+
+        _downloadCts?.Dispose();
+        _downloadCts = new CancellationTokenSource();
+        var ct = _downloadCts.Token;
+
+        IsDownloadingPhotos = true;
         IsBusy = true;
         HasError = false;
-        var done = 0;
-        var failed = 0;
 
         try
         {
-            Directory.CreateDirectory(folder);
+            Directory.CreateDirectory(_downloadFolder);
 
-            foreach (var asset in assets)
+            while (_downloadIndex < _downloadQueue.Count)
             {
                 ct.ThrowIfCancellationRequested();
-                StatusText = albumName is null
-                    ? Loc.Format("L.ICloud.Downloading", done + failed + 1, assets.Count)
-                    : Loc.Format("L.ICloud.DownloadingAlbum", albumName, done + failed + 1, assets.Count);
 
-                var path = await _icloud.DownloadAssetAsync(asset, folder, ct).ConfigureAwait(true);
-                if (path is null) failed++;
-                else done++;
+                // Wait for internet if connection dropped before starting the next file
+                if (!NetworkInterface.GetIsNetworkAvailable())
+                {
+                    await WaitForNetworkAsync(ct).ConfigureAwait(true);
+                }
+
+                var asset = _downloadQueue[_downloadIndex];
+                StatusText = _downloadAlbumName is null
+                    ? Loc.Format("L.ICloud.Downloading", _downloadIndex + 1, _downloadQueue.Count)
+                    : Loc.Format("L.ICloud.DownloadingAlbum", _downloadAlbumName, _downloadIndex + 1, _downloadQueue.Count);
+
+                try
+                {
+                    var path = await _icloud.DownloadAssetAsync(asset, _downloadFolder, ct).ConfigureAwait(true);
+                    if (path is null) _downloadFailed++;
+                    else _downloadDone++;
+
+                    _downloadIndex++;
+                    UpdateDownloadCounter();
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException)
+                {
+                    // Check if internet actually dropped; if so, wait for recovery and retry this same asset!
+                    var reachable = await _icloud.IsNetworkReachableAsync(ct).ConfigureAwait(true);
+                    if (!reachable)
+                    {
+                        AppLog.Warn($"iCloud: network lost during download ({ex.Message}), waiting to auto-resume...");
+                        await WaitForNetworkAsync(ct).ConfigureAwait(true);
+                        continue;
+                    }
+
+                    AppLog.Warn($"iCloud asset download failed ({asset.FileName}): {ex.Message}");
+                    _downloadFailed++;
+                    _downloadIndex++;
+                    UpdateDownloadCounter();
+                }
             }
 
-            StatusText = failed == 0
-                ? Loc.Format("L.ICloud.Downloaded", done)
-                : Loc.Format("L.ICloud.DownloadedWithErrors", done, failed);
-            HasError = failed > 0;
+            StatusText = _downloadFailed == 0
+                ? Loc.Format("L.ICloud.Downloaded", _downloadDone)
+                : Loc.Format("L.ICloud.DownloadedWithErrors", _downloadDone, _downloadFailed);
+            HasError = _downloadFailed > 0;
+            _downloadQueue.Clear();
+            DownloadProgress = 100;
         }
         catch (OperationCanceledException)
         {
-            StatusText = Loc.Format("L.ICloud.Downloaded", done);
+            if (IsDownloadPaused)
+            {
+                StatusText = Loc.Format("L.ICloud.DownloadPaused", _downloadDone, _downloadQueue.Count);
+            }
+            else
+            {
+                StatusText = Loc.Format("L.ICloud.Downloaded", _downloadDone);
+            }
         }
         catch (Exception ex)
         {
@@ -771,19 +820,34 @@ public sealed partial class ICloudViewModel : ObservableObject, IPageAware
         }
         finally
         {
+            IsWaitingForNetwork = false;
+            IsDownloadingPhotos = false;
             IsBusy = false;
         }
     }
 
-    /// <summary>
-    /// Turns an album name into a usable folder name. Album names are the user's own text and
-    /// regularly hold characters Windows rejects in a path.
-    /// </summary>
+    private async Task WaitForNetworkAsync(CancellationToken ct)
+    {
+        IsWaitingForNetwork = true;
+        HasError = false;
+        StatusText = Loc.Format("L.ICloud.WaitingNetwork", _downloadDone, _downloadQueue.Count);
+
+        while (!ct.IsCancellationRequested)
+        {
+            if (await _icloud.IsNetworkReachableAsync(ct).ConfigureAwait(true))
+            {
+                IsWaitingForNetwork = false;
+                return;
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(3), ct).ConfigureAwait(true);
+        }
+    }
+
     private static string SafeFolderName(string name)
     {
         var cleaned = string.Concat(name.Select(
             c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)).Trim();
-        // A name that was nothing but punctuation, or a trailing dot Windows silently drops.
         cleaned = cleaned.TrimEnd('.');
         return cleaned.Length == 0 ? "album" : cleaned;
     }
@@ -805,5 +869,141 @@ public sealed partial class ICloudViewModel : ObservableObject, IPageAware
         ExportContactsCommand.NotifyCanExecuteChanged();
         DownloadPhotosCommand.NotifyCanExecuteChanged();
         DownloadAlbumCommand.NotifyCanExecuteChanged();
+    }
+
+    public void Dispose()
+    {
+        _cts?.Cancel();
+        _cts?.Dispose();
+        _downloadCts?.Cancel();
+        _downloadCts?.Dispose();
+        if (_ownsService)
+        {
+            _icloud.Dispose();
+        }
+    }
+}
+
+/// <summary>
+/// Multi-session iCloud coordinator: prompts to resume an existing saved session on entry,
+/// hosts multiple parallel iCloud account tabs (so photo downloads continue uninterrupted while
+/// signing into another account), and manages tab switching.
+/// </summary>
+public sealed partial class ICloudViewModel : ObservableObject, IPageAware
+{
+    private readonly ICloudService _primaryService;
+    private readonly ToolLocator _tools;
+    private INavigator? _navigator;
+
+    public ObservableCollection<ICloudAccountTabViewModel> Tabs { get; } = new();
+
+    [ObservableProperty]
+    private ICloudAccountTabViewModel? _activeTab;
+
+    [ObservableProperty]
+    private bool _showResumePrompt;
+
+    [ObservableProperty]
+    private string _savedSessionAccount = "";
+
+    public bool CanCloseTabs => Tabs.Count > 1;
+
+    public ICloudViewModel(ICloudService primaryService, ToolLocator tools)
+    {
+        _primaryService = primaryService;
+        _tools = tools;
+
+        var initialTab = new ICloudAccountTabViewModel(_primaryService, ownsService: false);
+        Tabs.Add(initialTab);
+        ActiveTab = initialTab;
+    }
+
+    public void OnNavigatedTo(INavigator navigator)
+    {
+        _navigator = navigator;
+
+        if (Tabs.All(t => !t.IsSignedIn && !t.IsBusy) && _primaryService.HasSavedSession)
+        {
+            SavedSessionAccount = _primaryService.SavedAccountName ?? Loc.Get("L.ICloud.SavedSessionFallback");
+            ShowResumePrompt = true;
+        }
+        else
+        {
+            ShowResumePrompt = false;
+        }
+    }
+
+    [RelayCommand]
+    private void Back() => _navigator?.GoBack();
+
+    [RelayCommand]
+    private void GoHome() => _navigator?.GoHome();
+
+    [RelayCommand]
+    private void ResumeSavedSession()
+    {
+        ShowResumePrompt = false;
+        var target = Tabs.FirstOrDefault() ?? ActiveTab;
+        if (target is null) return;
+        ActiveTab = target;
+        _ = target.TryResumeAsync();
+    }
+
+    [RelayCommand]
+    private void UseAnotherAccount()
+    {
+        ShowResumePrompt = false;
+        if (Tabs.FirstOrDefault() is { IsSignedIn: false, IsBusy: false } first)
+        {
+            ActiveTab = first;
+            return;
+        }
+        AddAccountTab();
+    }
+
+    [RelayCommand]
+    private void SelectTab(ICloudAccountTabViewModel? tab)
+    {
+        if (tab is not null)
+        {
+            ActiveTab = tab;
+        }
+    }
+
+    [RelayCommand]
+    private void AddAccountTab()
+    {
+        ShowResumePrompt = false;
+        var service = new ICloudService(_tools, $"tab-{Guid.NewGuid():N}");
+        var tab = new ICloudAccountTabViewModel(service, ownsService: true);
+        Tabs.Add(tab);
+        OnPropertyChanged(nameof(CanCloseTabs));
+        ActiveTab = tab;
+    }
+
+    [RelayCommand]
+    private void CloseAccountTab(ICloudAccountTabViewModel? tab)
+    {
+        if (tab is null || Tabs.Count <= 1) return;
+
+        if (tab.IsDownloadingPhotos || tab.IsDownloadPaused)
+        {
+            var ok = ModernDialog.Confirm(
+                Loc.Format("L.ICloud.CloseDownloadingConfirm", tab.TabTitle),
+                Loc.Get("L.ICloud.Title"),
+                ModernDialogType.Warning,
+                isDestructive: true);
+            if (!ok) return;
+        }
+
+        var idx = Tabs.IndexOf(tab);
+        Tabs.Remove(tab);
+        tab.Dispose();
+        OnPropertyChanged(nameof(CanCloseTabs));
+
+        if (ReferenceEquals(ActiveTab, tab))
+        {
+            ActiveTab = Tabs[Math.Clamp(idx - 1, 0, Tabs.Count - 1)];
+        }
     }
 }

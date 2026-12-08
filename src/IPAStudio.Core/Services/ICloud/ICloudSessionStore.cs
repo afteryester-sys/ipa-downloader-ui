@@ -21,15 +21,45 @@ namespace IPAStudio.Core.Services.ICloud;
 internal sealed class ICloudSessionStore
 {
     private readonly ToolLocator _tools;
+    private readonly string _sessionKey;
 
     /// <summary>Extra entropy, so the blob is only decryptable in this app's context.</summary>
     private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("IPAStudio.iCloud.v1");
 
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = false };
 
-    public ICloudSessionStore(ToolLocator tools) => _tools = tools;
+    public ICloudSessionStore(ToolLocator tools, string sessionKey = "default")
+    {
+        _tools = tools;
+        _sessionKey = string.IsNullOrWhiteSpace(sessionKey) ? "default" : sessionKey;
+    }
 
-    private string FilePath => Path.Combine(_tools.DataFolder, "icloud-session.dat");
+    private string FilePath
+    {
+        get
+        {
+            if (string.Equals(_sessionKey, "default", StringComparison.OrdinalIgnoreCase))
+                return Path.Combine(_tools.DataFolder, "icloud-session.dat");
+
+            var safe = string.Join("_", _sessionKey.Split(Path.GetInvalidFileNameChars(), StringSplitOptions.RemoveEmptyEntries));
+            return Path.Combine(_tools.DataFolder, $"icloud-session-{safe}.dat");
+        }
+    }
+
+    public string? PeekAccountName()
+    {
+        if (!File.Exists(FilePath)) return null;
+        try
+        {
+            var json = Unprotect(File.ReadAllBytes(FilePath));
+            var data = JsonSerializer.Deserialize<SessionData>(json, JsonOptions);
+            return string.IsNullOrWhiteSpace(data?.AccountName) ? null : data.AccountName;
+        }
+        catch
+        {
+            return null;
+        }
+    }
 
     /// <summary>The persisted shape. Tokens only — no password, by design.</summary>
     internal sealed class SessionData
