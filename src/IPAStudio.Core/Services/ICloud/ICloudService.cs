@@ -98,7 +98,14 @@ public sealed class ICloudService : IDisposable
     public string? SavedAccountName => _store.PeekAccountName();
 
     /// <summary>True when a previous session was saved and can be resumed without a password.</summary>
-    public bool HasSavedSession => _store.Load(new CookieContainer())?.SessionToken is not null;
+    public bool HasSavedSession
+    {
+        get
+        {
+            var saved = _store.Load(new CookieContainer());
+            return saved is not null && (!string.IsNullOrEmpty(saved.SessionToken) || saved.Cookies.Count > 0);
+        }
+    }
 
     public async Task<bool> IsNetworkReachableAsync(CancellationToken ct = default)
     {
@@ -592,8 +599,11 @@ public sealed class ICloudService : IDisposable
     /// </summary>
     public async Task<bool> TryRestoreSessionAsync(CancellationToken ct = default)
     {
+        if (IsSignedIn) return true;
+
         var saved = _store.Load(_cookies);
-        if (saved?.SessionToken is null) return false;
+        if (saved is null || (string.IsNullOrEmpty(saved.SessionToken) && saved.Cookies.Count == 0))
+            return false;
 
         AccountName = saved.AccountName;
         _sessionToken = saved.SessionToken;
@@ -602,24 +612,39 @@ public sealed class ICloudService : IDisposable
 
         try
         {
-            var (ok, authRejected) = await AccountLoginCoreAsync(ct).ConfigureAwait(false);
-            if (!ok)
+            var valRejected = false;
+            if (saved.Cookies.Count > 0)
             {
-                AppLog.Info("iCloud: stored session expired; password needed again");
-                if (authRejected)
-                {
-                    _sessionToken = null;
-                    _store.Save(new ICloudSessionStore.SessionData
-                    {
-                        AccountName = saved.AccountName,
-                        SessionToken = null,
-                        TrustToken = saved.TrustToken,
-                        AccountCountry = saved.AccountCountry,
-                        Dsid = null,
-                    }, _cookies);
-                }
+                var (valOk, rejected) = await ValidateSessionCoreAsync(ct).ConfigureAwait(false);
+                if (valOk) return true;
+                valRejected = rejected;
             }
-            return ok;
+
+            var loginRejected = false;
+            if (!string.IsNullOrEmpty(_sessionToken))
+            {
+                var (loginOk, rejected) = await AccountLoginCoreAsync(ct).ConfigureAwait(false);
+                if (loginOk) return true;
+                loginRejected = rejected;
+            }
+
+            AppLog.Info("iCloud: stored session expired; password needed again");
+            if (valRejected || loginRejected)
+            {
+                _sessionToken = null;
+                _dsid = null;
+                _webServices.Clear();
+                ExpireAllCookies();
+                _store.Save(new ICloudSessionStore.SessionData
+                {
+                    AccountName = saved.AccountName,
+                    SessionToken = null,
+                    TrustToken = saved.TrustToken,
+                    AccountCountry = saved.AccountCountry,
+                    Dsid = null,
+                }, new CookieContainer());
+            }
+            return false;
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex)
@@ -629,10 +654,12 @@ public sealed class ICloudService : IDisposable
         }
     }
 
-    /// <summary>Forgets the session locally, including the stored tokens.</summary>
-    public void SignOut()
+    /// <summary>
+    /// Clears in-memory session state without deleting the persisted session file on disk,
+    /// used when the user chooses to sign into another account instead of resuming.
+    /// </summary>
+    public void ResetInMemorySession()
     {
-        _store.Clear();
         _sessionToken = _trustToken = _dsid = _sessionId = _scnt = null;
         _codePhoneId = null;
         _codePhoneNumber = null;
@@ -641,8 +668,18 @@ public sealed class ICloudService : IDisposable
         _codeRoute = TwoFactorRoute.Device;
         AccountName = null;
         _webServices.Clear();
+        ExpireAllCookies();
+    }
 
-        // Drop cookies so the next sign-in starts from a clean slate.
+    /// <summary>Forgets the session locally, including the stored tokens.</summary>
+    public void SignOut()
+    {
+        _store.Clear();
+        ResetInMemorySession();
+    }
+
+    private void ExpireAllCookies()
+    {
         foreach (var url in new[] { "https://idmsa.apple.com", "https://setup.icloud.com", "https://www.icloud.com" })
         {
             foreach (Cookie cookie in _cookies.GetCookies(new Uri(url))) cookie.Expired = true;
@@ -671,6 +708,33 @@ public sealed class ICloudService : IDisposable
         return ok;
     }
 
+    /// <summary>
+    /// Validates an existing cookie-backed iCloud web session via /setup/ws/1/validate
+    /// (same flow as icloud.com and PyiCloud), refreshing rolling cookies without consuming
+    /// the short-lived dsWebAuthToken or sending redundant new-login emails.
+    /// </summary>
+    private async Task<(bool Ok, bool AuthRejected)> ValidateSessionCoreAsync(CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(
+            HttpMethod.Post,
+            $"{SetupBase}/validate?clientBuildNumber={ClientBuildNumber}&clientMasteringNumber={ClientMasteringNumber}&clientId={_clientId}")
+        {
+            Content = new StringContent("null", Encoding.UTF8, "application/json"),
+        };
+        request.Headers.TryAddWithoutValidation("Origin", "https://www.icloud.com");
+        request.Headers.TryAddWithoutValidation("Referer", "https://www.icloud.com/");
+
+        using var response = await _http.SendAsync(request, ct).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            var code = (int)response.StatusCode;
+            AppLog.Info($"iCloud session validate returned {code}");
+            return (false, code is 401 or 403 or 421 or 450);
+        }
+
+        return await ApplySetupResponseAsync(response, "validate", ct).ConfigureAwait(false);
+    }
+
     private async Task<(bool Ok, bool AuthRejected)> AccountLoginCoreAsync(CancellationToken ct)
     {
         if (string.IsNullOrEmpty(_sessionToken)) return (false, false);
@@ -695,10 +759,15 @@ public sealed class ICloudService : IDisposable
         {
             var code = (int)response.StatusCode;
             AppLog.Warn($"iCloud accountLogin failed: {code}");
-            var authRejected = code is 401 or 403 or 421;
+            var authRejected = code is 401 or 403 or 421 or 450;
             return (false, authRejected);
         }
 
+        return await ApplySetupResponseAsync(response, "accountLogin", ct).ConfigureAwait(false);
+    }
+
+    private async Task<(bool Ok, bool AuthRejected)> ApplySetupResponseAsync(HttpResponseMessage response, string source, CancellationToken ct)
+    {
         var json = await ReadJsonAsync(response, ct).ConfigureAwait(false);
         if (json is null) return (false, false);
 
@@ -717,7 +786,7 @@ public sealed class ICloudService : IDisposable
 
         if (_dsid is null || _webServices.Count == 0)
         {
-            AppLog.Warn("iCloud accountLogin: response missing dsid or service map");
+            AppLog.Warn($"iCloud {source}: response missing dsid or service map");
             return (false, false);
         }
 
@@ -730,7 +799,7 @@ public sealed class ICloudService : IDisposable
             Dsid = _dsid,
         }, _cookies);
 
-        AppLog.Info($"iCloud: signed in as {AccountName}");
+        AppLog.Info($"iCloud: signed in as {AccountName} (via {source})");
         return (true, false);
     }
 

@@ -56,6 +56,23 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.112",
+                    date: "09.12.2026",
+                    title: "Восстановление сессии iCloud через /validate и плавные motion-анимации",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "СЕССИЯ ICLOUD",
+                            "Долгоживущее восстановление сессии без ошибки «сессия истекла»",
+                            "При входе в раздел iCloud сохранённая сессия теперь проверяется и продлевается через эндпоинт Apple /setup/ws/1/validate по cookie-токенам (как на icloud.com), благодаря чему активные сессии не сбрасываются с ошибкой 421. Карточка продолжения сессии показывается только для живых сессий, а если старая сессия действительно просрочена, сразу открывается форма входа с подставленным Apple ID."),
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "АНИМАЦИИ ICLOUD",
+                            "Плавное появление и скрытие карточки сессии и переходов",
+                            "Добавлены плавные Apple-анимации (QuarticEase EaseOut / CubicEase EaseIn) при появлении и закрытии карточки сохранённой сессии, переходе между входом, 2FA и рабочей областью, а также направленный слайд при переключении вкладок аккаунтов и разделов «Контакты / Фото / Заметки».")
+                    }),
+                new ReleaseNote(
                     version: "1.8.111",
                     date: "09.12.2026",
                     title: "Редизайн экрана iCloud: карточка сессии, вкладки аккаунтов и капсульное меню",
@@ -1302,6 +1319,23 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.112",
+                date: "12/09/2026",
+                title: "iCloud Cookie Session Validation (/validate) & Fluid Motion Transitions",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "ICLOUD SESSION",
+                        "Long-lived cookie session resume via /setup/ws/1/validate",
+                        "Saved iCloud sessions now validate and refresh rolling web cookies through Apple's /setup/ws/1/validate endpoint before falling back to accountLogin, preventing premature 421 session-expired errors and pre-verifying stored sessions on entry before presenting the resume prompt."),
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "ICLOUD MOTION",
+                        "Fluid entrance, exit, tab, and section transitions",
+                        "Added smooth QuarticEase EaseOut / CubicEase EaseIn transitions for the saved-session prompt card (both entrance and dismissal), sign-in to workspace handoff, parallel account tab switching, and Contacts / Photos / Notes section slides.")
+                }),
             new ReleaseNote(
                 version: "1.8.111",
                 date: "12/09/2026",

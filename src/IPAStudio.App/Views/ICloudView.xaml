@@ -95,9 +95,12 @@
         </Grid>
 
         <!-- ===== Multi-Account Tab Strip (shown once signed in or when 2+ tabs are open) ===== -->
-        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
+        <ScrollViewer x:Name="AccountTabStripHost" Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
                       Margin="0,0,0,16"
                       Visibility="{Binding ShowAccountTabs, Converter={StaticResource BoolToVis}}">
+            <ScrollViewer.RenderTransform>
+                <TranslateTransform x:Name="AccountTabStripSlide" Y="0" />
+            </ScrollViewer.RenderTransform>
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <ListBox ItemsSource="{Binding Tabs}"
                          SelectedItem="{Binding ActiveTab, Mode=TwoWay}"
@@ -199,11 +202,14 @@
             </StackPanel>
         </ScrollViewer>
 
-        <!-- ===== Active Tab Content Host (hidden while Resume Session card is on screen) ===== -->
+        <!-- ===== Active Tab Content Host (visibility & transitions orchestrated smoothly in code-behind) ===== -->
         <Grid x:Name="ActiveTabHost" Grid.Row="2" DataContext="{Binding ActiveTab}"
-              Visibility="{Binding DataContext.ShowResumePrompt, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
+              RenderTransformOrigin="0.5,0.5">
             <Grid.RenderTransform>
-                <TranslateTransform x:Name="ActiveTabSlide" X="0" />
+                <TransformGroup>
+                    <ScaleTransform x:Name="ActiveTabScale" ScaleX="1" ScaleY="1" />
+                    <TranslateTransform x:Name="ActiveTabSlide" X="0" Y="0" />
+                </TransformGroup>
             </Grid.RenderTransform>
             <Grid.RowDefinitions>
                 <RowDefinition Height="*" />
@@ -393,8 +399,14 @@
                 </StackPanel>
             </Grid>
 
+            <!-- Animated Section Content Container -->
+            <Grid x:Name="SectionContentHost" Grid.Row="1" RenderTransformOrigin="0.5,0.5">
+                <Grid.RenderTransform>
+                    <TranslateTransform x:Name="SectionContentSlide" X="0" Y="0" />
+                </Grid.RenderTransform>
+
             <!-- Contacts -->
-            <Border Grid.Row="1" Style="{StaticResource Card}" Padding="4"
+            <Border Style="{StaticResource Card}" Padding="4"
                     Visibility="{Binding SelectedTab, Converter={StaticResource TabVis}, ConverterParameter={StaticResource TabContacts}}">
                 <ListBox ItemsSource="{Binding Contacts}" Background="Transparent" BorderThickness="0"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled">
@@ -412,7 +424,7 @@
             </Border>
 
             <!-- Photos -->
-            <Border Grid.Row="1" Style="{StaticResource Card}" Padding="4"
+            <Border Style="{StaticResource Card}" Padding="4"
                     Visibility="{Binding SelectedTab, Converter={StaticResource TabVis}, ConverterParameter={StaticResource TabPhotos}}">
                 <Grid>
                     <Grid.ColumnDefinitions>
@@ -503,7 +515,7 @@
             </Border>
 
             <!-- Notes -->
-            <Border Grid.Row="1" Style="{StaticResource Card}" Padding="4"
+            <Border Style="{StaticResource Card}" Padding="4"
                     Visibility="{Binding SelectedTab, Converter={StaticResource TabVis}, ConverterParameter={StaticResource TabNotes}}">
                 <Grid>
                     <ListBox ItemsSource="{Binding Notes}" Background="Transparent" BorderThickness="0"
@@ -552,12 +564,13 @@
                                 <TextBox Text="{Binding OpenNote.Body, Mode=OneWay}"
                                          IsReadOnly="True" TextWrapping="Wrap"
                                          Background="Transparent" BorderThickness="0"
-                                         Foreground="{StaticResource Brush.Text}" />
+                                         Foreground="{DynamicResource Brush.Text}" />
                             </ScrollViewer>
                         </Grid>
                     </Border>
                 </Grid>
             </Border>
+            </Grid>
         </Grid>
 
         <!-- ===== Footer: status plus the action for the current tab (shown once signed in) ===== -->
@@ -575,7 +588,7 @@
                         <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Caption}">
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding HasError}" Value="True">
-                                    <Setter Property="Foreground" Value="{StaticResource Brush.Danger}" />
+                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
@@ -642,17 +655,39 @@
         </Grid>
         </Grid>
 
-        <!-- ===== Clean Centered Saved Session Card (replaces login form, no grey overlay frame) ===== -->
-        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto"
-                      Visibility="{Binding ShowResumePrompt, Converter={StaticResource BoolToVis}}">
+        <!-- ===== Subtle Delayed Checking Indicator while probing saved session ===== -->
+        <StackPanel x:Name="CheckingSessionHost" Grid.Row="2"
+                    HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Opacity="0" Visibility="Collapsed">
+            <Border Width="48" Height="48" CornerRadius="14"
+                    Background="{DynamicResource Brush.AccentSoft}"
+                    HorizontalAlignment="Center" Margin="0,0,0,14">
+                <TextBlock Text="&#xE753;" FontFamily="Segoe MDL2 Assets" FontSize="20"
+                           Foreground="{DynamicResource Brush.Accent}"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <TextBlock Text="{DynamicResource L.ICloud.Resuming}"
+                       Style="{StaticResource Text.Caption}"
+                       FontSize="12.5" TextAlignment="Center" Margin="0,0,0,10" />
+            <ProgressBar Style="{StaticResource Progress.Slim}"
+                         IsIndeterminate="True" Width="180" HorizontalAlignment="Center" />
+        </StackPanel>
+
+        <!-- ===== Clean Centered Saved Session Card (animated enter/exit via code-behind) ===== -->
+        <ScrollViewer x:Name="ResumePromptHost" Grid.Row="2" VerticalScrollBarVisibility="Auto"
+                      Visibility="Collapsed">
             <Border x:Name="ResumePromptCard"
                     Style="{StaticResource Card}"
                     Width="460" Padding="28,26"
                     Margin="0,24,0,24"
                     HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Opacity="0"
                     RenderTransformOrigin="0.5,0.5">
                 <Border.RenderTransform>
-                    <ScaleTransform x:Name="ResumePromptScale" ScaleX="1" ScaleY="1" />
+                    <TransformGroup>
+                        <ScaleTransform x:Name="ResumePromptScale" ScaleX="0.94" ScaleY="0.94" />
+                        <TranslateTransform x:Name="ResumePromptTranslate" X="0" Y="18" />
+                    </TransformGroup>
                 </Border.RenderTransform>
                 <StackPanel>
                     <Border Width="52" Height="52" CornerRadius="15"

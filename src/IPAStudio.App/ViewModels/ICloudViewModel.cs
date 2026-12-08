@@ -171,6 +171,22 @@ public sealed partial class ICloudAccountTabViewModel : ObservableObject, IDispo
     public async Task TryResumeAsync()
     {
         if (IsSignedIn || IsBusy) return;
+
+        if (_icloud.IsSignedIn)
+        {
+            IsBusy = true;
+            HasError = false;
+            try
+            {
+                await AfterSignInAsync().ConfigureAwait(true);
+            }
+            finally
+            {
+                IsBusy = false;
+            }
+            return;
+        }
+
         if (!_icloud.HasSavedSession) return;
 
         var savedAccount = _icloud.SavedAccountName;
@@ -184,27 +200,36 @@ public sealed partial class ICloudAccountTabViewModel : ObservableObject, IDispo
                 await AfterSignInAsync().ConfigureAwait(true);
                 return;
             }
-            if (string.IsNullOrWhiteSpace(AppleId) && !string.IsNullOrWhiteSpace(savedAccount))
-            {
-                AppleId = savedAccount;
-            }
-            HasError = true;
-            StatusText = Loc.Get("L.ICloud.SessionExpired");
+            PrepareExpiredSessionNotice(savedAccount);
         }
         catch (Exception ex)
         {
             AppLog.Warn($"iCloud resume failed: {ex.Message}");
-            if (string.IsNullOrWhiteSpace(AppleId) && !string.IsNullOrWhiteSpace(savedAccount))
-            {
-                AppleId = savedAccount;
-            }
-            HasError = true;
-            StatusText = Loc.Get("L.ICloud.SessionExpired");
+            PrepareExpiredSessionNotice(savedAccount);
         }
         finally
         {
             IsBusy = false;
         }
+    }
+
+    public void PrepareExpiredSessionNotice(string? savedAccount)
+    {
+        if (string.IsNullOrWhiteSpace(AppleId) && !string.IsNullOrWhiteSpace(savedAccount))
+        {
+            AppleId = savedAccount;
+        }
+        HasError = false;
+        StatusText = Loc.Get("L.ICloud.SessionExpired");
+    }
+
+    public void PrepareAfterDecliningResume()
+    {
+        _icloud.ResetInMemorySession();
+        HasError = false;
+        StatusText = "";
+        AppleId = "";
+        Password = "";
     }
 
     private bool CanSignIn() => !IsBusy && !string.IsNullOrWhiteSpace(AppleId) && Password.Length > 0;
@@ -928,10 +953,14 @@ public sealed partial class ICloudViewModel : ObservableObject, IPageAware
     private bool _showResumePrompt;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowAccountTabs))]
+    private bool _isCheckingSavedSession;
+
+    [ObservableProperty]
     private string _savedSessionAccount = "";
 
     public bool CanCloseTabs => Tabs.Count > 1;
-    public bool ShowAccountTabs => !ShowResumePrompt && (Tabs.Count > 1 || Tabs.Any(t => t.IsSignedIn));
+    public bool ShowAccountTabs => !ShowResumePrompt && !IsCheckingSavedSession && (Tabs.Count > 1 || Tabs.Any(t => t.IsSignedIn));
 
     public ICloudViewModel(ICloudService primaryService, ToolLocator tools)
     {
@@ -962,14 +991,74 @@ public sealed partial class ICloudViewModel : ObservableObject, IPageAware
     {
         _navigator = navigator;
 
-        if (Tabs.All(t => !t.IsSignedIn && !t.IsBusy) && _primaryService.HasSavedSession)
+        if (IsCheckingSavedSession) return;
+
+        if (Tabs.All(t => !t.IsSignedIn && !t.IsBusy))
         {
-            SavedSessionAccount = _primaryService.SavedAccountName ?? Loc.Get("L.ICloud.SavedSessionFallback");
-            ShowResumePrompt = true;
+            if (_primaryService.IsSignedIn)
+            {
+                SavedSessionAccount = _primaryService.AccountName ?? _primaryService.SavedAccountName ?? Loc.Get("L.ICloud.SavedSessionFallback");
+                ShowResumePrompt = true;
+                return;
+            }
+
+            if (_primaryService.HasSavedSession)
+            {
+                _ = VerifySavedSessionOnEntryAsync();
+                return;
+            }
         }
-        else
+
+        ShowResumePrompt = false;
+    }
+
+    private async Task VerifySavedSessionOnEntryAsync()
+    {
+        var savedEmail = _primaryService.SavedAccountName;
+        SavedSessionAccount = savedEmail ?? Loc.Get("L.ICloud.SavedSessionFallback");
+        ShowResumePrompt = false;
+        IsCheckingSavedSession = true;
+
+        try
         {
-            ShowResumePrompt = false;
+            var ok = await _primaryService.TryRestoreSessionAsync().ConfigureAwait(true);
+            if (ok)
+            {
+                SavedSessionAccount = _primaryService.AccountName ?? savedEmail ?? Loc.Get("L.ICloud.SavedSessionFallback");
+                IsCheckingSavedSession = false;
+                ShowResumePrompt = true;
+                return;
+            }
+
+            if (_primaryService.HasSavedSession)
+            {
+                IsCheckingSavedSession = false;
+                ShowResumePrompt = true;
+                return;
+            }
+
+            if (Tabs.FirstOrDefault() is { } firstTab)
+            {
+                firstTab.PrepareExpiredSessionNotice(savedEmail);
+            }
+            IsCheckingSavedSession = false;
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn($"iCloud entry session check failed: {ex.Message}");
+            if (_primaryService.HasSavedSession)
+            {
+                IsCheckingSavedSession = false;
+                ShowResumePrompt = true;
+            }
+            else
+            {
+                if (Tabs.FirstOrDefault() is { } firstTab)
+                {
+                    firstTab.PrepareExpiredSessionNotice(savedEmail);
+                }
+                IsCheckingSavedSession = false;
+            }
         }
     }
 
@@ -995,6 +1084,7 @@ public sealed partial class ICloudViewModel : ObservableObject, IPageAware
         ShowResumePrompt = false;
         if (Tabs.FirstOrDefault() is { IsSignedIn: false, IsBusy: false } first)
         {
+            first.PrepareAfterDecliningResume();
             ActiveTab = first;
             return;
         }
