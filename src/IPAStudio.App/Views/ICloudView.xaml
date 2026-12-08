@@ -2,7 +2,8 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:sys="clr-namespace:System;assembly=mscorlib"
-             xmlns:conv="clr-namespace:IPAStudio.App.Converters">
+             xmlns:conv="clr-namespace:IPAStudio.App.Converters"
+             xmlns:ctrl="clr-namespace:IPAStudio.App.Controls">
     <UserControl.Resources>
         <conv:BoolToVisibilityConverter x:Key="BoolToVis" />
         <conv:InverseBoolConverter x:Key="InverseBool" />
@@ -10,11 +11,64 @@
         <conv:IntEqualsToVisibilityConverter x:Key="TabVis" />
         <conv:NullToCollapsedConverter x:Key="NullToVis" />
 
-        <!-- Tab indices. IntEqualsConverter compares ints, so the parameters must be
-             typed rather than the string "0". -->
         <sys:Int32 x:Key="TabContacts">0</sys:Int32>
         <sys:Int32 x:Key="TabPhotos">1</sys:Int32>
         <sys:Int32 x:Key="TabNotes">2</sys:Int32>
+
+        <Style x:Key="SectionTabButton" TargetType="Button">
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Padding" Value="15,0" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}"
+                                CornerRadius="14"
+                                Padding="{TemplateBinding Padding}"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              RecognizesAccessKey="False" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                    <Setter Property="Opacity" Value="0.8" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="SectionTab.Contacts" TargetType="Button" BasedOn="{StaticResource SectionTabButton}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding SelectedTab}" Value="0">
+                    <Setter Property="Foreground" Value="White" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="SectionTab.Photos" TargetType="Button" BasedOn="{StaticResource SectionTabButton}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding SelectedTab}" Value="1">
+                    <Setter Property="Foreground" Value="White" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="SectionTab.Notes" TargetType="Button" BasedOn="{StaticResource SectionTabButton}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding SelectedTab}" Value="2">
+                    <Setter Property="Foreground" Value="White" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
     </UserControl.Resources>
 
     <Grid Margin="32,24,32,32">
@@ -25,127 +79,129 @@
         </Grid.RowDefinitions>
 
         <!-- ===== Header ===== -->
-        <Grid Grid.Row="0" Margin="0,0,0,14">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-
-            <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="0,0,16,0">
+        <Grid Grid.Row="0" Margin="0,0,0,16">
+            <StackPanel Orientation="Horizontal" Margin="0,0,56,0">
                 <Button Content="{DynamicResource L.Back}" Style="{StaticResource Button.Back}"
                         Command="{Binding BackCommand}" VerticalAlignment="Center" Margin="0,0,8,0" />
                 <Button Style="{StaticResource Button.Home}"
                         Command="{Binding GoHomeCommand}" VerticalAlignment="Center" Margin="0,0,16,0" />
-                <StackPanel>
+                <StackPanel VerticalAlignment="Center">
                     <TextBlock Text="{DynamicResource L.ICloud.Title}" Style="{StaticResource Text.Title}" />
                     <TextBlock Text="{DynamicResource L.ICloud.Subtitle}"
                                Style="{StaticResource Text.Subtitle}" Margin="0,2,0,0"
                                TextWrapping="Wrap" />
                 </StackPanel>
             </StackPanel>
-
-            <Button Grid.Column="1" Margin="0,0,56,0" VerticalAlignment="Center"
-                    Style="{StaticResource Button.Secondary}" Padding="12,7"
-                    Command="{Binding AddAccountTabCommand}">
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="&#xE710;" FontFamily="Segoe MDL2 Assets" FontSize="11.5"
-                               VerticalAlignment="Center" Margin="0,0,7,0" />
-                    <TextBlock Text="{DynamicResource L.ICloud.AddAccount}" FontSize="12" FontWeight="SemiBold"
-                               VerticalAlignment="Center" />
-                </StackPanel>
-            </Button>
         </Grid>
 
-        <!-- ===== Multi-Account Tab Strip ===== -->
+        <!-- ===== Multi-Account Tab Strip (shown once signed in or when 2+ tabs are open) ===== -->
         <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
-                      Margin="0,0,0,14">
-            <ListBox ItemsSource="{Binding Tabs}"
-                     SelectedItem="{Binding ActiveTab, Mode=TwoWay}"
-                     Background="Transparent" BorderThickness="0"
-                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                     ScrollViewer.VerticalScrollBarVisibility="Disabled">
-                <ListBox.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <StackPanel Orientation="Horizontal" />
-                    </ItemsPanelTemplate>
-                </ListBox.ItemsPanel>
-                <ListBox.ItemContainerStyle>
-                    <Style TargetType="ListBoxItem">
-                        <Setter Property="Padding" Value="0" />
-                        <Setter Property="Margin" Value="0,0,8,0" />
-                        <Setter Property="Cursor" Value="Hand" />
-                        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-                        <Setter Property="Template">
-                            <Setter.Value>
-                                <ControlTemplate TargetType="ListBoxItem">
-                                    <Border x:Name="TabPill" CornerRadius="10" Padding="11,7"
-                                            Background="{DynamicResource Brush.Surface}"
-                                            BorderBrush="{DynamicResource Brush.Border}"
-                                            BorderThickness="1">
-                                        <ContentPresenter />
-                                    </Border>
-                                    <ControlTemplate.Triggers>
-                                        <Trigger Property="IsMouseOver" Value="True">
-                                            <Setter TargetName="TabPill" Property="Background" Value="{DynamicResource Brush.SurfaceHover}" />
-                                        </Trigger>
-                                        <Trigger Property="IsSelected" Value="True">
-                                            <Setter TargetName="TabPill" Property="Background" Value="{DynamicResource Brush.AccentSoft}" />
-                                            <Setter TargetName="TabPill" Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
-                                        </Trigger>
-                                    </ControlTemplate.Triggers>
-                                </ControlTemplate>
-                            </Setter.Value>
-                        </Setter>
-                    </Style>
-                </ListBox.ItemContainerStyle>
-                <ListBox.ItemTemplate>
-                    <DataTemplate>
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <!-- Status dot -->
-                            <Ellipse Width="7" Height="7" Margin="0,0,7,0" VerticalAlignment="Center">
-                                <Ellipse.Style>
-                                    <Style TargetType="Ellipse">
-                                        <Setter Property="Fill" Value="{DynamicResource Brush.TextMuted}" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding IsSignedIn}" Value="True">
-                                                <Setter Property="Fill" Value="{DynamicResource Brush.Success}" />
-                                            </DataTrigger>
-                                            <DataTrigger Binding="{Binding IsDownloadingPhotos}" Value="True">
-                                                <Setter Property="Fill" Value="{DynamicResource Brush.Accent}" />
-                                            </DataTrigger>
-                                            <DataTrigger Binding="{Binding IsDownloadPaused}" Value="True">
-                                                <Setter Property="Fill" Value="{DynamicResource Brush.Warning}" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </Ellipse.Style>
-                            </Ellipse>
+                      Margin="0,0,0,16"
+                      Visibility="{Binding ShowAccountTabs, Converter={StaticResource BoolToVis}}">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <ListBox ItemsSource="{Binding Tabs}"
+                         SelectedItem="{Binding ActiveTab, Mode=TwoWay}"
+                         Background="Transparent" BorderThickness="0"
+                         VerticalAlignment="Center"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         ScrollViewer.VerticalScrollBarVisibility="Disabled">
+                    <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="Padding" Value="0" />
+                            <Setter Property="Margin" Value="0,0,8,0" />
+                            <Setter Property="Cursor" Value="Hand" />
+                            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <Border x:Name="TabPill" CornerRadius="11" Height="36" Padding="13,0"
+                                                Background="{DynamicResource Brush.Surface}"
+                                                BorderBrush="{DynamicResource Brush.Border}"
+                                                BorderThickness="1">
+                                            <ContentPresenter VerticalAlignment="Center" />
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="TabPill" Property="Background" Value="{DynamicResource Brush.SurfaceHover}" />
+                                            </Trigger>
+                                            <Trigger Property="IsSelected" Value="True">
+                                                <Setter TargetName="TabPill" Property="Background" Value="{DynamicResource Brush.AccentSoft}" />
+                                                <Setter TargetName="TabPill" Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Ellipse Width="7.5" Height="7.5" Margin="0,0,8,0" VerticalAlignment="Center">
+                                    <Ellipse.Style>
+                                        <Style TargetType="Ellipse">
+                                            <Setter Property="Fill" Value="{DynamicResource Brush.TextMuted}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsSignedIn}" Value="True">
+                                                    <Setter Property="Fill" Value="{DynamicResource Brush.Success}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding IsDownloadingPhotos}" Value="True">
+                                                    <Setter Property="Fill" Value="{DynamicResource Brush.Accent}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding IsDownloadPaused}" Value="True">
+                                                    <Setter Property="Fill" Value="{DynamicResource Brush.Warning}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Ellipse.Style>
+                                </Ellipse>
 
-                            <TextBlock Text="{Binding TabTitle}" FontSize="12" FontWeight="SemiBold"
-                                       Foreground="{DynamicResource Brush.Text}"
-                                       MaxWidth="180" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding TabTitle}" FontSize="12.5" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource Brush.Text}"
+                                           MaxWidth="200" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
 
-                            <Border CornerRadius="6" Padding="6,1.5" Margin="7,0,0,0"
-                                    Background="{DynamicResource Brush.SurfaceHover}"
-                                    Visibility="{Binding ShowDownloadControls, Converter={StaticResource BoolToVis}}">
-                                <TextBlock Text="{Binding DownloadCounterText}" FontSize="10.5" FontWeight="SemiBold"
-                                           Foreground="{DynamicResource Brush.Accent}" />
-                            </Border>
+                                <Border CornerRadius="6" Padding="6,1.5" Margin="8,0,0,0"
+                                        Background="{DynamicResource Brush.Surface}"
+                                        Visibility="{Binding ShowDownloadControls, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Text="{Binding DownloadCounterText}" FontSize="10.5" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource Brush.Accent}" />
+                                </Border>
 
-                            <Button Style="{StaticResource Button.Ghost}" Padding="4,1" Margin="6,0,0,0"
-                                    Visibility="{Binding DataContext.CanCloseTabs, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}"
-                                    Command="{Binding DataContext.CloseAccountTabCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                    CommandParameter="{Binding}">
-                                <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="9.5" />
-                            </Button>
-                        </StackPanel>
-                    </DataTemplate>
-                </ListBox.ItemTemplate>
-            </ListBox>
+                                <Button Style="{StaticResource Button.Ghost}" Width="20" Height="20" Padding="0" Margin="6,0,-3,0"
+                                        VerticalAlignment="Center"
+                                        Visibility="{Binding DataContext.CanCloseTabs, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}}"
+                                        Command="{Binding DataContext.CloseAccountTabCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        CommandParameter="{Binding}">
+                                    <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="9"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Button>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+
+                <!-- Inline "+ Add Account" pill button right beside the open tabs -->
+                <Button Style="{StaticResource Button.Secondary}"
+                        Height="36" Padding="13,0" VerticalAlignment="Center"
+                        Command="{Binding AddAccountTabCommand}">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="&#xE710;" FontFamily="Segoe MDL2 Assets" FontSize="11.5"
+                                   VerticalAlignment="Center" Margin="0,0,7,0" />
+                        <TextBlock Text="{DynamicResource L.ICloud.AddAccount}" FontSize="12" FontWeight="SemiBold"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
         </ScrollViewer>
 
-        <!-- ===== Active Tab Content Host ===== -->
-        <Grid x:Name="ActiveTabHost" Grid.Row="2" DataContext="{Binding ActiveTab}">
+        <!-- ===== Active Tab Content Host (hidden while Resume Session card is on screen) ===== -->
+        <Grid x:Name="ActiveTabHost" Grid.Row="2" DataContext="{Binding ActiveTab}"
+              Visibility="{Binding DataContext.ShowResumePrompt, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
             <Grid.RenderTransform>
                 <TranslateTransform x:Name="ActiveTabSlide" X="0" />
             </Grid.RenderTransform>
@@ -160,8 +216,43 @@
             <!-- Centred: this is the only thing on screen at this point, and left-aligning
                  it under a full-width header just looks like a layout bug. The right margin
                  matches the header's, so the card sits centred in the same visual column. -->
-            <StackPanel MaxWidth="460" HorizontalAlignment="Center" VerticalAlignment="Center"
+            <StackPanel Width="460" HorizontalAlignment="Center" VerticalAlignment="Center"
                         Margin="0,24,0,24">
+
+                <!-- Inline status banner inside the sign-in column (instead of lonely bottom-left corner text) -->
+                <Border CornerRadius="12" Padding="14,11" Margin="0,0,0,14"
+                        BorderThickness="1"
+                        Visibility="{Binding HasStatusText, Converter={StaticResource BoolToVis}}">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Background" Value="{DynamicResource Brush.SurfaceHover}" />
+                            <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding HasError}" Value="True">
+                                    <Setter Property="Background" Value="{DynamicResource Brush.DangerSoft}" />
+                                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <StackPanel>
+                        <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" FontSize="12.5" FontWeight="Medium">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Body}">
+                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasError}" Value="True">
+                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <ProgressBar Style="{StaticResource Progress.Slim}" IsIndeterminate="True"
+                                     Margin="0,8,0,0"
+                                     Visibility="{Binding ShowIndeterminateProgress, Converter={StaticResource BoolToVis}}" />
+                    </StackPanel>
+                </Border>
 
                 <!-- Step 1: Apple ID and password -->
                 <Border Style="{StaticResource Card}" Padding="20" Margin="0,0,0,16"
@@ -257,7 +348,7 @@
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-            <!-- Account bar and tab switcher -->
+            <!-- Account bar and capsule section switcher -->
             <Grid Grid.Row="0" Margin="0,0,0,14">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
@@ -265,19 +356,33 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                    <RadioButton Content="{DynamicResource L.ICloud.TabContacts}" GroupName="ICloudTab"
-                                 Margin="0,0,16,0"
-                                 IsChecked="{Binding SelectedTab, Converter={StaticResource IntEquals}, ConverterParameter={StaticResource TabContacts}}" />
-                    <RadioButton Content="{DynamicResource L.ICloud.TabPhotos}" GroupName="ICloudTab"
-                                 Margin="0,0,16,0"
-                                 IsChecked="{Binding SelectedTab, Converter={StaticResource IntEquals}, ConverterParameter={StaticResource TabPhotos}}" />
-                    <RadioButton Content="{DynamicResource L.ICloud.TabNotes}" GroupName="ICloudTab"
-                                 IsChecked="{Binding SelectedTab, Converter={StaticResource IntEquals}, ConverterParameter={StaticResource TabNotes}}" />
-                </StackPanel>
+                <Border Grid.Column="0"
+                        Background="{DynamicResource Brush.SurfaceHover}"
+                        BorderBrush="{DynamicResource Brush.Border}"
+                        BorderThickness="1"
+                        CornerRadius="18" Height="36" Padding="3"
+                        VerticalAlignment="Center">
+                    <Grid ctrl:SegmentedSlider.ActiveIndex="{Binding SelectedTab}"
+                          ctrl:SegmentedSlider.IndicatorBrush="{DynamicResource Brush.Accent}"
+                          ctrl:SegmentedSlider.CornerRadius="14"
+                          ctrl:SegmentedSlider.HasShadow="True">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Content="{DynamicResource L.ICloud.TabContacts}"
+                                    Style="{StaticResource SectionTab.Contacts}"
+                                    Command="{Binding SetSectionCommand}" CommandParameter="0" />
+                            <Button Content="{DynamicResource L.ICloud.TabPhotos}"
+                                    Style="{StaticResource SectionTab.Photos}"
+                                    Command="{Binding SetSectionCommand}" CommandParameter="1" />
+                            <Button Content="{DynamicResource L.ICloud.TabNotes}"
+                                    Style="{StaticResource SectionTab.Notes}"
+                                    Command="{Binding SetSectionCommand}" CommandParameter="2" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
 
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="{Binding AccountName}" Style="{StaticResource Text.Caption}"
+                               ctrl:CopyOnClick.Text="{Binding AccountName}"
                                VerticalAlignment="Center" Margin="0,0,12,0" />
                     <Button Content="{DynamicResource L.ICloud.Refresh}" Style="{StaticResource Button.Ghost}"
                             Command="{Binding RefreshCommand}"
@@ -455,8 +560,9 @@
             </Border>
         </Grid>
 
-        <!-- ===== Footer: status plus the action for the current tab ===== -->
-        <Grid Grid.Row="1" Margin="0,14,0,0">
+        <!-- ===== Footer: status plus the action for the current tab (shown once signed in) ===== -->
+        <Grid Grid.Row="1" Margin="0,14,0,0"
+              Visibility="{Binding IsSignedIn, Converter={StaticResource BoolToVis}}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -536,59 +642,70 @@
         </Grid>
         </Grid>
 
-        <!-- ===== Saved Session Resume Prompt Overlay ===== -->
-        <Grid Grid.Row="0" Grid.RowSpan="3"
-              Background="#66000000"
-              Visibility="{Binding ShowResumePrompt, Converter={StaticResource BoolToVis}}">
+        <!-- ===== Clean Centered Saved Session Card (replaces login form, no grey overlay frame) ===== -->
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto"
+                      Visibility="{Binding ShowResumePrompt, Converter={StaticResource BoolToVis}}">
             <Border x:Name="ResumePromptCard"
                     Style="{StaticResource Card}"
-                    MaxWidth="440" Padding="24"
+                    Width="460" Padding="28,26"
+                    Margin="0,24,0,24"
                     HorizontalAlignment="Center" VerticalAlignment="Center"
                     RenderTransformOrigin="0.5,0.5">
                 <Border.RenderTransform>
                     <ScaleTransform x:Name="ResumePromptScale" ScaleX="1" ScaleY="1" />
                 </Border.RenderTransform>
                 <StackPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
-                        <Border Width="40" Height="40" CornerRadius="11"
-                                Background="{DynamicResource Brush.AccentSoft}" Margin="0,0,12,0">
-                            <TextBlock Text="&#xE753;" FontFamily="Segoe MDL2 Assets" FontSize="18"
-                                       Foreground="{DynamicResource Brush.Accent}"
-                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="{DynamicResource L.ICloud.ResumePromptTitle}"
-                                       Style="{StaticResource Text.Body}" FontSize="15.5" FontWeight="SemiBold" />
-                            <TextBlock Text="{DynamicResource L.ICloud.ResumePromptSubtitle}"
-                                       Style="{StaticResource Text.Caption}" FontSize="11.5" Margin="0,2,0,0" />
-                        </StackPanel>
-                    </StackPanel>
-
-                    <Border CornerRadius="9" Padding="12,9" Margin="0,2,0,14"
-                            Background="{DynamicResource Brush.SurfaceHover}">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE77B;" FontFamily="Segoe MDL2 Assets" FontSize="13"
-                                       Foreground="{DynamicResource Brush.Accent}"
-                                       VerticalAlignment="Center" Margin="0,0,8,0" />
-                            <TextBlock Text="{Binding SavedSessionAccount}"
-                                       FontSize="13" FontWeight="SemiBold"
-                                       Foreground="{DynamicResource Brush.Text}"
-                                       VerticalAlignment="Center" />
-                        </StackPanel>
+                    <Border Width="52" Height="52" CornerRadius="15"
+                            Background="{DynamicResource Brush.AccentSoft}"
+                            HorizontalAlignment="Center" Margin="0,0,0,16">
+                        <TextBlock Text="&#xE753;" FontFamily="Segoe MDL2 Assets" FontSize="22"
+                                   Foreground="{DynamicResource Brush.Accent}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
 
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                        <Button Content="{DynamicResource L.ICloud.UseAnotherAccount}"
-                                Style="{StaticResource Button.Secondary}"
-                                Padding="14,8" Margin="0,0,8,0"
-                                Command="{Binding UseAnotherAccountCommand}" />
-                        <Button Content="{DynamicResource L.ICloud.ContinueSession}"
-                                Style="{StaticResource Button.Primary}"
-                                Padding="16,8"
-                                Command="{Binding ResumeSavedSessionCommand}" />
-                    </StackPanel>
+                    <TextBlock Text="{DynamicResource L.ICloud.ResumePromptTitle}"
+                               Style="{StaticResource Text.Body}" FontSize="17" FontWeight="SemiBold"
+                               TextAlignment="Center" TextWrapping="Wrap" />
+                    <TextBlock Text="{DynamicResource L.ICloud.ResumePromptSubtitle}"
+                               Style="{StaticResource Text.Caption}" FontSize="12.5"
+                               TextAlignment="Center" TextWrapping="Wrap" Margin="0,6,0,20" />
+
+                    <Border CornerRadius="12" Padding="14,12" Margin="0,0,0,22"
+                            Background="{DynamicResource Brush.SurfaceHover}"
+                            BorderBrush="{DynamicResource Brush.Border}"
+                            BorderThickness="1">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Width="32" Height="32" CornerRadius="16"
+                                    Background="{DynamicResource Brush.AccentSoft}" Margin="0,0,12,0">
+                                <TextBlock Text="&#xE77B;" FontFamily="Segoe MDL2 Assets" FontSize="14"
+                                           Foreground="{DynamicResource Brush.Accent}"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <TextBlock Grid.Column="1" Text="{Binding SavedSessionAccount}"
+                                       FontSize="13.5" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource Brush.Text}"
+                                       TextTrimming="CharacterEllipsis"
+                                       VerticalAlignment="Center" />
+                        </Grid>
+                    </Border>
+
+                    <Button Content="{DynamicResource L.ICloud.ContinueSession}"
+                            Style="{StaticResource Button.Primary}"
+                            HorizontalAlignment="Stretch"
+                            Padding="16,12"
+                            Command="{Binding ResumeSavedSessionCommand}" />
+
+                    <Button Content="{DynamicResource L.ICloud.UseAnotherAccount}"
+                            Style="{StaticResource Button.Secondary}"
+                            HorizontalAlignment="Stretch"
+                            Padding="16,11" Margin="0,10,0,0"
+                            Command="{Binding UseAnotherAccountCommand}" />
                 </StackPanel>
             </Border>
-        </Grid>
+        </ScrollViewer>
     </Grid>
 </UserControl>

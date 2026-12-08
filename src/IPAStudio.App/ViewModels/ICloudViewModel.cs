@@ -103,7 +103,10 @@ public sealed partial class ICloudAccountTabViewModel : ObservableObject, IDispo
     private bool _isBusy;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasStatusText))]
     private string _statusText = "";
+
+    public bool HasStatusText => !string.IsNullOrWhiteSpace(StatusText);
 
     [ObservableProperty]
     private bool _hasError;
@@ -170,6 +173,7 @@ public sealed partial class ICloudAccountTabViewModel : ObservableObject, IDispo
         if (IsSignedIn || IsBusy) return;
         if (!_icloud.HasSavedSession) return;
 
+        var savedAccount = _icloud.SavedAccountName;
         IsBusy = true;
         StatusText = Loc.Get("L.ICloud.Resuming");
         HasError = false;
@@ -180,11 +184,21 @@ public sealed partial class ICloudAccountTabViewModel : ObservableObject, IDispo
                 await AfterSignInAsync().ConfigureAwait(true);
                 return;
             }
+            if (string.IsNullOrWhiteSpace(AppleId) && !string.IsNullOrWhiteSpace(savedAccount))
+            {
+                AppleId = savedAccount;
+            }
+            HasError = true;
             StatusText = Loc.Get("L.ICloud.SessionExpired");
         }
         catch (Exception ex)
         {
             AppLog.Warn($"iCloud resume failed: {ex.Message}");
+            if (string.IsNullOrWhiteSpace(AppleId) && !string.IsNullOrWhiteSpace(savedAccount))
+            {
+                AppleId = savedAccount;
+            }
+            HasError = true;
             StatusText = Loc.Get("L.ICloud.SessionExpired");
         }
         finally
@@ -359,6 +373,15 @@ public sealed partial class ICloudAccountTabViewModel : ObservableObject, IDispo
     }
 
     partial void OnSelectedTabChanged(int value) => _ = LoadCurrentTabAsync();
+
+    [RelayCommand]
+    private void SetSection(string indexStr)
+    {
+        if (int.TryParse(indexStr, out var idx))
+        {
+            SelectedTab = idx;
+        }
+    }
 
     [RelayCommand]
     private async Task Refresh() => await LoadCurrentTabAsync();
@@ -901,21 +924,38 @@ public sealed partial class ICloudViewModel : ObservableObject, IPageAware
     private ICloudAccountTabViewModel? _activeTab;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowAccountTabs))]
     private bool _showResumePrompt;
 
     [ObservableProperty]
     private string _savedSessionAccount = "";
 
     public bool CanCloseTabs => Tabs.Count > 1;
+    public bool ShowAccountTabs => !ShowResumePrompt && (Tabs.Count > 1 || Tabs.Any(t => t.IsSignedIn));
 
     public ICloudViewModel(ICloudService primaryService, ToolLocator tools)
     {
         _primaryService = primaryService;
         _tools = tools;
 
-        var initialTab = new ICloudAccountTabViewModel(_primaryService, ownsService: false);
+        var initialTab = CreateWatchedTab(_primaryService, ownsService: false);
         Tabs.Add(initialTab);
         ActiveTab = initialTab;
+    }
+
+    private ICloudAccountTabViewModel CreateWatchedTab(ICloudService service, bool ownsService)
+    {
+        var tab = new ICloudAccountTabViewModel(service, ownsService);
+        tab.PropertyChanged += OnTabPropertyChanged;
+        return tab;
+    }
+
+    private void OnTabPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ICloudAccountTabViewModel.IsSignedIn))
+        {
+            OnPropertyChanged(nameof(ShowAccountTabs));
+        }
     }
 
     public void OnNavigatedTo(INavigator navigator)
@@ -975,9 +1015,10 @@ public sealed partial class ICloudViewModel : ObservableObject, IPageAware
     {
         ShowResumePrompt = false;
         var service = new ICloudService(_tools, $"tab-{Guid.NewGuid():N}");
-        var tab = new ICloudAccountTabViewModel(service, ownsService: true);
+        var tab = CreateWatchedTab(service, ownsService: true);
         Tabs.Add(tab);
         OnPropertyChanged(nameof(CanCloseTabs));
+        OnPropertyChanged(nameof(ShowAccountTabs));
         ActiveTab = tab;
     }
 
@@ -997,9 +1038,11 @@ public sealed partial class ICloudViewModel : ObservableObject, IPageAware
         }
 
         var idx = Tabs.IndexOf(tab);
+        tab.PropertyChanged -= OnTabPropertyChanged;
         Tabs.Remove(tab);
         tab.Dispose();
         OnPropertyChanged(nameof(CanCloseTabs));
+        OnPropertyChanged(nameof(ShowAccountTabs));
 
         if (ReferenceEquals(ActiveTab, tab))
         {

@@ -56,6 +56,23 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.111",
+                    date: "09.12.2026",
+                    title: "Редизайн экрана iCloud: карточка сессии, вкладки аккаунтов и капсульное меню",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "ICLOUD UI",
+                            "Аккуратная карточка продолжения сессии и чистая панель вкладок",
+                            "Убрано серое затемнение с белыми полями и торчащей сзади формой входа: теперь карточка продолжения сессии отображается чисто по центру с полноразмерными кнопками без обрезки текста. Вкладки аккаунтов и кнопка «+ Добавить аккаунт» собраны в единую полосу и скрыты до первого входа, а разделы «Контакты / Фото / Заметки» переведены на капсульный слайдер."),
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "СЕССИЯ ICLOUD",
+                            "Корректный сброс истёкшей сессии и автоподстановка Apple ID",
+                            "Если сохранённая сессия iCloud истекла на стороне Apple, токен больше не вызывает повторное окно продолжения при следующем входе, поле Apple ID заполняется автоматически с сохранением доверенного устройства (Trust Token), а уведомление отображается прямо над карточкой входа.")
+                    }),
+                new ReleaseNote(
                     version: "1.8.110",
                     date: "09.12.2026",
                     title: "Многоаккаунтный iCloud, выбор сохранённой сессии и пауза/докачка фото",
@@ -1285,6 +1302,23 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.111",
+                date: "12/09/2026",
+                title: "iCloud UI Polish: Clean Session Card, Unified Tab Strip & Capsule Switcher",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "ICLOUD UI",
+                        "Redesigned session resume card and account tab bar",
+                        "Removed the inset dark backdrop and overlapping login card in favor of a clean centered session card with full-width stacked actions, unified the account tab bar with an inline '+ Add account' pill (hidden until signed in), and upgraded Contacts / Photos / Notes to a capsule slider."),
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "ICLOUD SESSION",
+                        "Clean expired-session fallback & Apple ID auto-prefill",
+                        "When Apple expires a stored iCloud session token, IPA Studio now clears the stale session token while preserving the device trust token, pre-fills the Apple ID field automatically, and displays status alerts inline above the login card.")
+                }),
             new ReleaseNote(
                 version: "1.8.110",
                 date: "12/09/2026",

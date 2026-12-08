@@ -98,7 +98,7 @@ public sealed class ICloudService : IDisposable
     public string? SavedAccountName => _store.PeekAccountName();
 
     /// <summary>True when a previous session was saved and can be resumed without a password.</summary>
-    public bool HasSavedSession => _store.Load(new CookieContainer()) is not null;
+    public bool HasSavedSession => _store.Load(new CookieContainer())?.SessionToken is not null;
 
     public async Task<bool> IsNetworkReachableAsync(CancellationToken ct = default)
     {
@@ -155,6 +155,15 @@ public sealed class ICloudService : IDisposable
         try
         {
             _pendingAccountName = appleId;
+            if (string.IsNullOrEmpty(_trustToken))
+            {
+                var previous = _store.Load(new CookieContainer());
+                if (!string.IsNullOrEmpty(previous?.TrustToken) &&
+                    string.Equals(previous.AccountName, appleId, StringComparison.OrdinalIgnoreCase))
+                {
+                    _trustToken = previous.TrustToken;
+                }
+            }
             _srp = new AppleSrp(appleId);
 
             // 1. Ask for the salt, iteration count and server ephemeral.
@@ -593,8 +602,23 @@ public sealed class ICloudService : IDisposable
 
         try
         {
-            var ok = await AccountLoginAsync(ct).ConfigureAwait(false);
-            if (!ok) AppLog.Info("iCloud: stored session expired; password needed again");
+            var (ok, authRejected) = await AccountLoginCoreAsync(ct).ConfigureAwait(false);
+            if (!ok)
+            {
+                AppLog.Info("iCloud: stored session expired; password needed again");
+                if (authRejected)
+                {
+                    _sessionToken = null;
+                    _store.Save(new ICloudSessionStore.SessionData
+                    {
+                        AccountName = saved.AccountName,
+                        SessionToken = null,
+                        TrustToken = saved.TrustToken,
+                        AccountCountry = saved.AccountCountry,
+                        Dsid = null,
+                    }, _cookies);
+                }
+            }
             return ok;
         }
         catch (OperationCanceledException) { throw; }
@@ -643,7 +667,13 @@ public sealed class ICloudService : IDisposable
 
     private async Task<bool> AccountLoginAsync(CancellationToken ct)
     {
-        if (string.IsNullOrEmpty(_sessionToken)) return false;
+        var (ok, _) = await AccountLoginCoreAsync(ct).ConfigureAwait(false);
+        return ok;
+    }
+
+    private async Task<(bool Ok, bool AuthRejected)> AccountLoginCoreAsync(CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(_sessionToken)) return (false, false);
 
         var body = new JsonObject
         {
@@ -663,12 +693,14 @@ public sealed class ICloudService : IDisposable
         using var response = await _http.SendAsync(request, ct).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
         {
-            AppLog.Warn($"iCloud accountLogin failed: {(int)response.StatusCode}");
-            return false;
+            var code = (int)response.StatusCode;
+            AppLog.Warn($"iCloud accountLogin failed: {code}");
+            var authRejected = code is 401 or 403 or 421;
+            return (false, authRejected);
         }
 
         var json = await ReadJsonAsync(response, ct).ConfigureAwait(false);
-        if (json is null) return false;
+        if (json is null) return (false, false);
 
         _dsid = json["dsInfo"]?["dsid"]?.ToString();
         AccountName ??= json["dsInfo"]?["appleId"]?.GetValue<string>();
@@ -686,7 +718,7 @@ public sealed class ICloudService : IDisposable
         if (_dsid is null || _webServices.Count == 0)
         {
             AppLog.Warn("iCloud accountLogin: response missing dsid or service map");
-            return false;
+            return (false, false);
         }
 
         _store.Save(new ICloudSessionStore.SessionData
@@ -699,7 +731,7 @@ public sealed class ICloudService : IDisposable
         }, _cookies);
 
         AppLog.Info($"iCloud: signed in as {AccountName}");
-        return true;
+        return (true, false);
     }
 
     // ─────────────────────────── contacts ───────────────────────────
