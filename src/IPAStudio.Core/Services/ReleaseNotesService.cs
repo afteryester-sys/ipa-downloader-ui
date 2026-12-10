@@ -56,6 +56,18 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.114",
+                    date: "11.12.2026",
+                    title: "Новое меню приложения в стиле macOS с анимациями и слайдером темы",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "ДИЗАЙН МЕНЮ",
+                            "Сгруппированные карточки, плавное открытие и сегментный слайдер оформления",
+                            "Поп-овер меню полностью обновлён: сгруппированные карточки для настроек, обновлений и диагностики с едиными линейными иконками, копируемая плашка версии, сегментный капсульный слайдер «Светлое / Тёмное», цветная пропорциональная шкала групп кэша и плавные анимации открытия и вращения шестерёнки.")
+                    }),
+                new ReleaseNote(
                     version: "1.8.113",
                     date: "11.12.2026",
                     title: "Сессия iCloud (ClientId), исправление багрепорта, сохранение логов и модели iPhone 18",
@@ -1341,6 +1353,18 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.114",
+                date: "12/11/2026",
+                title: "macOS-Style Grouped App Menu, Segmented Theme Slider & Storage Breakdown",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "MENU DESIGN",
+                        "Grouped macOS cards, smooth opening motion, and segmented theme slider",
+                        "Redesigned the gear menu popover with calm grouped cards for Settings, Updates, Diagnostics, Cache Maintenance, and collapsible Rollback — featuring a copyable version pill, segmented capsule theme switcher, proportional color-coded cache breakdown bar, and smooth QuarticEase opening/rotation animations.")
+                }),
             new ReleaseNote(
                 version: "1.8.113",
                 date: "12/11/2026",

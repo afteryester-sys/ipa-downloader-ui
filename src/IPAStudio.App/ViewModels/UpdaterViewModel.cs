@@ -60,6 +60,8 @@ public sealed partial class UpdaterViewModel : ObservableObject
     /// <summary>Per-group breakdown from the last check; empty until one has run.</summary>
     public ObservableCollection<CacheGroupRow> CacheGroups { get; } = new();
 
+    public bool HasCacheGroups => CacheGroups.Count > 0;
+
     /// <summary>Total from the last check, e.g. "2.7 GB in 143 files".</summary>
     [ObservableProperty]
     private string _cacheTotalText = "";
@@ -67,7 +69,10 @@ public sealed partial class UpdaterViewModel : ObservableObject
     public bool IsCacheBusy => IsClearingCache || IsScanningCache;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(VersionDisplayText))]
     private string _versionText = "";
+
+    public string VersionDisplayText => string.IsNullOrWhiteSpace(VersionText) ? "" : $"v{VersionText}";
 
     [ObservableProperty]
     private string _statusText = "";
@@ -100,6 +105,12 @@ public sealed partial class UpdaterViewModel : ObservableObject
 
     [ObservableProperty]
     private bool _rollbackUnlocked;
+
+    [ObservableProperty]
+    private bool _isRollbackExpanded;
+
+    [RelayCommand]
+    private void ToggleRollback() => IsRollbackExpanded = !IsRollbackExpanded;
 
     [ObservableProperty]
     private string _rollbackPasswordInput = "";
@@ -135,6 +146,7 @@ public sealed partial class UpdaterViewModel : ObservableObject
         VersionText = $"{v.Major}.{v.Minor}.{v.Build}";
 
         RollbackReleases.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasRollbackReleases));
+        CacheGroups.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasCacheGroups));
     }
 
     private DateTime _lastClosedTime;
@@ -252,8 +264,11 @@ public sealed partial class UpdaterViewModel : ObservableObject
     }
 
     // ---- Appearance (color theme) ------------------------------------------
-    // Two RadioButtons in the menu popup bind to these. Selecting a different
-    // theme saves the setting and restarts the app so the palette re-applies.
+    // Segmented capsule slider in the menu popup binds to ThemeIndex / SetTheme.
+    // Selecting a different theme saves the setting, animates the slider, and
+    // restarts the app so the palette re-applies cleanly.
+
+    public int ThemeIndex => ThemeIsLight ? 0 : 1;
 
     public bool ThemeIsDark
     {
@@ -267,6 +282,15 @@ public sealed partial class UpdaterViewModel : ObservableObject
         set { if (value) ApplyTheme("light"); }
     }
 
+    [RelayCommand]
+    private void SetTheme(string? indexStr)
+    {
+        if (string.Equals(indexStr, "0", StringComparison.Ordinal))
+            ApplyTheme("light");
+        else if (string.Equals(indexStr, "1", StringComparison.Ordinal))
+            ApplyTheme("dark");
+    }
+
     private void ApplyTheme(string theme)
     {
         if (string.Equals(_settings.Current.Theme, theme, StringComparison.OrdinalIgnoreCase))
@@ -276,19 +300,29 @@ public sealed partial class UpdaterViewModel : ObservableObject
         _settings.Save();
         OnPropertyChanged(nameof(ThemeIsDark));
         OnPropertyChanged(nameof(ThemeIsLight));
+        OnPropertyChanged(nameof(ThemeIndex));
 
-        // The palette is resolved once at startup, so a restart is required.
-        try
+        // Let the segmented slider complete its glide transition before restarting.
+        var restartTimer = new System.Windows.Threading.DispatcherTimer
         {
-            var exePath = Environment.ProcessPath;
-            if (!string.IsNullOrEmpty(exePath))
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exePath) { UseShellExecute = true });
-        }
-        catch (Exception ex)
+            Interval = TimeSpan.FromMilliseconds(260)
+        };
+        restartTimer.Tick += (_, _) =>
         {
-            AppLog.Warn($"Theme change relaunch failed: {ex.Message}");
-        }
-        Application.Current.Shutdown();
+            restartTimer.Stop();
+            try
+            {
+                var exePath = Environment.ProcessPath;
+                if (!string.IsNullOrEmpty(exePath))
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exePath) { UseShellExecute = true });
+            }
+            catch (Exception ex)
+            {
+                AppLog.Warn($"Theme change relaunch failed: {ex.Message}");
+            }
+            Application.Current.Shutdown();
+        };
+        restartTimer.Start();
     }
 
     [RelayCommand]
@@ -520,9 +554,6 @@ public sealed partial class UpdaterViewModel : ObservableObject
     private void ShowScan(CleanupReport report)
     {
         CacheGroups.Clear();
-        foreach (var group in report.NonEmptyGroups)
-            CacheGroups.Add(new CacheGroupRow(Str(group.Key), FormatSize(group.Bytes), group.Path));
-
         if (report.IsEmpty)
         {
             CacheTotalText = "";
@@ -530,9 +561,36 @@ public sealed partial class UpdaterViewModel : ObservableObject
             return;
         }
 
+        string[] segmentColors = ["#007AFF", "#AF52DE", "#34C759", "#FF9500", "#5AC8FA", "#8E8E93"];
+        var nonEmpty = report.NonEmptyGroups.ToList();
+        const double totalBarWidth = 252.0;
+        var totalBytes = Math.Max(1.0, report.TotalBytes);
+
+        // Allocate proportional bar widths while keeping every non-empty segment visible (>= 4px).
+        var rawWidths = nonEmpty.Select(g => Math.Max(4.0, (g.Bytes / totalBytes) * totalBarWidth)).ToArray();
+        var widthSum = rawWidths.Sum();
+        var scale = widthSum > 0 ? totalBarWidth / widthSum : 1.0;
+
+        for (var i = 0; i < nonEmpty.Count; i++)
+        {
+            var group = nonEmpty[i];
+            var barWidth = Math.Max(2.0, rawWidths[i] * scale);
+            var colorHex = segmentColors[i % segmentColors.Length];
+            var brush = CreateFrozenBrush(colorHex);
+            CacheGroups.Add(new CacheGroupRow(Str(group.Key), FormatSize(group.Bytes), group.Path, barWidth, brush));
+        }
+
         CacheTotalText = string.Format(Str("L.Cache.ScanTotal"),
                                        FormatSize(report.TotalBytes), report.TotalFiles);
         CacheStatusText = Str("L.Cache.ScanDone");
+    }
+
+    private static System.Windows.Media.SolidColorBrush CreateFrozenBrush(string hex)
+    {
+        var color = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(hex);
+        var brush = new System.Windows.Media.SolidColorBrush(color);
+        brush.Freeze();
+        return brush;
     }
 
     private static string FormatSize(long bytes)
@@ -674,5 +732,10 @@ public sealed partial class UpdaterViewModel : ObservableObject
     }
 }
 
-/// <summary>One line of the cache breakdown: what it is, how big, and where it lives.</summary>
-public sealed record CacheGroupRow(string Label, string SizeText, string Path);
+/// <summary>One line of the cache breakdown: what it is, how big, where it lives, and its bar width/brush.</summary>
+public sealed record CacheGroupRow(
+    string Label,
+    string SizeText,
+    string Path,
+    double BarWidth = 0,
+    System.Windows.Media.Brush? AccentBrush = null);
