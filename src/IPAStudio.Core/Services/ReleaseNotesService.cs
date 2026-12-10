@@ -56,6 +56,28 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.113",
+                    date: "11.12.2026",
+                    title: "Сессия iCloud (ClientId), исправление багрепорта, сохранение логов и модели iPhone 18",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "СЕССИЯ ICLOUD",
+                            "Сохранение ClientId и cookie для надёжного продолжения сессии",
+                            "Идентификатор клиента (clientId) и dsid теперь сохраняются в зашифрованном файле сессии и восстанавливаются при следующем запуске, чтобы Apple /validate не отклонял сохранённую сессию. Также добавлена автоподстановка Apple ID из App Store, если для iCloud ещё не сохранён адрес."),
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "БАГРЕПОРТ И ЛОГИ",
+                            "Устранён вылет окна багрепорта и сохранены логи между перезапусками",
+                            "Исправлен NullReferenceException при открытии окна «Отправить багрепорт» (ранний вызов Checked до инициализации панели диагностики). Буфер журнала AppLog при запуске теперь подтягивает записи из дневного файла логов, чтобы ошибки предыдущего запуска не терялись."),
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "УСТРОЙСТВА",
+                            "Точное определение iPhone 18 Pro / Pro Max, номера телефона и Apple ID из резервных копий",
+                            "Исправлено сопоставление моделей iPhone19,1 (iPhone 18 Pro) и iPhone19,2 (iPhone 18 Pro Max), добавлены дополнительные домены lockdownd и резервные копии для определения номера телефона, а также чтение iCloud/Apple ID email из локальных незашифрованных резервных копий (Manifest.db → Accounts3.sqlite).")
+                    }),
+                new ReleaseNote(
                     version: "1.8.112",
                     date: "09.12.2026",
                     title: "Восстановление сессии iCloud через /validate и плавные motion-анимации",
@@ -1319,6 +1341,28 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.113",
+                date: "12/11/2026",
+                title: "iCloud Session ClientId Persistence, Bug Report Fix, Log Retention & iPhone 18 Models",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "ICLOUD SESSION",
+                        "Persist ClientId and dsid across launches for reliable session resume",
+                        "ICloudService now persists ClientId alongside session tokens and cookies in ICloudSessionStore and restores it before calling /setup/ws/1/validate, preventing Apple from rejecting resumed sessions on restart. Also prefills Apple ID from App Store sign-in when no iCloud email is saved."),
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "BUG REPORT & LOGS",
+                        "Fixed BugReportDialog crash and preserved logs across restarts",
+                        "Fixed a NullReferenceException in BugReportDialog when IncludeLogsCheck fired Checked before DiagnosticsPanel was initialized. AppLog now seeds its in-memory ring buffer from the existing daily log file on startup so errors survive app restarts."),
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "DEVICE DETECTION",
+                        "Accurate iPhone 18 Pro / Pro Max mapping, phone number fallbacks, and backup Apple ID parsing",
+                        "Fixed DeviceModels mapping for iPhone19,1 (iPhone 18 Pro) and iPhone19,2 (iPhone 18 Pro Max), added telephony/commcenter/backup fallbacks for phone numbers, and implemented iMazing-style extraction of signed-in iCloud/Apple ID email from local unencrypted backups (Manifest.db -> Accounts3.sqlite).")
+                }),
             new ReleaseNote(
                 version: "1.8.112",
                 date: "12/09/2026",

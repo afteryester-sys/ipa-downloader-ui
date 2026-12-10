@@ -125,12 +125,13 @@ public static class DeviceModels
         ["iPhone18,2"] = "iPhone 17 Pro Max",
         ["iPhone18,3"] = "iPhone 17",
         ["iPhone18,4"] = "iPhone Air",
+        ["iPhone18,5"] = "iPhone 17e",
 
         // ───────────────── iPhone 18 Series & Duo ──
         ["iPhone19,1"] = "iPhone 18 Pro",
-        ["iPhone19,2"] = "iPhone 18 Pro",
-        ["iPhone19,3"] = "iPhone 18 Pro Max",
-        ["iPhone19,4"] = "iPhone 18 Pro Max",
+        ["iPhone19,2"] = "iPhone 18 Pro Max",
+        ["iPhone19,3"] = "iPhone 18",
+        ["iPhone19,4"] = "iPhone 18 Plus",
         ["iPhone19,5"] = "iPhone Duo",
         ["iPhone19,6"] = "iPhone Duo",
 
@@ -260,9 +261,12 @@ public static class DeviceModels
             {
                 return minor switch
                 {
-                    3 or 4 => "iPhone 18 Pro Max",
+                    1 => "iPhone 18 Pro",
+                    2 => "iPhone 18 Pro Max",
+                    3 => "iPhone 18",
+                    4 => "iPhone 18 Plus",
                     5 or 6 => "iPhone Duo",
-                    _ => "iPhone 18 Pro"
+                    _ => "iPhone 18"
                 };
             }
             return "iPhone";
@@ -353,7 +357,7 @@ public static class DeviceModels
         (18, 2) => PhoneIslandMax,
 
         // iPhone 18 series & Duo:
-        (19, 3) or (19, 4) => PhoneIslandMax,
+        (19, 2) or (19, 4) => PhoneIslandMax,
         (19, 5) or (19, 6) => PhoneDuo,
         (19, _) => PhoneIsland,
 
@@ -388,6 +392,7 @@ public static class DeviceModels
         (15, _) => PadFlat,
         (16, 1) or (16, 2) => PadFlatMini,
         (16, 5) or (16, 6) => PadFlatBig,
+        (17, 3) or (17, 4) => PadFlatBig,
         _ => PadFlat,
     };
 

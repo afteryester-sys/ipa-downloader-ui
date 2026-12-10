@@ -69,6 +69,7 @@ internal sealed class ICloudSessionStore
         public string? TrustToken { get; set; }
         public string? AccountCountry { get; set; }
         public string? Dsid { get; set; }
+        public string? ClientId { get; set; }
         public List<CookieData> Cookies { get; set; } = new();
     }
 
@@ -154,7 +155,7 @@ internal sealed class ICloudSessionStore
         var result = new List<CookieData>();
 
         // Only the domains that carry the iCloud session are worth keeping.
-        foreach (var url in new[] { "https://idmsa.apple.com", "https://setup.icloud.com", "https://www.icloud.com" })
+        foreach (var url in new[] { "https://idmsa.apple.com", "https://setup.icloud.com", "https://www.icloud.com", "https://icloud.com" })
         {
             foreach (Cookie cookie in container.GetCookies(new Uri(url)))
             {

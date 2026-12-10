@@ -39,7 +39,7 @@ public sealed class ICloudService : IDisposable
     private readonly ICloudSessionStore _store;
     private readonly CookieContainer _cookies = new();
     private readonly HttpClient _http;
-    private readonly string _clientId = Guid.NewGuid().ToString().ToUpperInvariant();
+    private string _clientId = Guid.NewGuid().ToString().ToUpperInvariant();
 
     // Per-attempt SRP state, alive only between the init and complete calls.
     private AppleSrp? _srp;
@@ -169,6 +169,10 @@ public sealed class ICloudService : IDisposable
                     string.Equals(previous.AccountName, appleId, StringComparison.OrdinalIgnoreCase))
                 {
                     _trustToken = previous.TrustToken;
+                    if (!string.IsNullOrWhiteSpace(previous.ClientId))
+                    {
+                        _clientId = previous.ClientId;
+                    }
                 }
             }
             _srp = new AppleSrp(appleId);
@@ -609,6 +613,11 @@ public sealed class ICloudService : IDisposable
         _sessionToken = saved.SessionToken;
         _trustToken = saved.TrustToken;
         _accountCountry = saved.AccountCountry;
+        _dsid = saved.Dsid;
+        if (!string.IsNullOrWhiteSpace(saved.ClientId))
+        {
+            _clientId = saved.ClientId;
+        }
 
         try
         {
@@ -642,13 +651,19 @@ public sealed class ICloudService : IDisposable
                     TrustToken = saved.TrustToken,
                     AccountCountry = saved.AccountCountry,
                     Dsid = null,
+                    ClientId = _clientId,
                 }, new CookieContainer());
+            }
+            else
+            {
+                _dsid = null;
             }
             return false;
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex)
         {
+            _dsid = null;
             AppLog.Warn($"iCloud session restore failed: {ex.Message}");
             return false;
         }
@@ -667,6 +682,7 @@ public sealed class ICloudService : IDisposable
         _hasTrustedDevices = false;
         _codeRoute = TwoFactorRoute.Device;
         AccountName = null;
+        _clientId = Guid.NewGuid().ToString().ToUpperInvariant();
         _webServices.Clear();
         ExpireAllCookies();
     }
@@ -680,7 +696,7 @@ public sealed class ICloudService : IDisposable
 
     private void ExpireAllCookies()
     {
-        foreach (var url in new[] { "https://idmsa.apple.com", "https://setup.icloud.com", "https://www.icloud.com" })
+        foreach (var url in new[] { "https://idmsa.apple.com", "https://setup.icloud.com", "https://www.icloud.com", "https://icloud.com" })
         {
             foreach (Cookie cookie in _cookies.GetCookies(new Uri(url))) cookie.Expired = true;
         }
@@ -715,9 +731,10 @@ public sealed class ICloudService : IDisposable
     /// </summary>
     private async Task<(bool Ok, bool AuthRejected)> ValidateSessionCoreAsync(CancellationToken ct)
     {
+        var dsidParam = !string.IsNullOrEmpty(_dsid) ? $"&dsid={Uri.EscapeDataString(_dsid)}" : "";
         using var request = new HttpRequestMessage(
             HttpMethod.Post,
-            $"{SetupBase}/validate?clientBuildNumber={ClientBuildNumber}&clientMasteringNumber={ClientMasteringNumber}&clientId={_clientId}")
+            $"{SetupBase}/validate?clientBuildNumber={ClientBuildNumber}&clientMasteringNumber={ClientMasteringNumber}&clientId={_clientId}{dsidParam}")
         {
             Content = new StringContent("null", Encoding.UTF8, "application/json"),
         };
@@ -797,6 +814,7 @@ public sealed class ICloudService : IDisposable
             TrustToken = _trustToken,
             AccountCountry = _accountCountry,
             Dsid = _dsid,
+            ClientId = _clientId,
         }, _cookies);
 
         AppLog.Info($"iCloud: signed in as {AccountName} (via {source})");

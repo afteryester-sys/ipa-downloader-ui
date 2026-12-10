@@ -31,6 +31,13 @@ public partial class BugReportDialog : Window
     {
         InitializeComponent();
 
+        if (DiagnosticsPanel is not null)
+        {
+            DiagnosticsPanel.Visibility = IncludeLogsCheck.IsChecked == true
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+        }
+
         _bugReportService = App.Services?.GetService(typeof(BugReportService)) as BugReportService
             ?? new BugReportService();
 
@@ -80,6 +87,7 @@ public partial class BugReportDialog : Window
 
     private void OnIncludeLogsChanged(object sender, RoutedEventArgs e)
     {
+        if (!IsLoaded || DiagnosticsPanel is null) return;
         DiagnosticsPanel.Visibility = IncludeLogsCheck.IsChecked == true
             ? Visibility.Visible
             : Visibility.Collapsed;

@@ -30,6 +30,9 @@ public static class Program
             Console.WriteLine("\n--- PurchasesAndDeviceToolsTests ---");
             PurchasesAndDeviceToolsTests.RunAll();
 
+            Console.WriteLine("\n--- DeviceDetectionAndSessionTests ---");
+            DeviceDetectionAndSessionTests.RunAll();
+
             Console.WriteLine("\n[ALL C# TESTS PASSED SUCCESSFULLY]");
             return 0;
         }

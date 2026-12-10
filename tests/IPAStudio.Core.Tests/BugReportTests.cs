@@ -18,6 +18,7 @@ public static class BugReportTests
         TestDeviceSummarySanitization();
         TestMarkdownReportAndGitHubUrl();
         TestWebsiteSubmissionGuards();
+        TestAppLogSeedFromFile();
     }
 
     private static void TestAppAndOsSummary()
@@ -75,6 +76,30 @@ public static class BugReportTests
         var res = serviceWithoutHttp.SubmitToWebsiteAsync("Subj", "Desc", true).GetAwaiter().GetResult();
         AssertEqual(res.Success, false, "Website submit without HTTP client returns structured failure");
         AssertEqual(!string.IsNullOrWhiteSpace(res.ErrorMessage), true, "Failure provides error detail");
+    }
+
+    private static void TestAppLogSeedFromFile()
+    {
+        AssertEqual(AppLog.SeedBufferFromFile(System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"missing-{Guid.NewGuid():N}.log")), 0, "SeedBufferFromFile returns 0 for missing file");
+
+        var tempLog = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"ipastudio-logtest-{Guid.NewGuid():N}.log");
+        var marker = $"PREVIOUS-SESSION-ERROR-{Guid.NewGuid():N}";
+        try
+        {
+            System.IO.File.WriteAllLines(tempLog, new[]
+            {
+                "12:00:00.000 [INFO ] old line 1",
+                $"12:00:01.000 [ERROR] {marker}",
+            });
+
+            var seededCount = AppLog.SeedBufferFromFile(tempLog, maxLines: 50);
+            AssertEqual(seededCount, 2, "SeedBufferFromFile loaded 2 lines");
+            AssertEqual(AppLog.GetRecentLines(50).Contains(marker, StringComparison.Ordinal), true, "AppLog retains seeded line from previous run");
+        }
+        finally
+        {
+            try { if (System.IO.File.Exists(tempLog)) System.IO.File.Delete(tempLog); } catch { }
+        }
     }
 
     private static void AssertEqual<T>(T actual, T expected, string testName)

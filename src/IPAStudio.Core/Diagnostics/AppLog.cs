@@ -53,6 +53,12 @@ public static class AppLog
 
         FilePath = Path.Combine(dir, $"ipastudio-{DateTime.Now:yyyy-MM-dd}.log");
 
+        if (SeedBufferFromFile(FilePath) == 0)
+        {
+            var yesterdayPath = Path.Combine(dir, $"ipastudio-{DateTime.Now.AddDays(-1):yyyy-MM-dd}.log");
+            SeedBufferFromFile(yesterdayPath);
+        }
+
         Info("================ IPA Studio session started ================");
         try
         {
@@ -119,6 +125,47 @@ public static class AppLog
         }
         Info("---- log cleared ----");
         Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// Seeds the in-memory ring buffer from an existing log file on startup so errors
+    /// and logs from earlier runs in the same day remain visible in the Log viewer and
+    /// included in Bug Reports after restarting the application.
+    /// </summary>
+    internal static int SeedBufferFromFile(string path, int maxLines = MaxLines)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path) || maxLines <= 0)
+            return 0;
+
+        try
+        {
+            var tail = new Queue<string>(Math.Min(maxLines, 256));
+            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using var reader = new StreamReader(fs, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+            string? line;
+            while ((line = reader.ReadLine()) is not null)
+            {
+                if (tail.Count >= maxLines)
+                    tail.Dequeue();
+                tail.Enqueue(line.TrimEnd('\r'));
+            }
+
+            if (tail.Count == 0) return 0;
+
+            lock (_sync)
+            {
+                foreach (var entry in tail)
+                    _buffer.AddLast(entry);
+                while (_buffer.Count > MaxLines)
+                    _buffer.RemoveFirst();
+            }
+
+            return tail.Count;
+        }
+        catch
+        {
+            return 0;
+        }
     }
 
     private static void Write(string level, string message)

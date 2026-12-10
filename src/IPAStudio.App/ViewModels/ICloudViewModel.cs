@@ -9,6 +9,7 @@ using IPAStudio.App.Services;
 using IPAStudio.Core.Diagnostics;
 using IPAStudio.Core.Localization;
 using IPAStudio.Core.Models;
+using IPAStudio.Core.Services;
 using IPAStudio.Core.Services.ICloud;
 using IPAStudio.Core.Tools;
 using Microsoft.Win32;
@@ -941,6 +942,7 @@ public sealed partial class ICloudViewModel : ObservableObject, IPageAware
 {
     private readonly ICloudService _primaryService;
     private readonly ToolLocator _tools;
+    private readonly AuthService? _auth;
     private INavigator? _navigator;
 
     public ObservableCollection<ICloudAccountTabViewModel> Tabs { get; } = new();
@@ -962,10 +964,11 @@ public sealed partial class ICloudViewModel : ObservableObject, IPageAware
     public bool CanCloseTabs => Tabs.Count > 1;
     public bool ShowAccountTabs => !ShowResumePrompt && !IsCheckingSavedSession && (Tabs.Count > 1 || Tabs.Any(t => t.IsSignedIn));
 
-    public ICloudViewModel(ICloudService primaryService, ToolLocator tools)
+    public ICloudViewModel(ICloudService primaryService, ToolLocator tools, AuthService? auth = null)
     {
         _primaryService = primaryService;
         _tools = tools;
+        _auth = auth;
 
         var initialTab = CreateWatchedTab(_primaryService, ownsService: false);
         Tabs.Add(initialTab);
@@ -1006,6 +1009,18 @@ public sealed partial class ICloudViewModel : ObservableObject, IPageAware
             {
                 _ = VerifySavedSessionOnEntryAsync();
                 return;
+            }
+
+            if (Tabs.FirstOrDefault() is { } firstTab &&
+                string.IsNullOrWhiteSpace(firstTab.AppleId))
+            {
+                var preferredEmail = !string.IsNullOrWhiteSpace(_primaryService.SavedAccountName)
+                    ? _primaryService.SavedAccountName
+                    : _auth?.CurrentAccount?.Email;
+                if (!string.IsNullOrWhiteSpace(preferredEmail))
+                {
+                    firstTab.AppleId = preferredEmail;
+                }
             }
         }
 

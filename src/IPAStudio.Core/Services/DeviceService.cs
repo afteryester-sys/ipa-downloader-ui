@@ -4,6 +4,7 @@ using IPAStudio.Core.Diagnostics;
 using IPAStudio.Core.Localization;
 using IPAStudio.Core.Models;
 using IPAStudio.Core.Tools;
+using Microsoft.Data.Sqlite;
 
 namespace IPAStudio.Core.Services;
 
@@ -644,6 +645,13 @@ public sealed class DeviceService : IAsyncDisposable
         catch (OperationCanceledException) { throw; }
         catch { /* disk usage domain unavailable */ }
 
+        if (string.IsNullOrEmpty(device.PhoneNumber))
+        {
+            var phone = await TryReadPhoneNumberAsync(device.Udid, ct).ConfigureAwait(false);
+            if (!string.IsNullOrEmpty(phone))
+                device.PhoneNumber = phone;
+        }
+
         if (string.IsNullOrEmpty(device.AppleId))
             device.AppleId = await TryReadAppleIdAsync(device.Udid, ct).ConfigureAwait(false);
 
@@ -805,6 +813,15 @@ public sealed class DeviceService : IAsyncDisposable
         if (_settings?.Current.DeviceAppleIds.TryGetValue(udid, out var cached) == true && IsValidEmail(cached))
             return cached;
 
+        // 0.5. Fast local iTunes / Apple Devices backup inspection (iMazing-style):
+        // reads HomeDomain/Library/Accounts/Accounts3.sqlite from any unencrypted local backup.
+        var backupEmail = TryReadAppleIdFromLocalBackups(udid);
+        if (IsValidEmail(backupEmail))
+        {
+            RememberAppleId(udid, backupEmail!);
+            return backupEmail;
+        }
+
         // Probe list — ordered from most reliable to fallback.
         // The Apple ID key moved between iOS releases; we try every known location.
         string[][] probes =
@@ -911,6 +928,238 @@ public sealed class DeviceService : IAsyncDisposable
         }
 
         return null;
+    }
+
+    private async Task<string?> TryReadPhoneNumberAsync(string udid, CancellationToken ct)
+    {
+        (string? Domain, string Key)[] candidates =
+        {
+            (null, "PhoneNumber"),
+            ("com.apple.mobile.telephony", "PhoneNumber"),
+            ("com.apple.mobile.telephony", "SIMPhoneNumber"),
+            ("com.apple.mobile.telephony", "Line1PhoneNumber"),
+            ("com.apple.commcenter", "PhoneNumber"),
+            ("com.apple.mobile.iTunes", "PhoneNumber"),
+        };
+
+        foreach (var (domain, key) in candidates)
+        {
+            try
+            {
+                var val = await ReadKeyAsync(udid, domain, key, ct).ConfigureAwait(false);
+                if (IsValidPhoneNumber(val))
+                    return val;
+            }
+            catch (OperationCanceledException) { throw; }
+            catch { /* best-effort */ }
+        }
+
+        foreach (var backupDir in GetLocalBackupDirectories(udid))
+        {
+            var fromBackup = TryReadPlistString(Path.Combine(backupDir, "Info.plist"), "Phone Number");
+            if (IsValidPhoneNumber(fromBackup))
+                return fromBackup;
+        }
+
+        return null;
+    }
+
+    private static bool IsValidPhoneNumber(string? s)
+    {
+        if (string.IsNullOrWhiteSpace(s)) return false;
+        var trimmed = s.Trim();
+        if (trimmed.StartsWith("ERROR", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.StartsWith("Unknown", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.StartsWith("N/A", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        int digits = 0;
+        foreach (var ch in trimmed)
+        {
+            if (char.IsDigit(ch)) digits++;
+        }
+        return digits >= 5 && trimmed.Length <= 40;
+    }
+
+    private static IEnumerable<string> GetLocalBackupDirectories(string udid)
+    {
+        if (string.IsNullOrWhiteSpace(udid)) yield break;
+
+        var candidates = new[]
+        {
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Apple Computer", "MobileSync", "Backup", udid),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Apple", "MobileSync", "Backup", udid),
+        };
+
+        foreach (var dir in candidates)
+        {
+            if (Directory.Exists(dir)) yield return dir;
+        }
+    }
+
+    private static string? TryReadAppleIdFromLocalBackups(string udid)
+    {
+        foreach (var dir in GetLocalBackupDirectories(udid))
+        {
+            var email = TryReadAppleIdFromBackupDirectory(dir);
+            if (IsValidEmail(email)) return email;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Inspects an unencrypted iOS backup directory (iTunes / Apple Devices / iMazing layout)
+    /// to extract the signed-in Apple ID / iCloud email from Manifest.db -> Accounts3.sqlite
+    /// (email only, no credentials).
+    /// </summary>
+    internal static string? TryReadAppleIdFromBackupDirectory(string backupDir)
+    {
+        if (string.IsNullOrWhiteSpace(backupDir) || !Directory.Exists(backupDir))
+            return null;
+
+        try
+        {
+            var manifestPlist = Path.Combine(backupDir, "Manifest.plist");
+            if (File.Exists(manifestPlist))
+            {
+                var plistText = File.ReadAllText(manifestPlist);
+                if (Regex.IsMatch(plistText, @"<key>IsEncrypted</key>\s*<true\s*/>", RegexOptions.IgnoreCase))
+                    return null;
+            }
+
+            var manifestDb = Path.Combine(backupDir, "Manifest.db");
+            if (File.Exists(manifestDb))
+            {
+                var fileId = QueryManifestFileId(manifestDb, "HomeDomain", "Library/Accounts/Accounts3.sqlite");
+                if (!string.IsNullOrWhiteSpace(fileId))
+                {
+                    var nested = fileId.Length >= 2
+                        ? Path.Combine(backupDir, fileId[..2], fileId)
+                        : Path.Combine(backupDir, fileId);
+                    var flat = Path.Combine(backupDir, fileId);
+                    var accountsPath = File.Exists(nested) ? nested : (File.Exists(flat) ? flat : null);
+                    if (accountsPath is not null)
+                    {
+                        var email = QueryAccountsSqliteForAppleId(accountsPath);
+                        if (IsValidEmail(email)) return email;
+                    }
+                }
+            }
+
+            var infoPlistEmail = TryReadPlistString(Path.Combine(backupDir, "Info.plist"), "Apple ID");
+            if (IsValidEmail(infoPlistEmail)) return infoPlistEmail;
+        }
+        catch (Exception ex)
+        {
+            AppLog.Debug(() => $"Backup Apple ID probe skipped for '{backupDir}': {ex.Message}");
+        }
+
+        return null;
+    }
+
+    private static string? QueryManifestFileId(string manifestDbPath, string domain, string relativePath)
+    {
+        var tempDb = CopyToTempFile(manifestDbPath);
+        try
+        {
+            var cs = new SqliteConnectionStringBuilder
+            {
+                DataSource = tempDb,
+                Mode = SqliteOpenMode.ReadOnly,
+                Pooling = false,
+            }.ToString();
+
+            using var conn = new SqliteConnection(cs);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT fileID FROM Files WHERE domain = $domain AND relativePath = $path LIMIT 1;";
+            cmd.Parameters.AddWithValue("$domain", domain);
+            cmd.Parameters.AddWithValue("$path", relativePath);
+            return cmd.ExecuteScalar() as string;
+        }
+        finally
+        {
+            TryDeleteTempFile(tempDb);
+        }
+    }
+
+    private static string? QueryAccountsSqliteForAppleId(string accountsDbPath)
+    {
+        var tempDb = CopyToTempFile(accountsDbPath);
+        try
+        {
+            var cs = new SqliteConnectionStringBuilder
+            {
+                DataSource = tempDb,
+                Mode = SqliteOpenMode.ReadOnly,
+                Pooling = false,
+            }.ToString();
+
+            using var conn = new SqliteConnection(cs);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                SELECT a.ZUSERNAME, t.ZIDENTIFIER
+                FROM ZACCOUNT a
+                LEFT JOIN ZACCOUNTTYPE t ON a.ZACCOUNTTYPE = t.Z_PK
+                WHERE a.ZUSERNAME IS NOT NULL AND a.ZUSERNAME LIKE '%@%';
+                """;
+
+            string? fallback = null;
+            string? itunes = null;
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                var username = reader.IsDBNull(0) ? null : reader.GetString(0)?.Trim();
+                var identifier = reader.IsDBNull(1) ? null : reader.GetString(1)?.Trim();
+                if (!IsValidEmail(username)) continue;
+
+                if (string.Equals(identifier, "com.apple.account.AppleAccount", StringComparison.OrdinalIgnoreCase))
+                    return username;
+
+                if (itunes is null && string.Equals(identifier, "com.apple.account.iTunesStore", StringComparison.OrdinalIgnoreCase))
+                    itunes = username;
+
+                fallback ??= username;
+            }
+
+            return itunes ?? fallback;
+        }
+        finally
+        {
+            TryDeleteTempFile(tempDb);
+        }
+    }
+
+    private static string CopyToTempFile(string sourcePath)
+    {
+        var tempPath = Path.Combine(Path.GetTempPath(), $"ipastudio-{Guid.NewGuid():N}.db");
+        File.Copy(sourcePath, tempPath, overwrite: true);
+        return tempPath;
+    }
+
+    private static void TryDeleteTempFile(string path)
+    {
+        try { if (File.Exists(path)) File.Delete(path); }
+        catch { /* best-effort */ }
+    }
+
+    private static string? TryReadPlistString(string plistPath, string key)
+    {
+        try
+        {
+            if (!File.Exists(plistPath)) return null;
+            var text = File.ReadAllText(plistPath);
+            var match = Regex.Match(
+                text,
+                $@"<key>{Regex.Escape(key)}</key>\s*<string>([^<]+)</string>",
+                RegexOptions.IgnoreCase);
+            return match.Success ? match.Groups[1].Value.Trim() : null;
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private static bool IsValidEmail(string? s) =>
