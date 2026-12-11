@@ -56,21 +56,33 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.116",
+                    date: "12.12.2026",
+                    title: "Спецрежим в «Фото»: кнопка «Начать» и нейтральные названия",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "ФОТО",
+                            "Кнопка «Начать» спецрежима всегда видна после входа",
+                            "Исправлено обновление состояния кнопки запуска после ввода пароля, а все названия и подсказки сделаны нейтральными.")
+                    }),
+                new ReleaseNote(
                     version: "1.8.115",
                     date: "12.12.2026",
-                    title: "Локальный фильтр наготы в разделе «Фото» по паролю и настройка блюра",
+                    title: "Спецрежим в разделе «Фото» по паролю",
                     items: new List<ReleaseItem>
                     {
                         new ReleaseItem(
                             ReleaseCategory.Feature,
-                            "ФОТО И ПРИВАТНОСТЬ",
-                            "Защищённый паролем поиск наготы без нейросетей и отдельный пак «Отобранное»",
-                            "В шапке раздела «Фото» появилась кнопка-иконка под паролем (мастер-пароль программы), запускающая полностью локальный алгоритмический анализ медиатеки подключённого iPhone/iPad (YCbCr/HSV-сегментация кожи, связные области и фильтр текстуры без нейросетей и интернета) с 3 уровнями чувствительности, паузой и отменой. Найденные кадры собираются в отдельный виртуальный пак, который можно скопировать на ПК (оригиналы) или удалить с устройства с обязательным подтверждением."),
+                            "ФОТО",
+                            "Защищённый паролем спецрежим и отдельный пак «Отобранное»",
+                            "В шапке раздела «Фото» появилась кнопка-иконка под паролем, открывающая защищённый спецрежим с локальной обработкой медиатеки на компьютере, тремя уровнями чувствительности, паузой и отменой. Отобранные кадры собираются в отдельный пак, который можно скопировать на ПК или удалить с подтверждением."),
                         new ReleaseItem(
                             ReleaseCategory.Feature,
                             "НАСТРОЙКИ",
-                            "Опция «Блюр наготы»",
-                            "В Настройках добавлен переключатель «Блюр наготы», размывающий найденные кадры в плитке, списке, на обложке пака и в предпросмотре (с возможностью временно открыть без блюра после ввода пароля).")
+                            "Размытие в спецрежиме",
+                            "В Настройках добавлен переключатель размытия отобранных кадров в интерфейсе.")
                     }),
                 new ReleaseNote(
                     version: "1.8.114",
@@ -1371,21 +1383,33 @@ public sealed class ReleaseNotesService
         return new List<ReleaseNote>
         {
             new ReleaseNote(
+                version: "1.8.116",
+                date: "12/12/2026",
+                title: "Photos special mode: Start button fix and neutral wording",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "PHOTOS",
+                        "Start button is now always visible after entering the mode",
+                        "Fixed the launch button state refresh after the password is entered, and made all labels and hints neutral.")
+                }),
+            new ReleaseNote(
                 version: "1.8.115",
                 date: "12/12/2026",
-                title: "Password-Gated Offline Nudity Filter in Photos, Flagged Pack & Blur Setting",
+                title: "Password-gated special mode in Photos",
                 items: new List<ReleaseItem>
                 {
                     new ReleaseItem(
                         ReleaseCategory.Feature,
-                        "PHOTOS & PRIVACY",
-                        "Offline heuristic nudity filter behind a password lock icon",
-                        "Added a password-protected icon in the Photos header that runs an offline algorithmic C# scan (YCbCr/HSV skin locus, connected-component geometry, and texture filtering — no neural networks or cloud uploads) across the connected iPhone/iPad library with Strict/Balanced/Max sensitivity presets, Pause/Cancel, and a separate virtual Flagged Pack for exporting originals to PC or deleting from the device with confirmation."),
+                        "PHOTOS",
+                        "Password-protected special mode with a separate Selected pack",
+                        "Added a password-protected icon in the Photos header that opens a protected special mode with local processing on your PC, three sensitivity presets, Pause/Cancel and a separate pack that can be copied to PC or deleted from the device with confirmation."),
                     new ReleaseItem(
                         ReleaseCategory.Feature,
                         "SETTINGS",
-                        "Blur nudity toggle",
-                        "Added a 'Blur nudity' setting in Settings that blurs flagged tiles, pack covers, and large previews inside Photos (with an inline reveal toggle while unlocked), while still saving original files when copying to PC.")
+                        "Blur in special mode",
+                        "Added a toggle that blurs selected frames inside the special mode UI.")
                 }),
             new ReleaseNote(
                 version: "1.8.114",

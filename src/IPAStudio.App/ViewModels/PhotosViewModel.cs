@@ -581,6 +581,9 @@ public sealed partial class PhotosViewModel : ObservableObject, IPageAware
     [NotifyPropertyChangedFor(nameof(SafetyButtonToolTip))]
     [NotifyPropertyChangedFor(nameof(ShowSafetyControls))]
     [NotifyPropertyChangedFor(nameof(CanActOnSafetyPack))]
+    [NotifyPropertyChangedFor(nameof(CanStartSafetyScan))]
+    [NotifyPropertyChangedFor(nameof(HasSafetyResults))]
+    [NotifyCanExecuteChangedFor(nameof(StartSafetyScanCommand))]
     [NotifyCanExecuteChangedFor(nameof(OpenSafetyPackCommand))]
     [NotifyCanExecuteChangedFor(nameof(ExportSafetyPackCommand))]
     [NotifyCanExecuteChangedFor(nameof(DeleteSafetyPackCommand))]
@@ -632,7 +635,8 @@ public sealed partial class PhotosViewModel : ObservableObject, IPageAware
     private string _safetyStatusText = "";
 
     public bool ShowSafetyControls => IsSafetyUnlocked;
-    public bool CanStartSafetyScan => IsSafetyUnlocked && !IsSafetyScanning && _device is not null;
+    public bool CanStartSafetyScan => IsSafetyUnlocked && !IsSafetyScanning;
+    private bool CanStartSafetyScanCommand() => IsSafetyUnlocked && !IsSafetyScanning && _device is not null;
     public bool CanPauseSafetyScan => IsSafetyScanning && !IsSafetyPaused;
     public bool CanResumeSafetyScan => IsSafetyScanning && IsSafetyPaused;
     public bool ShowSafetyProgressBar => IsSafetyScanning;
@@ -709,6 +713,7 @@ public sealed partial class PhotosViewModel : ObservableObject, IPageAware
         // Whether a drop or import is accepted depends on there being a device, so the overlay
         // and toolbar command have to hear about this — otherwise the controls stay stale.
         OnPropertyChanged(nameof(CanAcceptDrop));
+        OnPropertyChanged(nameof(CanStartSafetyScan));
         ImportCommand.NotifyCanExecuteChanged();
         StartSafetyScanCommand.NotifyCanExecuteChanged();
     }
@@ -2565,7 +2570,7 @@ public sealed partial class PhotosViewModel : ObservableObject, IPageAware
         _safetyPauseGate.Set();
     }
 
-    [RelayCommand(CanExecute = nameof(CanStartSafetyScan))]
+    [RelayCommand(CanExecute = nameof(CanStartSafetyScanCommand))]
     private async Task StartSafetyScanAsync()
     {
         if (_device is null || !IsSafetyUnlocked || IsSafetyScanning) return;

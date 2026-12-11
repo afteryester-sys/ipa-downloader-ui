@@ -617,7 +617,7 @@
                  than on top of each other in the same cell. -->
             <StackPanel Grid.Row="0" Grid.ColumnSpan="2">
 
-            <!-- Password-unlocked Offline Nudity Filter & Flagged Pack Controls -->
+            <!-- Password-unlocked special mode controls -->
             <Border Style="{StaticResource Card}" Padding="16,13" Margin="0,0,0,12"
                     Visibility="{Binding ShowSafetyControls, Converter={StaticResource BoolToVis}}">
                 <StackPanel>

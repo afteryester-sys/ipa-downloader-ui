@@ -1531,23 +1531,23 @@
     <sys:String x:Key="L.OnDevice.Cache.Group.AppCaches">Кэш каталога, иконок и логов (ПК)</sys:String>
     <sys:String x:Key="L.OnDevice.Cache.Group.DownloadedIpas">Скачанные IPA-файлы (папка Apps)</sys:String>
 
-    <!-- Photos Privacy & Offline Nudity Filter -->
-    <sys:String x:Key="L.Settings.PhotoPrivacyTitle">Конфиденциальность в «Фото»</sys:String>
-    <sys:String x:Key="L.Settings.BlurFlaggedPhotos">Блюр наготы</sys:String>
-    <sys:String x:Key="L.Settings.BlurFlaggedPhotos.Hint">Размывает найденные откровенные фото и превью в интерфейсе. При копировании себе на компьютер сохраняются оригиналы без размытия.</sys:String>
+    <!-- Photos special mode -->
+    <sys:String x:Key="L.Settings.PhotoPrivacyTitle">Спецрежим в «Фото»</sys:String>
+    <sys:String x:Key="L.Settings.BlurFlaggedPhotos">Размытие в спецрежиме</sys:String>
+    <sys:String x:Key="L.Settings.BlurFlaggedPhotos.Hint">Размывает отобранные кадры в интерфейсе спецрежима. При копировании на компьютер сохраняются оригиналы без размытия.</sys:String>
 
-    <sys:String x:Key="L.Photos.Safety.IconHint">Поиск наготы и непристойностей (по паролю)</sys:String>
-    <sys:String x:Key="L.Photos.Safety.LockHint">Заблокировать и скрыть найденный пак</sys:String>
-    <sys:String x:Key="L.Photos.Safety.PasswordTitle">Поиск наготы и непристойностей</sys:String>
+    <sys:String x:Key="L.Photos.Safety.IconHint">Спецрежим (по паролю)</sys:String>
+    <sys:String x:Key="L.Photos.Safety.LockHint">Закрыть спецрежим</sys:String>
+    <sys:String x:Key="L.Photos.Safety.PasswordTitle">Спецрежим</sys:String>
     <sys:String x:Key="L.Photos.Safety.PasswordSubtitle">Защищённый режим раздела «Фото»</sys:String>
-    <sys:String x:Key="L.Photos.Safety.PasswordPrompt">Введите пароль для активации локальной проверки фото и сборки отдельного пака:</sys:String>
-    <sys:String x:Key="L.Photos.Safety.UnlockButton">Открыть</sys:String>
-    <sys:String x:Key="L.Photos.Safety.PackTitle">Отобранное (нагота)</sys:String>
-    <sys:String x:Key="L.Photos.Safety.PanelTitle">Локальный фильтр наготы (без нейросетей)</sys:String>
+    <sys:String x:Key="L.Photos.Safety.PasswordPrompt">Введите пароль для входа в спецрежим:</sys:String>
+    <sys:String x:Key="L.Photos.Safety.UnlockButton">Войти</sys:String>
+    <sys:String x:Key="L.Photos.Safety.PackTitle">Отобранное</sys:String>
+    <sys:String x:Key="L.Photos.Safety.PanelTitle">Спецрежим</sys:String>
     <sys:String x:Key="L.Photos.Safety.SensStrict">Строго</sys:String>
     <sys:String x:Key="L.Photos.Safety.SensBalanced">Баланс</sys:String>
     <sys:String x:Key="L.Photos.Safety.SensSensitive">Максимум</sys:String>
-    <sys:String x:Key="L.Photos.Safety.Scan">Начать проверку</sys:String>
+    <sys:String x:Key="L.Photos.Safety.Scan">Начать</sys:String>
     <sys:String x:Key="L.Photos.Safety.Pause">Пауза</sys:String>
     <sys:String x:Key="L.Photos.Safety.Resume">Продолжить</sys:String>
     <sys:String x:Key="L.Photos.Safety.Cancel">Остановить</sys:String>
@@ -1557,10 +1557,10 @@
     <sys:String x:Key="L.Photos.Safety.ExportPack">Скопировать себе</sys:String>
     <sys:String x:Key="L.Photos.Safety.DeletePack">Удалить пак</sys:String>
     <sys:String x:Key="L.Photos.Safety.Lock">Закрыть</sys:String>
-    <sys:String x:Key="L.Photos.Safety.Progress">Проверено {0} из {1} · Найдено: {2}</sys:String>
-    <sys:String x:Key="L.Photos.Safety.DoneFound">Готово: найдено {0} из {1} кадров. Собрано в пак «Отобранное (нагота)».</sys:String>
-    <sys:String x:Key="L.Photos.Safety.DoneNone">Готово: среди {0} кадров ничего подозрительного не найдено.</sys:String>
-    <sys:String x:Key="L.Photos.Safety.Cancelled">Проверка остановлена ({0} из {1}). Найдено: {2}.</sys:String>
-    <sys:String x:Key="L.Photos.Safety.ReadyHint">Выберите чувствительность и нажмите «Начать проверку». Анализ работает полностью локально.</sys:String>
+    <sys:String x:Key="L.Photos.Safety.Progress">Обработано {0} из {1} · Отобрано: {2}</sys:String>
+    <sys:String x:Key="L.Photos.Safety.DoneFound">Готово: отобрано {0} из {1} кадров. Собрано в пак «Отобранное».</sys:String>
+    <sys:String x:Key="L.Photos.Safety.DoneNone">Готово: среди {0} кадров ничего не отобрано.</sys:String>
+    <sys:String x:Key="L.Photos.Safety.Cancelled">Остановлено ({0} из {1}). Отобрано: {2}.</sys:String>
+    <sys:String x:Key="L.Photos.Safety.ReadyHint">Выберите чувствительность и нажмите «Начать». Всё выполняется локально.</sys:String>
     <sys:String x:Key="L.Photos.Safety.FlaggedBadge">Совпадение: {0}%</sys:String>
 </ResourceDictionary>
