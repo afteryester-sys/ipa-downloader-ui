@@ -50,7 +50,10 @@ public partial class PhotosView : UserControl
         {
             _throttle.Stop();
             if (DataContext is PhotosViewModel vm)
+            {
                 vm.PropertyChanged -= OnViewModelPropertyChanged;
+                vm.LockSafetyMode();
+            }
         };
     }
 

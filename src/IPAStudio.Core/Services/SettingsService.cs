@@ -318,6 +318,12 @@ public sealed class AppSettings
     public int HeicConversionQuality { get; set; } = 92;
 
     /// <summary>
+    /// Blur flagged photos inside the Photos gallery &amp; preview until explicitly revealed.
+    /// Exporting to PC still copies the untouched original files.
+    /// </summary>
+    public bool BlurFlaggedPhotos { get; set; } = true;
+
+    /// <summary>
     /// Standalone Media Converter: last selected source folder or path.
     /// </summary>
     public string? LastMediaConverterSource { get; set; }

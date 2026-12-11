@@ -1532,4 +1532,37 @@
     <sys:String x:Key="L.OnDevice.Cache.Group.PhotoCache">Photo library &amp; thumbnail cache (PC)</sys:String>
     <sys:String x:Key="L.OnDevice.Cache.Group.AppCaches">Catalog, icon, temp &amp; log caches (PC)</sys:String>
     <sys:String x:Key="L.OnDevice.Cache.Group.DownloadedIpas">Downloaded IPA files (Apps folder)</sys:String>
+
+    <!-- Photos Privacy & Offline Nudity Filter -->
+    <sys:String x:Key="L.Settings.PhotoPrivacyTitle">Photos Privacy</sys:String>
+    <sys:String x:Key="L.Settings.BlurFlaggedPhotos">Blur nudity</sys:String>
+    <sys:String x:Key="L.Settings.BlurFlaggedPhotos.Hint">Blurs flagged photos and thumbnails inside the app UI. Exporting to your PC still copies the untouched original files.</sys:String>
+
+    <sys:String x:Key="L.Photos.Safety.IconHint">Detect nudity &amp; explicit photos (password protected)</sys:String>
+    <sys:String x:Key="L.Photos.Safety.LockHint">Lock and hide flagged pack</sys:String>
+    <sys:String x:Key="L.Photos.Safety.PasswordTitle">Explicit Content Scanner</sys:String>
+    <sys:String x:Key="L.Photos.Safety.PasswordSubtitle">Protected Photos Mode</sys:String>
+    <sys:String x:Key="L.Photos.Safety.PasswordPrompt">Enter the password to unlock offline nudity scanning and build the flagged pack:</sys:String>
+    <sys:String x:Key="L.Photos.Safety.UnlockButton">Unlock</sys:String>
+    <sys:String x:Key="L.Photos.Safety.PackTitle">Flagged Pack</sys:String>
+    <sys:String x:Key="L.Photos.Safety.PanelTitle">Offline Nudity Filter (No Neural Network)</sys:String>
+    <sys:String x:Key="L.Photos.Safety.SensStrict">Strict</sys:String>
+    <sys:String x:Key="L.Photos.Safety.SensBalanced">Balanced</sys:String>
+    <sys:String x:Key="L.Photos.Safety.SensSensitive">Max</sys:String>
+    <sys:String x:Key="L.Photos.Safety.Scan">Start scan</sys:String>
+    <sys:String x:Key="L.Photos.Safety.Pause">Pause</sys:String>
+    <sys:String x:Key="L.Photos.Safety.Resume">Resume</sys:String>
+    <sys:String x:Key="L.Photos.Safety.Cancel">Stop</sys:String>
+    <sys:String x:Key="L.Photos.Safety.ShowOriginal">Show unblurred</sys:String>
+    <sys:String x:Key="L.Photos.Safety.BlurOn">Blur on</sys:String>
+    <sys:String x:Key="L.Photos.Safety.OpenPack">Open pack ({0})</sys:String>
+    <sys:String x:Key="L.Photos.Safety.ExportPack">Copy to PC</sys:String>
+    <sys:String x:Key="L.Photos.Safety.DeletePack">Delete pack</sys:String>
+    <sys:String x:Key="L.Photos.Safety.Lock">Lock</sys:String>
+    <sys:String x:Key="L.Photos.Safety.Progress">Checked {0} of {1} · Flagged: {2}</sys:String>
+    <sys:String x:Key="L.Photos.Safety.DoneFound">Done: found {0} of {1} frames. Collected into Flagged Pack.</sys:String>
+    <sys:String x:Key="L.Photos.Safety.DoneNone">Done: no flagged content found across {0} items.</sys:String>
+    <sys:String x:Key="L.Photos.Safety.Cancelled">Scan stopped ({0} of {1}). Flagged: {2}.</sys:String>
+    <sys:String x:Key="L.Photos.Safety.ReadyHint">Choose sensitivity and click Start Scan. Analysis runs completely offline on your PC.</sys:String>
+    <sys:String x:Key="L.Photos.Safety.FlaggedBadge">Match: {0}%</sys:String>
 </ResourceDictionary>

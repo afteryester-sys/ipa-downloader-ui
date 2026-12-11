@@ -56,6 +56,23 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.115",
+                    date: "12.12.2026",
+                    title: "Локальный фильтр наготы в разделе «Фото» по паролю и настройка блюра",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Feature,
+                            "ФОТО И ПРИВАТНОСТЬ",
+                            "Защищённый паролем поиск наготы без нейросетей и отдельный пак «Отобранное»",
+                            "В шапке раздела «Фото» появилась кнопка-иконка под паролем (мастер-пароль программы), запускающая полностью локальный алгоритмический анализ медиатеки подключённого iPhone/iPad (YCbCr/HSV-сегментация кожи, связные области и фильтр текстуры без нейросетей и интернета) с 3 уровнями чувствительности, паузой и отменой. Найденные кадры собираются в отдельный виртуальный пак, который можно скопировать на ПК (оригиналы) или удалить с устройства с обязательным подтверждением."),
+                        new ReleaseItem(
+                            ReleaseCategory.Feature,
+                            "НАСТРОЙКИ",
+                            "Опция «Блюр наготы»",
+                            "В Настройках добавлен переключатель «Блюр наготы», размывающий найденные кадры в плитке, списке, на обложке пака и в предпросмотре (с возможностью временно открыть без блюра после ввода пароля).")
+                    }),
+                new ReleaseNote(
                     version: "1.8.114",
                     date: "11.12.2026",
                     title: "Новое меню приложения в стиле macOS с анимациями и слайдером темы",
@@ -1353,6 +1370,23 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.115",
+                date: "12/12/2026",
+                title: "Password-Gated Offline Nudity Filter in Photos, Flagged Pack & Blur Setting",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Feature,
+                        "PHOTOS & PRIVACY",
+                        "Offline heuristic nudity filter behind a password lock icon",
+                        "Added a password-protected icon in the Photos header that runs an offline algorithmic C# scan (YCbCr/HSV skin locus, connected-component geometry, and texture filtering — no neural networks or cloud uploads) across the connected iPhone/iPad library with Strict/Balanced/Max sensitivity presets, Pause/Cancel, and a separate virtual Flagged Pack for exporting originals to PC or deleting from the device with confirmation."),
+                    new ReleaseItem(
+                        ReleaseCategory.Feature,
+                        "SETTINGS",
+                        "Blur nudity toggle",
+                        "Added a 'Blur nudity' setting in Settings that blurs flagged tiles, pack covers, and large previews inside Photos (with an inline reveal toggle while unlocked), while still saving original files when copying to PC.")
+                }),
             new ReleaseNote(
                 version: "1.8.114",
                 date: "12/11/2026",

@@ -101,6 +101,20 @@ public sealed partial class PhotoItemViewModel : ObservableObject, ISelectableTi
 
     public string DateText => Item.ModifiedUtc?.LocalDateTime.ToString("dd.MM.yyyy HH:mm") ?? "";
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SafetyScoreBadgeText))]
+    private bool _isSafetyFlagged;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SafetyScoreBadgeText))]
+    private int _safetyScorePercent;
+
+    [ObservableProperty]
+    private bool _shouldBlurPreview;
+
+    public string SafetyScoreBadgeText =>
+        IsSafetyFlagged ? Loc.Format("L.Photos.Safety.FlaggedBadge", SafetyScorePercent) : "";
+
     public PhotoItemViewModel(PhotoItem item) => Item = item;
 
     /// <summary>
@@ -171,6 +185,9 @@ public sealed partial class PhotoAlbumViewModel : ObservableObject
     /// <summary>True for the all-items album, which is always shown even when empty.</summary>
     public bool IsEverything { get; }
 
+    /// <summary>True for the password-protected virtual pack collecting flagged items.</summary>
+    public bool IsSafetyPack { get; }
+
     [ObservableProperty]
     private int _count;
 
@@ -183,11 +200,16 @@ public sealed partial class PhotoAlbumViewModel : ObservableObject
     /// <summary>True when the cover is a video, so the tile can mark it.</summary>
     public bool CoverIsVideo => CoverItem?.IsVideo == true;
 
-    public PhotoAlbumViewModel(string name, Func<PhotoItemViewModel, bool> match, bool isEverything = false)
+    public PhotoAlbumViewModel(
+        string name,
+        Func<PhotoItemViewModel, bool> match,
+        bool isEverything = false,
+        bool isSafetyPack = false)
     {
         Name = name;
         _match = match;
         IsEverything = isEverything;
+        IsSafetyPack = isSafetyPack;
     }
 
     public bool Matches(PhotoItemViewModel item) => _match(item);
@@ -200,6 +222,7 @@ public sealed partial class PhotoAlbumViewModel : ObservableObject
 public sealed partial class PhotosViewModel : ObservableObject, IPageAware
 {
     private readonly PhotoService _photos;
+    private readonly PhotoSafetyScannerService _safetyScanner;
     private readonly ApplePhotoSyncService _applePhotoSync;
     private readonly AirTrafficPhotoSyncService _airTrafficSync;
 
@@ -322,6 +345,8 @@ public sealed partial class PhotosViewModel : ObservableObject, IPageAware
     [NotifyCanExecuteChangedFor(nameof(ExportAlbumCommand))]
     [NotifyCanExecuteChangedFor(nameof(DeleteSelectedCommand))]
     [NotifyCanExecuteChangedFor(nameof(ImportCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ExportSafetyPackCommand))]
+    [NotifyCanExecuteChangedFor(nameof(DeleteSafetyPackCommand))]
     [NotifyPropertyChangedFor(nameof(CanAcceptDrop))]
     private bool _isTransferring;
 
@@ -548,11 +573,88 @@ public sealed partial class PhotosViewModel : ObservableObject, IPageAware
 
     private CancellationTokenSource? _thumbCts;
 
+    private const string SafetyMasterPassword = "SEREGA";
+    private CancellationTokenSource? _safetyCts;
+    private readonly ManualResetEventSlim _safetyPauseGate = new(initialState: true);
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SafetyButtonToolTip))]
+    [NotifyPropertyChangedFor(nameof(ShowSafetyControls))]
+    [NotifyPropertyChangedFor(nameof(CanActOnSafetyPack))]
+    [NotifyCanExecuteChangedFor(nameof(OpenSafetyPackCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ExportSafetyPackCommand))]
+    [NotifyCanExecuteChangedFor(nameof(DeleteSafetyPackCommand))]
+    private bool _isSafetyUnlocked;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanStartSafetyScan))]
+    [NotifyPropertyChangedFor(nameof(CanPauseSafetyScan))]
+    [NotifyPropertyChangedFor(nameof(CanResumeSafetyScan))]
+    [NotifyPropertyChangedFor(nameof(ShowSafetyProgressBar))]
+    [NotifyCanExecuteChangedFor(nameof(StartSafetyScanCommand))]
+    [NotifyCanExecuteChangedFor(nameof(PauseSafetyScanCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ResumeSafetyScanCommand))]
+    [NotifyCanExecuteChangedFor(nameof(CancelSafetyScanCommand))]
+    private bool _isSafetyScanning;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanPauseSafetyScan))]
+    [NotifyPropertyChangedFor(nameof(CanResumeSafetyScan))]
+    [NotifyCanExecuteChangedFor(nameof(PauseSafetyScanCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ResumeSafetyScanCommand))]
+    private bool _isSafetyPaused;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShouldBlurFlagged))]
+    [NotifyPropertyChangedFor(nameof(BlurToggleLabel))]
+    private bool _showUnblurredFlagged;
+
+    [ObservableProperty]
+    private int _safetySensitivityIndex = 1;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SafetyProgressPercent))]
+    private int _safetyScannedCount;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SafetyProgressPercent))]
+    private int _safetyTotalCount;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSafetyResults))]
+    [NotifyPropertyChangedFor(nameof(SafetyOpenPackLabel))]
+    [NotifyCanExecuteChangedFor(nameof(OpenSafetyPackCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ExportSafetyPackCommand))]
+    [NotifyCanExecuteChangedFor(nameof(DeleteSafetyPackCommand))]
+    private int _safetyFlaggedCount;
+
+    [ObservableProperty]
+    private string _safetyStatusText = "";
+
+    public bool ShowSafetyControls => IsSafetyUnlocked;
+    public bool CanStartSafetyScan => IsSafetyUnlocked && !IsSafetyScanning && _device is not null;
+    public bool CanPauseSafetyScan => IsSafetyScanning && !IsSafetyPaused;
+    public bool CanResumeSafetyScan => IsSafetyScanning && IsSafetyPaused;
+    public bool ShowSafetyProgressBar => IsSafetyScanning;
+    public bool HasSafetyResults => IsSafetyUnlocked && SafetyFlaggedCount > 0;
+    public bool CanActOnSafetyPack => HasSafetyResults && !IsTransferring;
+    public bool ShouldBlurFlagged => _settings.Current.BlurFlaggedPhotos && !ShowUnblurredFlagged;
+    public double SafetyProgressPercent => SafetyTotalCount > 0 ? 100.0 * SafetyScannedCount / SafetyTotalCount : 0;
+    public string SafetyOpenPackLabel => Loc.Format("L.Photos.Safety.OpenPack", SafetyFlaggedCount);
+    public string BlurToggleLabel => ShouldBlurFlagged
+        ? Loc.Get("L.Photos.Safety.ShowOriginal")
+        : Loc.Get("L.Photos.Safety.BlurOn");
+    public string SafetyButtonToolTip => IsSafetyUnlocked
+        ? Loc.Get("L.Photos.Safety.LockHint")
+        : Loc.Get("L.Photos.Safety.IconHint");
+
     public PhotosViewModel(PhotoService photos, ApplePhotoSyncService applePhotoSync,
         AirTrafficPhotoSyncService airTrafficSync,
-        PhotoThumbnailCache thumbCache, OperationService operations, SettingsService settings)
+        PhotoThumbnailCache thumbCache, OperationService operations, SettingsService settings,
+        PhotoSafetyScannerService? safetyScanner = null)
     {
         _photos = photos;
+        _safetyScanner = safetyScanner ?? new PhotoSafetyScannerService();
         _applePhotoSync = applePhotoSync;
         _airTrafficSync = airTrafficSync;
         _thumbCache = thumbCache;
@@ -574,6 +676,7 @@ public sealed partial class PhotosViewModel : ObservableObject, IPageAware
         {
             SelectionMode = _settings.Current.PhotosSelectionMode;
             ApplySelectionSetting();
+            RefreshSafetyBlur();
         };
 
         // Built here rather than in a field initializer because the labels come from the
@@ -598,12 +701,16 @@ public sealed partial class PhotosViewModel : ObservableObject, IPageAware
 
     public void SetDevice(Device device)
     {
+        if (_device is not null && !string.Equals(_device.Udid, device.Udid, StringComparison.OrdinalIgnoreCase))
+            LockSafetyMode();
+
         _device = device;
 
         // Whether a drop or import is accepted depends on there being a device, so the overlay
         // and toolbar command have to hear about this — otherwise the controls stay stale.
         OnPropertyChanged(nameof(CanAcceptDrop));
         ImportCommand.NotifyCanExecuteChanged();
+        StartSafetyScanCommand.NotifyCanExecuteChanged();
     }
 
     /// <summary>
@@ -712,6 +819,18 @@ public sealed partial class PhotosViewModel : ObservableObject, IPageAware
             built.Add(new PhotoAlbumViewModel(
                 albumName,
                 p => string.Equals(p.DisplayAlbumName, albumName, StringComparison.Ordinal)));
+        }
+
+        if (IsSafetyUnlocked)
+        {
+            var safetyCount = Photos.Count(p => p.IsSafetyFlagged);
+            if (safetyCount > 0)
+            {
+                built.Insert(1, new PhotoAlbumViewModel(
+                    Loc.Get("L.Photos.Safety.PackTitle"),
+                    static p => p.IsSafetyFlagged,
+                    isSafetyPack: true));
+            }
         }
 
         // One pass per album fills both the count and the cover, so the tiles can show how
@@ -997,6 +1116,8 @@ public sealed partial class PhotosViewModel : ObservableObject, IPageAware
 
         IsBusy = true;
         StatusText = Loc.Get("L.Photos.Reading");
+        if (forceRefresh)
+            LockSafetyMode();
 
         foreach (var old in Photos) old.PropertyChanged -= OnPhotoItemPropertyChanged;
         Photos.Clear();
@@ -1510,6 +1631,12 @@ public sealed partial class PhotosViewModel : ObservableObject, IPageAware
             }
 
             // Counts and covers on the tiles refer to rows that no longer exist.
+            if (IsSafetyUnlocked)
+            {
+                SafetyFlaggedCount = Photos.Count(p => p.IsSafetyFlagged);
+                if (SafetyFlaggedCount == 0)
+                    SafetyStatusText = Loc.Format("L.Photos.Safety.DoneNone", Photos.Count);
+            }
             BuildMediaAlbums(keepSelection: true);
 
             StatusText = Loc.Format("L.Photos.Deleted", count, items.Count);
@@ -2311,8 +2438,354 @@ public sealed partial class PhotosViewModel : ObservableObject, IPageAware
     [RelayCommand]
     private void GoHome()
     {
+        LockSafetyMode();
         SaveViewPreferences();
         _navigator?.GoTo(Page.Devices);
+    }
+
+    // ─────────────────────── Offline Safety Filter & Pack ───────────────────────
+
+    [RelayCommand]
+    private void ToggleSafetyLock()
+    {
+        if (IsSafetyUnlocked)
+        {
+            LockSafetyMode();
+            return;
+        }
+
+        var prompt = new Views.PasswordPromptWindow(
+            SafetyMasterPassword,
+            Loc.Get("L.Photos.Safety.PasswordTitle"),
+            Loc.Get("L.Photos.Safety.PasswordSubtitle"),
+            Loc.Get("L.Photos.Safety.PasswordPrompt"),
+            Loc.Get("L.Photos.Safety.UnlockButton"),
+            isDestructive: false)
+        {
+            Owner = System.Windows.Application.Current?.MainWindow,
+        };
+
+        if (prompt.ShowDialog() != true) return;
+
+        IsSafetyUnlocked = true;
+        ShowUnblurredFlagged = false;
+        SafetyScannedCount = 0;
+        SafetyTotalCount = Photos.Count;
+        SafetyFlaggedCount = 0;
+        SafetyStatusText = Loc.Get("L.Photos.Safety.ReadyHint");
+        StartSafetyScanCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(ShouldBlurFlagged));
+        OnPropertyChanged(nameof(BlurToggleLabel));
+    }
+
+    /// <summary>
+    /// Cancels any active scan, clears all flagged state &amp; virtual pack from memory,
+    /// and re-locks the feature. Called on page exit, device switch, refresh, or explicit lock.
+    /// </summary>
+    public void LockSafetyMode()
+    {
+        _safetyCts?.Cancel();
+        _safetyCts?.Dispose();
+        _safetyCts = null;
+        _safetyPauseGate.Set();
+
+        IsSafetyScanning = false;
+        IsSafetyPaused = false;
+
+        var hadAnyFlagged = false;
+        foreach (var row in Photos)
+        {
+            if (row.IsSafetyFlagged || row.ShouldBlurPreview)
+                hadAnyFlagged = true;
+            row.IsSafetyFlagged = false;
+            row.SafetyScorePercent = 0;
+            row.ShouldBlurPreview = false;
+        }
+
+        var wasSafetyPackOpen = CurrentAlbum?.IsSafetyPack == true;
+        IsSafetyUnlocked = false;
+        ShowUnblurredFlagged = false;
+        SafetyScannedCount = 0;
+        SafetyTotalCount = 0;
+        SafetyFlaggedCount = 0;
+        SafetyStatusText = "";
+
+        if (hadAnyFlagged || wasSafetyPackOpen)
+        {
+            if (wasSafetyPackOpen)
+                IsAlbumMode = true;
+            BuildMediaAlbums(keepSelection: !wasSafetyPackOpen);
+        }
+        StartSafetyScanCommand.NotifyCanExecuteChanged();
+    }
+
+    [RelayCommand]
+    private void SetSafetySensitivity(string? indexStr)
+    {
+        if (int.TryParse(indexStr, out var idx))
+            SafetySensitivityIndex = Math.Clamp(idx, 0, 2);
+    }
+
+    [RelayCommand]
+    private void ToggleBlurReveal()
+    {
+        ShowUnblurredFlagged = !ShowUnblurredFlagged;
+        RefreshSafetyBlur();
+    }
+
+    private void RefreshSafetyBlur()
+    {
+        OnPropertyChanged(nameof(ShouldBlurFlagged));
+        OnPropertyChanged(nameof(BlurToggleLabel));
+        var blurActive = ShouldBlurFlagged;
+        foreach (var row in Photos)
+            row.ShouldBlurPreview = row.IsSafetyFlagged && blurActive;
+    }
+
+    [RelayCommand(CanExecute = nameof(CanPauseSafetyScan))]
+    private void PauseSafetyScan()
+    {
+        if (!IsSafetyScanning || IsSafetyPaused) return;
+        _safetyPauseGate.Reset();
+        IsSafetyPaused = true;
+    }
+
+    [RelayCommand(CanExecute = nameof(CanResumeSafetyScan))]
+    private void ResumeSafetyScan()
+    {
+        if (!IsSafetyScanning || !IsSafetyPaused) return;
+        IsSafetyPaused = false;
+        _safetyPauseGate.Set();
+    }
+
+    [RelayCommand]
+    private void CancelSafetyScan()
+    {
+        _safetyCts?.Cancel();
+        _safetyPauseGate.Set();
+    }
+
+    [RelayCommand(CanExecute = nameof(CanStartSafetyScan))]
+    private async Task StartSafetyScanAsync()
+    {
+        if (_device is null || !IsSafetyUnlocked || IsSafetyScanning) return;
+
+        var udid = _device.Udid;
+        var items = Photos.ToList();
+        if (items.Count == 0)
+        {
+            SafetyStatusText = Loc.Get("L.Photos.Empty");
+            return;
+        }
+
+        _safetyCts?.Cancel();
+        _safetyCts?.Dispose();
+        _safetyCts = new CancellationTokenSource();
+        var ct = _safetyCts.Token;
+        _safetyPauseGate.Set();
+
+        foreach (var row in items)
+        {
+            row.IsSafetyFlagged = false;
+            row.SafetyScorePercent = 0;
+            row.ShouldBlurPreview = false;
+        }
+
+        IsSafetyScanning = true;
+        IsSafetyPaused = false;
+        SafetyTotalCount = items.Count;
+        SafetyScannedCount = 0;
+        SafetyFlaggedCount = 0;
+        SafetyStatusText = Loc.Format("L.Photos.Safety.Progress", 0, items.Count, 0);
+
+        var sensitivity = (PhotoSafetySensitivity)Math.Clamp(SafetySensitivityIndex, 0, 2);
+        const int BatchSize = 20;
+        const long MaxDirectScanBytes = 16 * 1024 * 1024;
+
+        try
+        {
+            for (var offset = 0; offset < items.Count; offset += BatchSize)
+            {
+                ct.ThrowIfCancellationRequested();
+                await Task.Run(() => _safetyPauseGate.Wait(ct), ct).ConfigureAwait(true);
+
+                var batch = items.Skip(offset).Take(BatchSize).ToList();
+                var cacheMap = await Task.Run(() =>
+                {
+                    var map = new Dictionary<string, byte[]>(batch.Count);
+                    foreach (var row in batch)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        var cached = _thumbCache.TryRead(udid, row.Item.RemotePath);
+                        if (cached is { Length: > 0 })
+                            map[row.Item.RemotePath] = cached;
+                    }
+                    return map;
+                }, ct).ConfigureAwait(false);
+
+                var missingThumbs = batch.Where(r => !cacheMap.ContainsKey(r.Item.RemotePath)).ToList();
+                Dictionary<string, byte[]> iosThumbs;
+                try
+                {
+                    iosThumbs = missingThumbs.Count == 0
+                        ? new Dictionary<string, byte[]>()
+                        : await _photos.ReadIosThumbnailsAsync(udid, missingThumbs.Select(r => r.Item).ToList(), ct).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) { throw; }
+                catch { iosThumbs = new Dictionary<string, byte[]>(); }
+
+                foreach (var kv in iosThumbs)
+                {
+                    if (kv.Value is { Length: > 0 })
+                        _thumbCache.Write(udid, kv.Key, kv.Value);
+                }
+
+                // Fallback for stills with no cached thumbnail on device or PC
+                var needRawStills = missingThumbs
+                    .Where(r => !iosThumbs.ContainsKey(r.Item.RemotePath) && !r.IsVideo && !IsRawName(r.FileName))
+                    .Select(r => r.Item.RemotePath)
+                    .ToList();
+
+                Dictionary<string, byte[]> rawStills;
+                try
+                {
+                    rawStills = needRawStills.Count == 0
+                        ? new Dictionary<string, byte[]>()
+                        : await _photos.ReadFilesAsync(udid, needRawStills, MaxDirectScanBytes, ct).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) { throw; }
+                catch { rawStills = new Dictionary<string, byte[]>(); }
+
+                var evaluated = await Task.Run(() =>
+                {
+                    var results = new List<(PhotoItemViewModel row, PhotoSafetyResult res)>(batch.Count);
+                    foreach (var row in batch)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        _safetyPauseGate.Wait(ct);
+
+                        byte[]? frameBytes = null;
+                        if (cacheMap.TryGetValue(row.Item.RemotePath, out var cb))
+                            frameBytes = cb;
+                        else if (iosThumbs.TryGetValue(row.Item.RemotePath, out var tb))
+                            frameBytes = tb;
+                        else if (rawStills.TryGetValue(row.Item.RemotePath, out var rb))
+                            frameBytes = rb;
+
+                        var res = _safetyScanner.AnalyzeImageBytes(frameBytes, sensitivity);
+                        results.Add((row, res));
+                    }
+                    return results;
+                }, ct).ConfigureAwait(false);
+
+                await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
+                {
+                    var blurActive = ShouldBlurFlagged;
+                    foreach (var (row, res) in evaluated)
+                    {
+                        SafetyScannedCount++;
+                        if (res.IsFlagged)
+                        {
+                            row.IsSafetyFlagged = true;
+                            row.SafetyScorePercent = (int)Math.Round(res.Confidence * 100);
+                            row.ShouldBlurPreview = blurActive;
+                            SafetyFlaggedCount++;
+                        }
+                    }
+                    SafetyStatusText = Loc.Format("L.Photos.Safety.Progress", SafetyScannedCount, SafetyTotalCount, SafetyFlaggedCount);
+                }).Task.ConfigureAwait(true);
+            }
+
+            BuildMediaAlbums(keepSelection: true);
+            SafetyStatusText = SafetyFlaggedCount > 0
+                ? Loc.Format("L.Photos.Safety.DoneFound", SafetyFlaggedCount, SafetyTotalCount)
+                : Loc.Format("L.Photos.Safety.DoneNone", SafetyTotalCount);
+        }
+        catch (OperationCanceledException)
+        {
+            BuildMediaAlbums(keepSelection: true);
+            SafetyStatusText = Loc.Format("L.Photos.Safety.Cancelled", SafetyScannedCount, SafetyTotalCount, SafetyFlaggedCount);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn($"Photo safety scan error: {ex.Message}");
+            SafetyStatusText = ex.Message;
+        }
+        finally
+        {
+            IsSafetyScanning = false;
+            IsSafetyPaused = false;
+            _safetyPauseGate.Set();
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(HasSafetyResults))]
+    private void OpenSafetyPack()
+    {
+        var pack = MediaAlbums.FirstOrDefault(a => a.IsSafetyPack);
+        if (pack is null) return;
+        OpenAlbum(pack);
+    }
+
+    [RelayCommand(CanExecute = nameof(CanActOnSafetyPack))]
+    private async Task ExportSafetyPackAsync()
+    {
+        if (_device is null || IsTransferring) return;
+
+        var items = Photos.Where(p => p.IsSafetyFlagged).Select(p => p.Item).ToList();
+        if (items.Count == 0) return;
+
+        var dialog = new OpenFolderDialog
+        {
+            Title = Loc.Get("L.Photos.PickExportFolder"),
+        };
+        if (dialog.ShowDialog() != true) return;
+
+        var packName = SafeFolderName(Loc.Get("L.Photos.Safety.PackTitle"));
+        var target = Path.Combine(dialog.FolderName, packName);
+        await PromptAndExportAsync(items, target, Loc.Get("L.Photos.Safety.PackTitle"));
+    }
+
+    [RelayCommand(CanExecute = nameof(CanActOnSafetyPack))]
+    private async Task DeleteSafetyPackAsync()
+    {
+        if (_device is null || IsTransferring) return;
+
+        var flaggedRows = Photos.Where(p => p.IsSafetyFlagged).ToList();
+        if (flaggedRows.Count == 0) return;
+
+        // Mandatory explicit confirmation warning about permanent deletion bypassing Recently Deleted
+        var confirm = ModernDialog.Confirm(
+            Loc.Format("L.Photos.ConfirmDeleteBody", flaggedRows.Count),
+            Loc.Get("L.Photos.ConfirmDeleteTitle"),
+            ModernDialogType.Danger,
+            isDestructive: true);
+        if (!confirm) return;
+
+        var items = flaggedRows.Select(p => p.Item).ToList();
+        await RunTransferAsync(async (progress, ct) =>
+        {
+            var count = await _photos.DeleteAsync(_device.Udid, items, progress, ct);
+            var goneNames = new HashSet<string>(
+                items.Take(count).Select(i => i.RemotePath), StringComparer.OrdinalIgnoreCase);
+
+            foreach (var row in flaggedRows.Where(p => goneNames.Contains(p.Item.RemotePath)))
+            {
+                row.PropertyChanged -= OnPhotoItemPropertyChanged;
+                if (row.IsSelected) SelectedCount--;
+                Photos.Remove(row);
+            }
+
+            SafetyFlaggedCount = Photos.Count(p => p.IsSafetyFlagged);
+            if (SafetyFlaggedCount == 0 && CurrentAlbum?.IsSafetyPack == true)
+                IsAlbumMode = true;
+
+            BuildMediaAlbums(keepSelection: true);
+            SafetyStatusText = SafetyFlaggedCount > 0
+                ? Loc.Format("L.Photos.Safety.DoneFound", SafetyFlaggedCount, SafetyTotalCount)
+                : Loc.Format("L.Photos.Safety.DoneNone", Photos.Count);
+            StatusText = Loc.Format("L.Photos.Deleted", count, items.Count);
+        }, "L.Ops.Photos.Delete");
     }
 
     /// <summary>

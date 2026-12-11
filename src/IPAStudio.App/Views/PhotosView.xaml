@@ -18,6 +18,77 @@
             <Setter Property="ClipToBounds" Value="True" />
         </Style>
 
+        <!-- Conditional Gaussian blur for flagged photos when blur setting is enabled -->
+        <Style x:Key="SafetyBlurThumbImage" TargetType="Image">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding ShouldBlurPreview}" Value="True">
+                    <Setter Property="Effect">
+                        <Setter.Value>
+                            <BlurEffect Radius="22" RenderingBias="Performance" />
+                        </Setter.Value>
+                    </Setter>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="SafetyBlurAlbumCover" TargetType="Image">
+            <Style.Triggers>
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding IsSafetyPack}" Value="True" />
+                        <Condition Binding="{Binding DataContext.ShouldBlurFlagged, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True" />
+                    </MultiDataTrigger.Conditions>
+                    <Setter Property="Effect">
+                        <Setter.Value>
+                            <BlurEffect Radius="22" RenderingBias="Performance" />
+                        </Setter.Value>
+                    </Setter>
+                </MultiDataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="SafetySegButton" TargetType="Button">
+            <Setter Property="Height" Value="26" />
+            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="7" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="SafetySeg.Strict" TargetType="Button" BasedOn="{StaticResource SafetySegButton}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding SafetySensitivityIndex}" Value="0">
+                    <Setter Property="Foreground" Value="White" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="SafetySeg.Balanced" TargetType="Button" BasedOn="{StaticResource SafetySegButton}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding SafetySensitivityIndex}" Value="1">
+                    <Setter Property="Foreground" Value="White" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="SafetySeg.Sensitive" TargetType="Button" BasedOn="{StaticResource SafetySegButton}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding SafetySensitivityIndex}" Value="2">
+                    <Setter Property="Foreground" Value="White" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
         <!-- ── LIST row item template ── -->
         <DataTemplate x:Key="ListItemTemplate">
             <Grid Margin="12,8">
@@ -44,6 +115,7 @@
                         <!-- Real image preview. Uniform for the same reason as the tile
                              template: a 44x44 square crops a photo hardest of all. -->
                         <Image Source="{Binding Thumbnail}" Stretch="Uniform"
+                               Style="{StaticResource SafetyBlurThumbImage}"
                                Visibility="{Binding Thumbnail, Converter={StaticResource NullToCollapsed}}" />
                         <!-- Fallback glyph when no thumb yet -->
                         <TextBlock Visibility="{Binding Thumbnail, Converter={StaticResource NullToCollapsed}, ConverterParameter=invert}"
@@ -112,6 +184,7 @@
                              the right shape it has nothing to crop beyond a rounding error at
                              the edge. -->
                         <Image Source="{Binding Thumbnail}" Stretch="UniformToFill"
+                               Style="{StaticResource SafetyBlurThumbImage}"
                                Visibility="{Binding Thumbnail, Converter={StaticResource NullToCollapsed}}" />
                         <!-- Fallback glyph -->
                         <TextBlock Visibility="{Binding Thumbnail, Converter={StaticResource NullToCollapsed}, ConverterParameter=invert}"
@@ -137,6 +210,13 @@
                         Visibility="{Binding IsVideo, Converter={StaticResource BoolToVis}}">
                     <TextBlock Text="&#xE714;" FontFamily="Segoe MDL2 Assets" FontSize="10"
                                Foreground="White" />
+                </Border>
+                <!-- Safety match badge -->
+                <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,5,5,0"
+                        Background="{DynamicResource Brush.Danger}" CornerRadius="6" Padding="6,2"
+                        Visibility="{Binding IsSafetyFlagged, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="{Binding SafetyScorePercent, StringFormat='{}{0}%'}"
+                               FontSize="10" FontWeight="SemiBold" Foreground="White" />
                 </Border>
                 <!-- Selection checkbox overlay, only in checkbox mode. In click mode the
                      highlight on the container says what is selected, and leaving a box on top
@@ -177,6 +257,7 @@
                                  at the contents, so an edge-to-edge crop reads better than a
                                  letterboxed miniature. -->
                             <Image Source="{Binding Cover}" Stretch="UniformToFill"
+                                   Style="{StaticResource SafetyBlurAlbumCover}"
                                    Visibility="{Binding Cover, Converter={StaticResource NullToCollapsed}}" />
                             <TextBlock Visibility="{Binding Cover, Converter={StaticResource NullToCollapsed}, ConverterParameter=invert}"
                                        FontFamily="Segoe MDL2 Assets" FontSize="34"
@@ -370,10 +451,50 @@
                 </StackPanel>
             </StackPanel>
             <!-- 56px clears the MainWindow gear button, which is drawn over the page. -->
-            <Button Content="{DynamicResource L.Photos.Refresh}" Style="{StaticResource Button.Secondary}"
-                    HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,56,0"
-                    Command="{Binding RefreshCommand}"
-                    IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,56,0">
+                <Button Command="{Binding ToggleSafetyLockCommand}"
+                        ToolTip="{Binding SafetyButtonToolTip}"
+                        Width="38" Height="38" Padding="0" Margin="0,0,8,0"
+                        Cursor="Hand" FocusVisualStyle="{x:Null}">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource Button.Secondary}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsSafetyUnlocked}" Value="True">
+                                    <Setter Property="Background" Value="{DynamicResource Brush.AccentSoft}" />
+                                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                    <Grid Width="34" Height="34">
+                        <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="15"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Text" Value="&#xE72E;" />
+                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsSafetyUnlocked}" Value="True">
+                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Accent}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <Border Background="{DynamicResource Brush.Danger}" CornerRadius="7"
+                                Padding="4,0" Height="14" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                Margin="0,1,1,0"
+                                Visibility="{Binding HasSafetyResults, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="{Binding SafetyFlaggedCount}" FontSize="9" FontWeight="Bold"
+                                       Foreground="White" VerticalAlignment="Center" />
+                        </Border>
+                    </Grid>
+                </Button>
+
+                <Button Content="{DynamicResource L.Photos.Refresh}" Style="{StaticResource Button.Secondary}"
+                        Command="{Binding RefreshCommand}"
+                        IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}" />
+            </StackPanel>
         </Grid>
 
         <!-- Toolbar -->
@@ -495,6 +616,98 @@
             <!-- Hints stack: two of them can apply at once, so they sit in a panel rather
                  than on top of each other in the same cell. -->
             <StackPanel Grid.Row="0" Grid.ColumnSpan="2">
+
+            <!-- Password-unlocked Offline Nudity Filter & Flagged Pack Controls -->
+            <Border Style="{StaticResource Card}" Padding="16,13" Margin="0,0,0,12"
+                    Visibility="{Binding ShowSafetyControls, Converter={StaticResource BoolToVis}}">
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border Width="28" Height="28" CornerRadius="8"
+                                    Background="{DynamicResource Brush.AccentSoft}" Margin="0,0,10,0">
+                                <TextBlock Text="&#xE72E;" FontFamily="Segoe MDL2 Assets" FontSize="13"
+                                           Foreground="{DynamicResource Brush.Accent}"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="{DynamicResource L.Photos.Safety.PanelTitle}"
+                                           Style="{StaticResource Text.Body}" FontWeight="SemiBold" FontSize="13" />
+                                <TextBlock Text="{Binding SafetyStatusText}"
+                                           Style="{StaticResource Text.Caption}" FontSize="11.5" Margin="0,2,0,0"
+                                           TextWrapping="Wrap" />
+                            </StackPanel>
+                        </StackPanel>
+
+                        <Border Grid.Column="1" Background="{DynamicResource Brush.SurfaceHover}"
+                                BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1"
+                                CornerRadius="10" Padding="3" Height="32" VerticalAlignment="Center" Margin="12,0,0,0">
+                            <Grid ctrl:SegmentedSlider.ActiveIndex="{Binding SafetySensitivityIndex}"
+                                  ctrl:SegmentedSlider.IndicatorBrush="{DynamicResource Brush.Accent}"
+                                  ctrl:SegmentedSlider.CornerRadius="7">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Content="{DynamicResource L.Photos.Safety.SensStrict}"
+                                            Style="{StaticResource SafetySeg.Strict}"
+                                            Command="{Binding SetSafetySensitivityCommand}" CommandParameter="0" />
+                                    <Button Content="{DynamicResource L.Photos.Safety.SensBalanced}"
+                                            Style="{StaticResource SafetySeg.Balanced}"
+                                            Command="{Binding SetSafetySensitivityCommand}" CommandParameter="1" />
+                                    <Button Content="{DynamicResource L.Photos.Safety.SensSensitive}"
+                                            Style="{StaticResource SafetySeg.Sensitive}"
+                                            Command="{Binding SetSafetySensitivityCommand}" CommandParameter="2" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                    </Grid>
+
+                    <ProgressBar Style="{StaticResource Progress.Slim}" Minimum="0" Maximum="100"
+                                 Value="{Binding SafetyProgressPercent, Mode=OneWay}" Margin="0,10,0,0"
+                                 Visibility="{Binding ShowSafetyProgressBar, Converter={StaticResource BoolToVis}}" />
+
+                    <WrapPanel Orientation="Horizontal" Margin="0,12,0,0">
+                        <Button Content="{DynamicResource L.Photos.Safety.Scan}" Style="{StaticResource Button.Primary}"
+                                Padding="14,7" FontSize="12" Margin="0,0,8,4"
+                                Command="{Binding StartSafetyScanCommand}"
+                                Visibility="{Binding CanStartSafetyScan, Converter={StaticResource BoolToVis}}" />
+                        <Button Content="{DynamicResource L.Photos.Safety.Pause}" Style="{StaticResource Button.Secondary}"
+                                Padding="12,7" FontSize="12" Margin="0,0,8,4"
+                                Command="{Binding PauseSafetyScanCommand}"
+                                Visibility="{Binding CanPauseSafetyScan, Converter={StaticResource BoolToVis}}" />
+                        <Button Content="{DynamicResource L.Photos.Safety.Resume}" Style="{StaticResource Button.Primary}"
+                                Padding="12,7" FontSize="12" Margin="0,0,8,4"
+                                Command="{Binding ResumeSafetyScanCommand}"
+                                Visibility="{Binding CanResumeSafetyScan, Converter={StaticResource BoolToVis}}" />
+                        <Button Content="{DynamicResource L.Photos.Safety.Cancel}" Style="{StaticResource Button.Ghost}"
+                                Padding="12,7" FontSize="12" Margin="0,0,8,4"
+                                Command="{Binding CancelSafetyScanCommand}"
+                                Visibility="{Binding ShowSafetyProgressBar, Converter={StaticResource BoolToVis}}" />
+
+                        <Button Content="{Binding SafetyOpenPackLabel}" Style="{StaticResource Button.Secondary}"
+                                Padding="12,7" FontSize="12" Margin="0,0,8,4"
+                                Command="{Binding OpenSafetyPackCommand}"
+                                Visibility="{Binding HasSafetyResults, Converter={StaticResource BoolToVis}}" />
+                        <Button Content="{Binding BlurToggleLabel}" Style="{StaticResource Button.Secondary}"
+                                Padding="12,7" FontSize="12" Margin="0,0,8,4"
+                                Command="{Binding ToggleBlurRevealCommand}"
+                                Visibility="{Binding HasSafetyResults, Converter={StaticResource BoolToVis}}" />
+                        <Button Content="{DynamicResource L.Photos.Safety.ExportPack}" Style="{StaticResource Button.Secondary}"
+                                Padding="12,7" FontSize="12" Margin="0,0,8,4"
+                                Command="{Binding ExportSafetyPackCommand}"
+                                Visibility="{Binding HasSafetyResults, Converter={StaticResource BoolToVis}}" />
+                        <Button Content="{DynamicResource L.Photos.Safety.DeletePack}" Style="{StaticResource Button.Danger}"
+                                Padding="12,7" FontSize="12" Margin="0,0,8,4"
+                                Command="{Binding DeleteSafetyPackCommand}"
+                                Visibility="{Binding HasSafetyResults, Converter={StaticResource BoolToVis}}" />
+                        <Button Content="{DynamicResource L.Photos.Safety.Lock}" Style="{StaticResource Button.Ghost}"
+                                Padding="10,7" FontSize="12" Margin="0,0,0,4"
+                                Command="{Binding ToggleSafetyLockCommand}" />
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
 
             <!-- HEIC codec hint: shown only when Windows can't decode HEIC on this PC,
                  otherwise those tiles would stay blank with no explanation. -->
@@ -675,7 +888,21 @@
                                 ClipToBounds="True">
                             <Grid>
                                 <Image Source="{Binding PreviewImage}" Stretch="Uniform" Margin="6"
-                                       Visibility="{Binding PreviewImage, Converter={StaticResource NullToCollapsed}}" />
+                                       Visibility="{Binding PreviewImage, Converter={StaticResource NullToCollapsed}}">
+                                    <Image.Style>
+                                        <Style TargetType="Image">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding SelectedPhoto.ShouldBlurPreview}" Value="True">
+                                                    <Setter Property="Effect">
+                                                        <Setter.Value>
+                                                            <BlurEffect Radius="26" RenderingBias="Performance" />
+                                                        </Setter.Value>
+                                                    </Setter>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Image.Style>
+                                </Image>
                                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
                                             Visibility="{Binding PreviewUnavailable, Converter={StaticResource BoolToVis}}">
                                     <TextBlock Text="&#xE8B9;" FontFamily="Segoe MDL2 Assets" FontSize="40"
@@ -693,6 +920,13 @@
                         <TextBlock Text="{Binding SelectedPhoto.DisplayAlbumName}" Style="{StaticResource Text.Caption}" Margin="0,4,0,0" />
                         <TextBlock Text="{Binding SelectedPhoto.SizeText}" Style="{StaticResource Text.Caption}" Margin="0,2,0,0" />
                         <TextBlock Text="{Binding SelectedPhoto.DateText}" Style="{StaticResource Text.Caption}" Margin="0,2,0,0" />
+                        <Border Background="{DynamicResource Brush.DangerSoft}" CornerRadius="6" Padding="8,3"
+                                HorizontalAlignment="Left" Margin="0,8,0,0"
+                                Visibility="{Binding SelectedPhoto.IsSafetyFlagged, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="{Binding SelectedPhoto.SafetyScoreBadgeText}"
+                                       FontSize="11.5" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource Brush.Danger}" />
+                        </Border>
                     </StackPanel>
                 </Grid>
             </Border>

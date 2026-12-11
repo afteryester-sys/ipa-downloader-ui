@@ -451,6 +451,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IPageAware
     private int _heicConversionQuality = 92;
 
     [ObservableProperty]
+    private bool _blurFlaggedPhotos = true;
+
+    [ObservableProperty]
     private string _accountEmail = "";
 
     [ObservableProperty]
@@ -637,6 +640,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IPageAware
         HeicExportConversionMode = _settings.Current.HeicExportConversionMode;
         HeicExportDeleteOriginals = _settings.Current.HeicExportDeleteOriginals;
         HeicConversionQuality = _settings.Current.HeicConversionQuality > 0 ? _settings.Current.HeicConversionQuality : 92;
+        BlurFlaggedPhotos = _settings.Current.BlurFlaggedPhotos;
         FirmwareFolder = _settings.Current.FirmwareFolder ?? System.IO.Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "IPA Studio", "Firmwares");
         FirmwareDownloadThreads = Math.Clamp(_settings.Current.FirmwareDownloadThreads, 1, 16);
@@ -972,6 +976,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IPageAware
         _settings.Current.HeicExportConversionMode = HeicExportConversionMode;
         _settings.Current.HeicExportDeleteOriginals = HeicExportDeleteOriginals;
         _settings.Current.HeicConversionQuality = Math.Clamp(HeicConversionQuality, 50, 100);
+        _settings.Current.BlurFlaggedPhotos = BlurFlaggedPhotos;
         _settings.Current.WifiDeviceConnection = WifiDeviceConnection;
         _settings.Current.VerboseLogging = VerboseLogging;
         _settings.Current.HideDevicePollingLogs = HideDevicePollingLogs;

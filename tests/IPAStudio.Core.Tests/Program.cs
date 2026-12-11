@@ -33,6 +33,9 @@ public static class Program
             Console.WriteLine("\n--- DeviceDetectionAndSessionTests ---");
             DeviceDetectionAndSessionTests.RunAll();
 
+            Console.WriteLine("\n--- PhotoSafetyScannerTests ---");
+            PhotoSafetyScannerTests.RunAll();
+
             Console.WriteLine("\n[ALL C# TESTS PASSED SUCCESSFULLY]");
             return 0;
         }
