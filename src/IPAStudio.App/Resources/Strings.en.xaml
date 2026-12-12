@@ -1570,13 +1570,14 @@
     <!-- Data Transfer tool -->
     <sys:String x:Key="L.Tools.DataTransfer">Data Transfer</sys:String>
     <sys:String x:Key="L.DataTransfer.Title">Data Transfer</sys:String>
-    <sys:String x:Key="L.DataTransfer.Subtitle">Fast file sharing over local network and direct PC-to-PC transfer over the Internet</sys:String>
+    <sys:String x:Key="L.DataTransfer.Subtitle">Local network sharing and direct PC-to-PC transfer</sys:String>
     <sys:String x:Key="L.DataTransfer.TabLan">Local Web Server</sys:String>
     <sys:String x:Key="L.DataTransfer.TabInternet">Over Internet (PC ↔ PC)</sys:String>
     <sys:String x:Key="L.DataTransfer.Copy">Copy</sys:String>
     <sys:String x:Key="L.DataTransfer.Copied">Copied</sys:String>
     <sys:String x:Key="L.DataTransfer.AddFiles">Add files</sys:String>
     <sys:String x:Key="L.DataTransfer.Clear">Clear</sys:String>
+    <sys:String x:Key="L.DataTransfer.ClearHistory">Clear history</sys:String>
     <sys:String x:Key="L.DataTransfer.SaveFolderLabel">Save folder:</sys:String>
     <sys:String x:Key="L.DataTransfer.ChangeFolder">Change</sys:String>
     <sys:String x:Key="L.DataTransfer.OpenFolder">Open</sys:String>
@@ -1603,6 +1604,7 @@
     <sys:String x:Key="L.DataTransfer.Lan.ShareEmpty">Drag files here or click Add files to make them downloadable from other devices</sys:String>
     <sys:String x:Key="L.DataTransfer.Lan.PickFilesTitle">Select files to share on local network</sys:String>
     <sys:String x:Key="L.DataTransfer.Lan.FilesAdded">Added {0} file(s)</sys:String>
+    <sys:String x:Key="L.DataTransfer.Lan.PeersCount">Devices online: {0}</sys:String>
 
     <sys:String x:Key="L.DataTransfer.Peer.SetupNameTitle">Set this PC's name</sys:String>
     <sys:String x:Key="L.DataTransfer.Peer.SetupNameHint">The other PC will see this name when connecting so they can verify it is your computer.</sys:String>

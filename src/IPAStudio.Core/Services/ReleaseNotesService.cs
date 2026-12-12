@@ -56,6 +56,23 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.122",
+                    date: "13.12.2026",
+                    title: "Передача данных между 3+ устройствами по ссылке и плавный спецрежим в «Фото»",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Feature,
+                            "ПЕРЕДАЧА ДАННЫХ",
+                            "Выбор получателя при 3+ устройствах, маршруты и очистка истории",
+                            "Обновлён интерфейс раздела «Передача данных» с плавным слайдером вкладок, кнопкой очистки истории и отображением «От кого → Кому». Когда по локальной ссылке подключаются 3 и более устройства (iPhone, Android, Windows), появляется выбор получателя для обмена напрямую между ними."),
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "ФОТО",
+                            "Плавный переход в спецрежим и обновлённое оформление",
+                            "При входе в спецрежим интерфейс плавно окрашивается в красный акцент с мягкой моушн-анимацией, а иконка замка сменяется на минималистичную векторную иконку.")
+                    }),
+                new ReleaseNote(
                     version: "1.8.121",
                     date: "13.12.2026",
                     title: "Панель инструментов в один аккуратный ряд",
@@ -1452,6 +1469,23 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.122",
+                date: "12/13/2026",
+                title: "Multi-device LAN transfer routing & crimson motion for Photos special mode",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Feature,
+                        "DATA TRANSFER",
+                        "3+ device target picker, sender-to-target history, and clear history",
+                        "Refined the Data Transfer UI with a smooth segmented tab slider, clear-history action, and Source → Target labels. When 3 or more devices (iPhone, Android, Windows) join the local URL, a recipient picker appears so devices can exchange files with each other."),
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "PHOTOS",
+                        "Smooth crimson morph animation in special mode",
+                        "Entering special mode now smoothly animates the Photos interface into a refined crimson theme and swaps the lock glyph for a crisp inline vector icon.")
+                }),
             new ReleaseNote(
                 version: "1.8.121",
                 date: "12/13/2026",

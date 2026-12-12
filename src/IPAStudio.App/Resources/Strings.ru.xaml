@@ -1568,13 +1568,14 @@
     <!-- Data Transfer tool -->
     <sys:String x:Key="L.Tools.DataTransfer">Передача данных</sys:String>
     <sys:String x:Key="L.DataTransfer.Title">Передача данных</sys:String>
-    <sys:String x:Key="L.DataTransfer.Subtitle">Быстрый обмен файлами по локальной сети и напрямую между ПК через интернет</sys:String>
+    <sys:String x:Key="L.DataTransfer.Subtitle">Обмен файлами в локальной сети и между ПК через интернет</sys:String>
     <sys:String x:Key="L.DataTransfer.TabLan">Локальный сервер</sys:String>
     <sys:String x:Key="L.DataTransfer.TabInternet">Через интернет (ПК ↔ ПК)</sys:String>
     <sys:String x:Key="L.DataTransfer.Copy">Копировать</sys:String>
     <sys:String x:Key="L.DataTransfer.Copied">Скопировано</sys:String>
     <sys:String x:Key="L.DataTransfer.AddFiles">Добавить файлы</sys:String>
     <sys:String x:Key="L.DataTransfer.Clear">Очистить</sys:String>
+    <sys:String x:Key="L.DataTransfer.ClearHistory">Очистить историю</sys:String>
     <sys:String x:Key="L.DataTransfer.SaveFolderLabel">Папка сохранения:</sys:String>
     <sys:String x:Key="L.DataTransfer.ChangeFolder">Изменить</sys:String>
     <sys:String x:Key="L.DataTransfer.OpenFolder">Открыть</sys:String>
@@ -1601,6 +1602,7 @@
     <sys:String x:Key="L.DataTransfer.Lan.ShareEmpty">Перетащите файлы сюда или нажмите «Добавить файлы», чтобы открыть к ним доступ с других устройств</sys:String>
     <sys:String x:Key="L.DataTransfer.Lan.PickFilesTitle">Выберите файлы для раздачи в локальной сети</sys:String>
     <sys:String x:Key="L.DataTransfer.Lan.FilesAdded">Добавлено файлов: {0}</sys:String>
+    <sys:String x:Key="L.DataTransfer.Lan.PeersCount">Устройств в сети: {0}</sys:String>
 
     <sys:String x:Key="L.DataTransfer.Peer.SetupNameTitle">Задайте имя этого компьютера</sys:String>
     <sys:String x:Key="L.DataTransfer.Peer.SetupNameHint">Это имя увидит второй компьютер при подключении, чтобы подтвердить, что подключается именно ваш ПК.</sys:String>

@@ -420,9 +420,95 @@
             <Setter Property="FontFamily" Value="Segoe MDL2 Assets" />
             <Setter Property="FontSize" Value="16" />
         </Style>
+
+        <!-- Clean inline minimalist devil vector geometry (24x24 viewbox) -->
+        <Geometry x:Key="Icon.Devil">M 5.2,3.4 C 4.5,6.0 5.4,8.3 6.8,9.6 A 6.6,6.6 0 1 0 17.2,9.6 C 18.6,8.3 19.5,6.0 18.8,3.4 C 17.1,4.8 15.8,6.2 14.9,7.6 A 6.8,6.8 0 0 0 9.1,7.6 C 8.2,6.2 6.9,4.8 5.2,3.4 Z M 8.6,12.2 L 10.9,13.4 L 8.9,14.2 Z M 15.4,12.2 L 13.1,13.4 L 15.1,14.2 Z M 9.0,16.5 C 10.6,18.0 13.4,18.0 15.0,16.5 C 13.6,17.1 10.4,17.1 9.0,16.5 Z</Geometry>
+
+        <SolidColorBrush x:Key="Brush.Crimson" Color="#DC2626" />
+        <SolidColorBrush x:Key="Brush.CrimsonSoft" Color="#1FDC2626" />
+        <SolidColorBrush x:Key="Brush.CrimsonBorder" Color="#66DC2626" />
     </UserControl.Resources>
 
-    <Grid Margin="32">
+    <Grid>
+        <!-- Smooth full-page crimson atmospheric wash when Special Mode is active -->
+        <Border IsHitTestVisible="False" Opacity="0">
+            <Border.Background>
+                <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
+                    <GradientStop Color="#22DC2626" Offset="0.0" />
+                    <GradientStop Color="#10DC2626" Offset="0.45" />
+                    <GradientStop Color="#06DC2626" Offset="1.0" />
+                </LinearGradientBrush>
+            </Border.Background>
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsSafetyUnlocked}" Value="True">
+                            <DataTrigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.45">
+                                            <DoubleAnimation.EasingFunction>
+                                                <CubicEase EasingMode="EaseOut" />
+                                            </DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </DataTrigger.EnterActions>
+                            <DataTrigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.30">
+                                            <DoubleAnimation.EasingFunction>
+                                                <CubicEase EasingMode="EaseIn" />
+                                            </DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </DataTrigger.ExitActions>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+        </Border>
+
+        <!-- Refined top crimson hairline accent that glides in from center -->
+        <Border Height="2" VerticalAlignment="Top" IsHitTestVisible="False"
+                Background="{StaticResource Brush.Crimson}" Opacity="0"
+                RenderTransformOrigin="0.5,0.5">
+            <Border.RenderTransform>
+                <ScaleTransform ScaleX="0.2" ScaleY="1" />
+            </Border.RenderTransform>
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsSafetyUnlocked}" Value="True">
+                            <DataTrigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetProperty="Opacity" To="0.9" Duration="0:0:0.35">
+                                            <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
+                                        <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1" Duration="0:0:0.42">
+                                            <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </DataTrigger.EnterActions>
+                            <DataTrigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.25" />
+                                        <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="0.2" Duration="0:0:0.25" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </DataTrigger.ExitActions>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+        </Border>
+
+        <Grid Margin="32">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -460,28 +546,48 @@
                         <Style TargetType="Button" BasedOn="{StaticResource Button.Secondary}">
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding IsSafetyUnlocked}" Value="True">
-                                    <Setter Property="Background" Value="{DynamicResource Brush.AccentSoft}" />
-                                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+                                    <Setter Property="Background" Value="{StaticResource Brush.CrimsonSoft}" />
+                                    <Setter Property="BorderBrush" Value="{StaticResource Brush.Crimson}" />
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
                     </Button.Style>
                     <Grid Width="34" Height="34">
-                        <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="15"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock">
-                                    <Setter Property="Text" Value="&#xE72E;" />
-                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+                        <!-- Neutral lock icon before unlocking -->
+                        <TextBlock Text="&#xE72E;" FontFamily="Segoe MDL2 Assets" FontSize="15"
+                                   Foreground="{DynamicResource Brush.Text}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Visibility="{Binding IsSafetyUnlocked, Converter={StaticResource BoolToVis}, ConverterParameter=invert}" />
+                        <!-- Inline crimson devil vector icon when unlocked, with crisp entrance motion -->
+                        <Viewbox Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                 RenderTransformOrigin="0.5,0.5"
+                                 Visibility="{Binding IsSafetyUnlocked, Converter={StaticResource BoolToVis}}">
+                            <Viewbox.RenderTransform>
+                                <ScaleTransform ScaleX="0.72" ScaleY="0.72" />
+                            </Viewbox.RenderTransform>
+                            <Viewbox.Style>
+                                <Style TargetType="Viewbox">
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsSafetyUnlocked}" Value="True">
-                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Accent}" />
+                                            <DataTrigger.EnterActions>
+                                                <BeginStoryboard>
+                                                    <Storyboard>
+                                                        <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" From="0.65" To="1.0" Duration="0:0:0.28">
+                                                            <DoubleAnimation.EasingFunction><BackEase EasingMode="EaseOut" Amplitude="0.35" /></DoubleAnimation.EasingFunction>
+                                                        </DoubleAnimation>
+                                                        <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" From="0.65" To="1.0" Duration="0:0:0.28">
+                                                            <DoubleAnimation.EasingFunction><BackEase EasingMode="EaseOut" Amplitude="0.35" /></DoubleAnimation.EasingFunction>
+                                                        </DoubleAnimation>
+                                                    </Storyboard>
+                                                </BeginStoryboard>
+                                            </DataTrigger.EnterActions>
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
-                        <Border Background="{DynamicResource Brush.Danger}" CornerRadius="7"
+                            </Viewbox.Style>
+                            <Path Data="{StaticResource Icon.Devil}" Fill="{StaticResource Brush.Crimson}" Width="24" Height="24" />
+                        </Viewbox>
+                        <Border Background="{StaticResource Brush.Crimson}" CornerRadius="7"
                                 Padding="4,0" Height="14" HorizontalAlignment="Right" VerticalAlignment="Top"
                                 Margin="0,1,1,0"
                                 Visibility="{Binding HasSafetyResults, Converter={StaticResource BoolToVis}}">
@@ -617,9 +723,51 @@
                  than on top of each other in the same cell. -->
             <StackPanel Grid.Row="0" Grid.ColumnSpan="2">
 
-            <!-- Password-unlocked special mode controls -->
-            <Border Style="{StaticResource Card}" Padding="16,13" Margin="0,0,0,12"
+            <!-- Password-unlocked special mode controls (smooth crimson morph + entrance motion) -->
+            <Border Padding="16,13" Margin="0,0,0,12"
+                    BorderBrush="{StaticResource Brush.CrimsonBorder}"
+                    RenderTransformOrigin="0.5,0"
                     Visibility="{Binding ShowSafetyControls, Converter={StaticResource BoolToVis}}">
+                <Border.Style>
+                    <Style TargetType="Border" BasedOn="{StaticResource Card}">
+                        <Setter Property="Opacity" Value="0" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsSafetyUnlocked}" Value="True">
+                                <DataTrigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.32">
+                                                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[1].(TranslateTransform.Y)" From="-12" To="0" Duration="0:0:0.32">
+                                                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[0].(ScaleTransform.ScaleX)" From="0.985" To="1" Duration="0:0:0.32">
+                                                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[0].(ScaleTransform.ScaleY)" From="0.985" To="1" Duration="0:0:0.32">
+                                                <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </DataTrigger.EnterActions>
+                                <DataTrigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.15" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </DataTrigger.ExitActions>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <Border.RenderTransform>
+                    <TransformGroup>
+                        <ScaleTransform ScaleX="1" ScaleY="1" />
+                        <TranslateTransform Y="0" />
+                    </TransformGroup>
+                </Border.RenderTransform>
                 <StackPanel>
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -628,15 +776,16 @@
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Border Width="28" Height="28" CornerRadius="8"
-                                    Background="{DynamicResource Brush.AccentSoft}" Margin="0,0,10,0">
-                                <TextBlock Text="&#xE72E;" FontFamily="Segoe MDL2 Assets" FontSize="13"
-                                           Foreground="{DynamicResource Brush.Accent}"
-                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <Border Width="30" Height="30" CornerRadius="8"
+                                    Background="{StaticResource Brush.CrimsonSoft}" Margin="0,0,10,0">
+                                <Viewbox Width="17" Height="17" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <Path Data="{StaticResource Icon.Devil}" Fill="{StaticResource Brush.Crimson}" Width="24" Height="24" />
+                                </Viewbox>
                             </Border>
                             <StackPanel VerticalAlignment="Center">
                                 <TextBlock Text="{DynamicResource L.Photos.Safety.PanelTitle}"
-                                           Style="{StaticResource Text.Body}" FontWeight="SemiBold" FontSize="13" />
+                                           Style="{StaticResource Text.Body}" FontWeight="SemiBold" FontSize="13"
+                                           Foreground="{StaticResource Brush.Crimson}" />
                                 <TextBlock Text="{Binding SafetyStatusText}"
                                            Style="{StaticResource Text.Caption}" FontSize="11.5" Margin="0,2,0,0"
                                            TextWrapping="Wrap" />
@@ -644,10 +793,10 @@
                         </StackPanel>
 
                         <Border Grid.Column="1" Background="{DynamicResource Brush.SurfaceHover}"
-                                BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1"
+                                BorderBrush="{StaticResource Brush.CrimsonBorder}" BorderThickness="1"
                                 CornerRadius="10" Padding="3" Height="32" VerticalAlignment="Center" Margin="12,0,0,0">
                             <Grid ctrl:SegmentedSlider.ActiveIndex="{Binding SafetySensitivityIndex}"
-                                  ctrl:SegmentedSlider.IndicatorBrush="{DynamicResource Brush.Accent}"
+                                  ctrl:SegmentedSlider.IndicatorBrush="{StaticResource Brush.Crimson}"
                                   ctrl:SegmentedSlider.CornerRadius="7">
                                 <StackPanel Orientation="Horizontal">
                                     <Button Content="{DynamicResource L.Photos.Safety.SensStrict}"
@@ -664,12 +813,13 @@
                         </Border>
                     </Grid>
 
-                    <ProgressBar Style="{StaticResource Progress.Slim}" Minimum="0" Maximum="100"
+                    <ProgressBar Style="{StaticResource Progress.Slim}" Foreground="{StaticResource Brush.Crimson}"
+                                 Minimum="0" Maximum="100"
                                  Value="{Binding SafetyProgressPercent, Mode=OneWay}" Margin="0,10,0,0"
                                  Visibility="{Binding ShowSafetyProgressBar, Converter={StaticResource BoolToVis}}" />
 
                     <WrapPanel Orientation="Horizontal" Margin="0,12,0,0">
-                        <Button Content="{DynamicResource L.Photos.Safety.Scan}" Style="{StaticResource Button.Primary}"
+                        <Button Content="{DynamicResource L.Photos.Safety.Scan}" Style="{StaticResource Button.Danger}"
                                 Padding="14,7" FontSize="12" Margin="0,0,8,4"
                                 Command="{Binding StartSafetyScanCommand}"
                                 Visibility="{Binding CanStartSafetyScan, Converter={StaticResource BoolToVis}}" />
@@ -677,7 +827,7 @@
                                 Padding="12,7" FontSize="12" Margin="0,0,8,4"
                                 Command="{Binding PauseSafetyScanCommand}"
                                 Visibility="{Binding CanPauseSafetyScan, Converter={StaticResource BoolToVis}}" />
-                        <Button Content="{DynamicResource L.Photos.Safety.Resume}" Style="{StaticResource Button.Primary}"
+                        <Button Content="{DynamicResource L.Photos.Safety.Resume}" Style="{StaticResource Button.Danger}"
                                 Padding="12,7" FontSize="12" Margin="0,0,8,4"
                                 Command="{Binding ResumeSafetyScanCommand}"
                                 Visibility="{Binding CanResumeSafetyScan, Converter={StaticResource BoolToVis}}" />
@@ -983,5 +1133,6 @@
                            Margin="0,6,0,0" HorizontalAlignment="Center" />
             </StackPanel>
         </Border>
+        </Grid>
     </Grid>
 </UserControl>

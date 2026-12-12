@@ -102,6 +102,28 @@ public static class DataTransferTests
             AssertEqual(File.Exists(savedFile), true, "Uploaded file exists in SaveDirectory");
             var savedBytes = await File.ReadAllBytesAsync(savedFile);
             AssertEqual(savedBytes.SequenceEqual(uploadPayload), true, "Uploaded file matches payload byte-for-byte");
+
+            // 4. Multi-device LAN routing (iPhone -> Android via same URL)
+            using (var p1 = new StringContent("{\"id\":\"dev-iphone\",\"name\":\"iPhone 16\",\"platform\":\"iPhone\"}"))
+                (await http.PostAsync("/api/presence", p1)).EnsureSuccessStatusCode();
+            using (var p2 = new StringContent("{\"id\":\"dev-android\",\"name\":\"Pixel 9\",\"platform\":\"Android\"}"))
+                (await http.PostAsync("/api/presence", p2)).EnsureSuccessStatusCode();
+
+            var relayPayload = new byte[64 * 1024 + 19];
+            RandomNumberGenerator.Fill(relayPayload);
+            using var relayReq = new HttpRequestMessage(HttpMethod.Post, "/api/upload")
+            {
+                Content = new ByteArrayContent(relayPayload),
+            };
+            relayReq.Headers.Add("X-File-Name", Uri.EscapeDataString("photo-from-iphone.jpg"));
+            relayReq.Headers.Add("X-Sender-Name", Uri.EscapeDataString("iPhone 16"));
+            relayReq.Headers.Add("X-Target-Id", "dev-android");
+            using var relayResp = await http.SendAsync(relayReq);
+            AssertEqual(relayResp.IsSuccessStatusCode, true, "Multi-device LAN upload iPhone -> Android returns HTTP 200");
+
+            var androidInfoJson = await http.GetStringAsync("/api/info?clientId=dev-android");
+            AssertEqual(androidInfoJson.Contains("photo-from-iphone.jpg", StringComparison.Ordinal), true, "Target device inbox lists relayed file");
+            AssertEqual(androidInfoJson.Contains("iPhone 16", StringComparison.Ordinal), true, "Target device inbox shows sender name");
         }
         finally
         {

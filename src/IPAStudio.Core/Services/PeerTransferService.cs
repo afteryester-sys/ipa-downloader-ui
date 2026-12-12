@@ -587,9 +587,11 @@ public sealed class PeerTransferService : IDisposable
         long sent = 0;
         long lastReportMs = 0;
 
+        var sourceDev = _deviceName;
+        var targetDev = _connectedPeerName ?? "Второй ПК";
         TransferUpdated?.Invoke(new DataTransferProgressEvent(
             transferId, fileInfo.Name, DataTransferDirection.Outgoing,
-            0, total, 0, DataTransferState.InProgress, fileInfo.FullName));
+            0, total, 0, DataTransferState.InProgress, fileInfo.FullName, null, sourceDev, targetDev));
 
         try
         {
@@ -613,7 +615,7 @@ public sealed class PeerTransferService : IDisposable
                     var bps = nowMs > 0 ? sent * 1000.0 / nowMs : 0;
                     TransferUpdated?.Invoke(new DataTransferProgressEvent(
                         transferId, fileInfo.Name, DataTransferDirection.Outgoing,
-                        sent, total, bps, DataTransferState.InProgress, fileInfo.FullName));
+                        sent, total, bps, DataTransferState.InProgress, fileInfo.FullName, null, sourceDev, targetDev));
                 }
             }
 
@@ -625,7 +627,7 @@ public sealed class PeerTransferService : IDisposable
             var finalBps = sw.Elapsed.TotalSeconds > 0.01 ? sent / sw.Elapsed.TotalSeconds : sent;
             TransferUpdated?.Invoke(new DataTransferProgressEvent(
                 transferId, fileInfo.Name, DataTransferDirection.Outgoing,
-                sent, total, finalBps, DataTransferState.Completed, fileInfo.FullName));
+                sent, total, finalBps, DataTransferState.Completed, fileInfo.FullName, null, sourceDev, targetDev));
         }
         catch (OperationCanceledException)
         {
@@ -660,9 +662,11 @@ public sealed class PeerTransferService : IDisposable
         long received = 0;
         long lastReportMs = 0;
 
+        var sourceDev = _connectedPeerName ?? "Второй ПК";
+        var targetDev = _deviceName;
         TransferUpdated?.Invoke(new DataTransferProgressEvent(
             transferId, Path.GetFileName(finalPath), DataTransferDirection.Incoming,
-            0, totalBytes, 0, DataTransferState.InProgress, finalPath));
+            0, totalBytes, 0, DataTransferState.InProgress, finalPath, null, sourceDev, targetDev));
 
         try
         {
@@ -685,7 +689,7 @@ public sealed class PeerTransferService : IDisposable
                         var bps = nowMs > 0 ? received * 1000.0 / nowMs : 0;
                         TransferUpdated?.Invoke(new DataTransferProgressEvent(
                             transferId, Path.GetFileName(finalPath), DataTransferDirection.Incoming,
-                            received, totalBytes, bps, DataTransferState.InProgress, finalPath));
+                            received, totalBytes, bps, DataTransferState.InProgress, finalPath, null, sourceDev, targetDev));
                     }
                 }
 
@@ -696,7 +700,7 @@ public sealed class PeerTransferService : IDisposable
             var finalBps = sw.Elapsed.TotalSeconds > 0.01 ? received / sw.Elapsed.TotalSeconds : received;
             TransferUpdated?.Invoke(new DataTransferProgressEvent(
                 transferId, Path.GetFileName(finalPath), DataTransferDirection.Incoming,
-                received, totalBytes, finalBps, DataTransferState.Completed, finalPath));
+                received, totalBytes, finalBps, DataTransferState.Completed, finalPath, null, sourceDev, targetDev));
         }
         catch (Exception ex)
         {

@@ -25,6 +25,15 @@ public sealed partial class TransferRowViewModel : ObservableObject
     [ObservableProperty] private DataTransferState _state;
     [ObservableProperty] private string? _savedPath;
     [ObservableProperty] private string? _errorMessage;
+    [ObservableProperty] private string? _sourceDevice;
+    [ObservableProperty] private string? _targetDevice;
+
+    public string RouteText =>
+        !string.IsNullOrWhiteSpace(SourceDevice) && !string.IsNullOrWhiteSpace(TargetDevice)
+            ? $"{SourceDevice} → {TargetDevice}"
+            : Direction == DataTransferDirection.Incoming
+                ? Loc.Get("L.DataTransfer.DirIncoming")
+                : Loc.Get("L.DataTransfer.DirOutgoing");
 
     public double ProgressPercent =>
         TotalBytes > 0 ? Math.Clamp(100.0 * TransferredBytes / TotalBytes, 0, 100)
@@ -39,17 +48,15 @@ public sealed partial class TransferRowViewModel : ObservableObject
     {
         get
         {
-            var dirLabel = Direction == DataTransferDirection.Incoming
-                ? Loc.Get("L.DataTransfer.DirIncoming")
-                : Loc.Get("L.DataTransfer.DirOutgoing");
+            var route = RouteText;
 
             return State switch
             {
-                DataTransferState.Completed => $"{dirLabel} · {FormatBytes(TotalBytes > 0 ? TotalBytes : TransferredBytes)} · {Loc.Get("L.DataTransfer.StateDone")}",
-                DataTransferState.Failed => $"{dirLabel} · {Loc.Get("L.DataTransfer.StateFailed")}" +
+                DataTransferState.Completed => $"{route} · {FormatBytes(TotalBytes > 0 ? TotalBytes : TransferredBytes)} · {Loc.Get("L.DataTransfer.StateDone")}",
+                DataTransferState.Failed => $"{route} · {Loc.Get("L.DataTransfer.StateFailed")}" +
                                             (string.IsNullOrWhiteSpace(ErrorMessage) ? "" : $" ({ErrorMessage})"),
-                DataTransferState.Cancelled => $"{dirLabel} · {Loc.Get("L.DataTransfer.StateCancelled")}",
-                _ => $"{dirLabel} · {(int)Math.Round(ProgressPercent)}% · {FormatBytes(TransferredBytes)} / {FormatBytes(TotalBytes)}" +
+                DataTransferState.Cancelled => $"{route} · {Loc.Get("L.DataTransfer.StateCancelled")}",
+                _ => $"{route} · {(int)Math.Round(ProgressPercent)}% · {FormatBytes(TransferredBytes)} / {FormatBytes(TotalBytes)}" +
                      (BytesPerSecond > 1 ? $" · {FormatBytes((long)BytesPerSecond)}/с" : ""),
             };
         }
@@ -71,6 +78,10 @@ public sealed partial class TransferRowViewModel : ObservableObject
         State = ev.State;
         if (!string.IsNullOrWhiteSpace(ev.SavedPath))
             SavedPath = ev.SavedPath;
+        if (!string.IsNullOrWhiteSpace(ev.SourceDevice))
+            SourceDevice = ev.SourceDevice;
+        if (!string.IsNullOrWhiteSpace(ev.TargetDevice))
+            TargetDevice = ev.TargetDevice;
         ErrorMessage = ev.ErrorMessage;
 
         OnPropertyChanged(nameof(ProgressPercent));
@@ -78,6 +89,7 @@ public sealed partial class TransferRowViewModel : ObservableObject
         OnPropertyChanged(nameof(IsCompleted));
         OnPropertyChanged(nameof(IsFailed));
         OnPropertyChanged(nameof(CanReveal));
+        OnPropertyChanged(nameof(RouteText));
         OnPropertyChanged(nameof(DetailText));
     }
 
@@ -119,6 +131,13 @@ public sealed partial class DataTransferViewModel : ObservableObject, IPageAware
 
     [ObservableProperty] private string _serverUrl = string.Empty;
     [ObservableProperty] private BitmapImage? _qrCodeImage;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasConnectedLanPeers))]
+    [NotifyPropertyChangedFor(nameof(ConnectedLanPeersBadge))]
+    private int _connectedLanPeersCount;
+
+    public bool HasConnectedLanPeers => IsServerRunning && ConnectedLanPeersCount > 0;
+    public string ConnectedLanPeersBadge => Loc.Format("L.DataTransfer.Lan.PeersCount", ConnectedLanPeersCount + 1);
 
     public string ServerButtonText => IsServerRunning
         ? Loc.Get("L.DataTransfer.Lan.StopServer")
@@ -227,6 +246,7 @@ public sealed partial class DataTransferViewModel : ObservableObject, IPageAware
 
         _lanService.TransferUpdated += OnLanTransferUpdated;
         _lanService.SharedFilesChanged += OnSharedFilesChanged;
+        _lanService.PeersChanged += OnLanPeersChanged;
 
         _peerService.StateChanged += OnPeerStateChanged;
         _peerService.IncomingConnectionRequested += OnIncomingPeerRequest;
@@ -366,6 +386,28 @@ public sealed partial class DataTransferViewModel : ObservableObject, IPageAware
 
     [RelayCommand]
     private void ClearSharedFiles() => _lanService.ClearSharedFiles();
+
+    [RelayCommand]
+    private void ClearLanTransfers()
+    {
+        for (var i = LanTransfers.Count - 1; i >= 0; i--)
+        {
+            if (!LanTransfers[i].IsInProgress)
+                LanTransfers.RemoveAt(i);
+        }
+        OnPropertyChanged(nameof(HasLanTransfers));
+    }
+
+    [RelayCommand]
+    private void ClearPeerTransfers()
+    {
+        for (var i = PeerTransfers.Count - 1; i >= 0; i--)
+        {
+            if (!PeerTransfers[i].IsInProgress)
+                PeerTransfers.RemoveAt(i);
+        }
+        OnPropertyChanged(nameof(HasPeerTransfers));
+    }
 
     [RelayCommand]
     private void BrowseSaveFolder()
@@ -557,6 +599,16 @@ public sealed partial class DataTransferViewModel : ObservableObject, IPageAware
     private void OnSharedFilesChanged()
     {
         Application.Current?.Dispatcher.InvokeAsync(RefreshSharedFiles);
+    }
+
+    private void OnLanPeersChanged()
+    {
+        Application.Current?.Dispatcher.InvokeAsync(() =>
+        {
+            ConnectedLanPeersCount = _lanService.ConnectedPeerCount;
+            OnPropertyChanged(nameof(HasConnectedLanPeers));
+            OnPropertyChanged(nameof(ConnectedLanPeersBadge));
+        });
     }
 
     private void RefreshSharedFiles()
