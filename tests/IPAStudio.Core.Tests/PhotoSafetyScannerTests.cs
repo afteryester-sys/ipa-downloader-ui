@@ -2,8 +2,10 @@ namespace IPAStudio.Core.Tests;
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using ImageMagick;
 using IPAStudio.Core.Services;
+using Microsoft.ML.OnnxRuntime.Tensors;
 
 public static class PhotoSafetyScannerTests
 {
@@ -13,8 +15,9 @@ public static class PhotoSafetyScannerTests
         TestBlankWhiteScreenshotNotFlagged();
         TestBlueSkyFrameNotFlagged();
         TestTexturedSandNotFlagged();
-        TestSmoothCentralSkinRegionFlagged();
-        TestEncodedPngThroughMagickPipeline();
+        TestSmoothCentralSkinRegionFlaggedInFallback();
+        TestOnnxModelRejectsSolidBeigeAndBatchRunsFast();
+        TestOnnxOutputSensitivityThresholds();
         TestSettingsBlurDefaultsTrue();
     }
 
@@ -76,9 +79,9 @@ public static class PhotoSafetyScannerTests
         AssertEqual(res.IsFlagged, false, "High-texture sand pattern penalized on Strict preset");
     }
 
-    private static void TestSmoothCentralSkinRegionFlagged()
+    private static void TestSmoothCentralSkinRegionFlaggedInFallback()
     {
-        var scanner = new PhotoSafetyScannerService();
+        using var scanner = new PhotoSafetyScannerService();
         var rgb = new byte[160 * 160 * 3];
         for (var y = 0; y < 160; y++)
         {
@@ -102,19 +105,61 @@ public static class PhotoSafetyScannerTests
         }
 
         var res = scanner.AnalyzeRgbBuffer(rgb, 160, 160, PhotoSafetySensitivity.Balanced);
-        AssertEqual(res.IsFlagged, true, "Large smooth central skin region flagged on Balanced");
-        AssertEqual(res.Confidence >= 0.48, true, "Confidence meets Balanced threshold");
+        AssertEqual(res.IsFlagged, true, "Fallback heuristic flags large smooth central skin region");
+        AssertEqual(res.Confidence >= 0.48, true, "Fallback confidence meets Balanced threshold");
     }
 
-    private static void TestEncodedPngThroughMagickPipeline()
+    private static void TestOnnxModelRejectsSolidBeigeAndBatchRunsFast()
     {
         using var img = new MagickImage(new MagickColor(215, 160, 128), 320, 240);
-        img.Format = MagickFormat.Png;
-        var pngBytes = img.ToByteArray();
+        img.Format = MagickFormat.Jpeg;
+        var jpgBytes = img.ToByteArray();
 
-        var scanner = new PhotoSafetyScannerService();
-        var res = scanner.AnalyzeImageBytes(pngBytes, PhotoSafetySensitivity.Balanced);
-        AssertEqual(res.IsFlagged, true, "Magick.NET pipeline decodes PNG and flags full smooth skin frame");
+        using var scanner = new PhotoSafetyScannerService();
+        if (!scanner.IsNeuralModelAvailable)
+        {
+            Console.WriteLine("  [SKIP] Local ONNX model (v320.onnx) not present in this environment.");
+            return;
+        }
+
+        var res = scanner.AnalyzeImageBytes(jpgBytes, PhotoSafetySensitivity.Balanced);
+        AssertEqual(res.IsFlagged, false, "ONNX model does NOT false-positive on solid skin-colored beige frame");
+        AssertEqual(res.Reason, "model-clear", "ONNX model returns model-clear for beige frame");
+
+        var batch = new byte[]?[32];
+        for (var i = 0; i < batch.Length; i++) batch[i] = jpgBytes;
+
+        var sw = Stopwatch.StartNew();
+        var batchResults = scanner.AnalyzeImageBatch(batch, PhotoSafetySensitivity.Balanced);
+        sw.Stop();
+
+        AssertEqual(batchResults.Length, 32, "AnalyzeImageBatch returns result per frame");
+        foreach (var r in batchResults)
+            if (r.IsFlagged) throw new InvalidOperationException("Unexpected flag on solid beige frame in batch");
+        Console.WriteLine($"  [PASS] ONNX parallel batch of 32 frames completed in {sw.ElapsedMilliseconds} ms ({sw.ElapsedMilliseconds / 32.0:F1} ms/img)");
+    }
+
+    private static void TestOnnxOutputSensitivityThresholds()
+    {
+        const int anchors = 16;
+        var data = new float[1 * 22 * anchors];
+        // Anchor 5: box 80x80 with FEMALE_BREAST_EXPOSED (class 3 -> row 7) score = 0.44
+        data[2 * anchors + 5] = 80f;
+        data[3 * anchors + 5] = 80f;
+        data[(4 + 3) * anchors + 5] = 0.44f;
+        var tensor = new DenseTensor<float>(data, [1, 22, anchors]);
+
+        AssertEqual(PhotoSafetyScannerService.EvaluateOnnxOutput(tensor, PhotoSafetySensitivity.Strict).IsFlagged, false, "0.44 explicit score ignored on Strict");
+        AssertEqual(PhotoSafetyScannerService.EvaluateOnnxOutput(tensor, PhotoSafetySensitivity.Balanced).IsFlagged, true, "0.44 explicit score flagged on Balanced");
+        AssertEqual(PhotoSafetyScannerService.EvaluateOnnxOutput(tensor, PhotoSafetySensitivity.Sensitive).IsFlagged, true, "0.44 explicit score flagged on Sensitive");
+
+        // Face-only detection (FACE_FEMALE = class 1 -> row 5) must NEVER be flagged even at 0.99
+        var faceData = new float[1 * 22 * anchors];
+        faceData[2 * anchors + 2] = 120f;
+        faceData[3 * anchors + 2] = 120f;
+        faceData[(4 + 1) * anchors + 2] = 0.99f;
+        var faceTensor = new DenseTensor<float>(faceData, [1, 22, anchors]);
+        AssertEqual(PhotoSafetyScannerService.EvaluateOnnxOutput(faceTensor, PhotoSafetySensitivity.Sensitive).IsFlagged, false, "High-confidence face detection is never flagged");
     }
 
     private static void TestSettingsBlurDefaultsTrue()

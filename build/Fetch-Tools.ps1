@@ -50,6 +50,9 @@ $IpatoolCppUrl = "https://github.com/afteryester-sys/ipa-downloader-ui/releases/
 $IpatoolCppZipSha256 = "89a68bdd310854a2e6a6cc8296d64fee0fd529092130256aba98894bb7c73b12"
 $IpatoolCppExeSha256 = "bb097739bac263360e10d40d1010ce72d637d9b76c08121d75ee69656cee0d51"
 $ImobiledeviceRelease = "https://github.com/libimobiledevice-win32/imobiledevice-net/releases/download/v1.3.17/libimobiledevice.1.2.1-r1122-win-x64.zip"
+$VisionWheelUrl = "https://files.pythonhosted.org/packages/1c/ee/1aa02d44ba958cc77e16ff1e41a0aac5e721037db7bf62b9c9d124917f87/nudenet-3.4.2-py3-none-any.whl"
+$VisionWheelSha256 = "5937dbd84e5d8e5de038f08ffea5a1bb50a08475776bf2b4795914ce0eaf0331"
+$VisionModelSha256 = "c15d8273adad2d0a92f014cc69ab2d6c311a06777a55545f2c4eb46f51911f0f"
 
 function Download-File {
     param([string]$Url, [string]$Destination)
@@ -175,6 +178,46 @@ Get-ChildItem -Path $extractPath -Recurse -File | Where-Object {
 Remove-Item $zipPath -Force -ErrorAction SilentlyContinue
 Remove-Item $extractPath -Recurse -Force -ErrorAction SilentlyContinue
 
+# --- Local ONNX vision model ---------------------------------------------------
+Write-Host "`n[5/5] local ONNX vision model (v320.onnx) ..."
+$visionDir = Join-Path $OutDir "vision"
+$visionDest = Join-Path $visionDir "v320.onnx"
+$needVision = $true
+if (Test-Path $visionDest) {
+    $existingHash = (Get-FileHash -Path $visionDest -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($existingHash -eq $VisionModelSha256) {
+        Write-Host "  -> already present and verified ($existingHash)"
+        $needVision = $false
+    }
+}
+if ($needVision) {
+    if (-not (Test-Path $visionDir)) { New-Item -ItemType Directory -Path $visionDir -Force | Out-Null }
+    $visionWheel = Join-Path $env:TEMP "vision-model-3.4.2.whl"
+    Download-File $VisionWheelUrl $visionWheel
+    $actualWheelHash = (Get-FileHash -Path $visionWheel -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($actualWheelHash -ne $VisionWheelSha256) {
+        throw "Vision wheel checksum mismatch: expected $VisionWheelSha256, got $actualWheelHash"
+    }
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $whlZip = [System.IO.Compression.ZipFile]::OpenRead($visionWheel)
+    try {
+        $onnxEntry = $whlZip.GetEntry("nudenet/320n.onnx")
+        if ($null -eq $onnxEntry) {
+            throw "Vision wheel is missing nudenet/320n.onnx"
+        }
+        [System.IO.Compression.ZipFileExtensions]::ExtractToFile($onnxEntry, $visionDest, $true)
+    }
+    finally {
+        $whlZip.Dispose()
+    }
+    $actualModelHash = (Get-FileHash -Path $visionDest -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($actualModelHash -ne $VisionModelSha256) {
+        throw "Vision model checksum mismatch: expected $VisionModelSha256, got $actualModelHash"
+    }
+    Write-Host "  -> vision model SHA-256: $actualModelHash"
+    Remove-Item $visionWheel -Force -ErrorAction SilentlyContinue
+}
+
 # --- Verify -------------------------------------------------------------------
 Write-Host "`nVerifying ..."
 $required = @(
@@ -187,7 +230,8 @@ $required = @(
     (Join-Path $imobileDir "ideviceinfo.exe"),
     # Listed here too so that dropping it again fails the build loudly instead of
     # silently shipping a version where battery capacity never works.
-    (Join-Path $imobileDir "idevicediagnostics.exe")
+    (Join-Path $imobileDir "idevicediagnostics.exe"),
+    (Join-Path $visionDir "v320.onnx")
 )
 $missing = $required | Where-Object { -not (Test-Path $_) }
 if ($missing) {

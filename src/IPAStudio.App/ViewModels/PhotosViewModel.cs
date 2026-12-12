@@ -3,6 +3,7 @@ using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.Threading.Channels;
 using System.Windows;
 using System.Windows.Data;
 using System.Windows.Media.Imaging;
@@ -2604,102 +2605,122 @@ public sealed partial class PhotosViewModel : ObservableObject, IPageAware
         SafetyStatusText = Loc.Format("L.Photos.Safety.Progress", 0, items.Count, 0);
 
         var sensitivity = (PhotoSafetySensitivity)Math.Clamp(SafetySensitivityIndex, 0, 2);
-        const int BatchSize = 20;
-        const long MaxDirectScanBytes = 16 * 1024 * 1024;
+        const int BatchSize = 64;
+        const long MaxDirectScanBytes = 12 * 1024 * 1024;
 
         try
         {
-            for (var offset = 0; offset < items.Count; offset += BatchSize)
+            // Pipeline device USB thumbnail fetching with parallel CPU ONNX inference:
+            // while CPU cores analyze batch K, the producer is already fetching batch K+1.
+            var channel = Channel.CreateBounded<(List<PhotoItemViewModel> Batch, byte[]?[] Frames)>(
+                new BoundedChannelOptions(2)
+                {
+                    SingleWriter = true,
+                    SingleReader = true,
+                    FullMode = BoundedChannelFullMode.Wait,
+                });
+
+            var producerTask = Task.Run(async () =>
             {
-                ct.ThrowIfCancellationRequested();
-                await Task.Run(() => _safetyPauseGate.Wait(ct), ct).ConfigureAwait(true);
-
-                var batch = items.Skip(offset).Take(BatchSize).ToList();
-                var cacheMap = await Task.Run(() =>
-                {
-                    var map = new Dictionary<string, byte[]>(batch.Count);
-                    foreach (var row in batch)
-                    {
-                        ct.ThrowIfCancellationRequested();
-                        var cached = _thumbCache.TryRead(udid, row.Item.RemotePath);
-                        if (cached is { Length: > 0 })
-                            map[row.Item.RemotePath] = cached;
-                    }
-                    return map;
-                }, ct).ConfigureAwait(false);
-
-                var missingThumbs = batch.Where(r => !cacheMap.ContainsKey(r.Item.RemotePath)).ToList();
-                Dictionary<string, byte[]> iosThumbs;
                 try
                 {
-                    iosThumbs = missingThumbs.Count == 0
-                        ? new Dictionary<string, byte[]>()
-                        : await _photos.ReadIosThumbnailsAsync(udid, missingThumbs.Select(r => r.Item).ToList(), ct).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException) { throw; }
-                catch { iosThumbs = new Dictionary<string, byte[]>(); }
-
-                foreach (var kv in iosThumbs)
-                {
-                    if (kv.Value is { Length: > 0 })
-                        _thumbCache.Write(udid, kv.Key, kv.Value);
-                }
-
-                // Fallback for stills with no cached thumbnail on device or PC
-                var needRawStills = missingThumbs
-                    .Where(r => !iosThumbs.ContainsKey(r.Item.RemotePath) && !r.IsVideo && !IsRawName(r.FileName))
-                    .Select(r => r.Item.RemotePath)
-                    .ToList();
-
-                Dictionary<string, byte[]> rawStills;
-                try
-                {
-                    rawStills = needRawStills.Count == 0
-                        ? new Dictionary<string, byte[]>()
-                        : await _photos.ReadFilesAsync(udid, needRawStills, MaxDirectScanBytes, ct).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException) { throw; }
-                catch { rawStills = new Dictionary<string, byte[]>(); }
-
-                var evaluated = await Task.Run(() =>
-                {
-                    var results = new List<(PhotoItemViewModel row, PhotoSafetyResult res)>(batch.Count);
-                    foreach (var row in batch)
+                    for (var offset = 0; offset < items.Count; offset += BatchSize)
                     {
                         ct.ThrowIfCancellationRequested();
                         _safetyPauseGate.Wait(ct);
 
-                        byte[]? frameBytes = null;
-                        if (cacheMap.TryGetValue(row.Item.RemotePath, out var cb))
-                            frameBytes = cb;
-                        else if (iosThumbs.TryGetValue(row.Item.RemotePath, out var tb))
-                            frameBytes = tb;
-                        else if (rawStills.TryGetValue(row.Item.RemotePath, out var rb))
-                            frameBytes = rb;
-
-                        var res = _safetyScanner.AnalyzeImageBytes(frameBytes, sensitivity);
-                        results.Add((row, res));
-                    }
-                    return results;
-                }, ct).ConfigureAwait(false);
-
-                await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
-                {
-                    var blurActive = ShouldBlurFlagged;
-                    foreach (var (row, res) in evaluated)
-                    {
-                        SafetyScannedCount++;
-                        if (res.IsFlagged)
+                        var batch = items.Skip(offset).Take(BatchSize).ToList();
+                        var cacheMap = new Dictionary<string, byte[]>(batch.Count);
+                        foreach (var row in batch)
                         {
-                            row.IsSafetyFlagged = true;
-                            row.SafetyScorePercent = (int)Math.Round(res.Confidence * 100);
-                            row.ShouldBlurPreview = blurActive;
-                            SafetyFlaggedCount++;
+                            ct.ThrowIfCancellationRequested();
+                            var cached = _thumbCache.TryRead(udid, row.Item.RemotePath);
+                            if (cached is { Length: > 0 })
+                                cacheMap[row.Item.RemotePath] = cached;
                         }
+
+                        var missingThumbs = batch.Where(r => !cacheMap.ContainsKey(r.Item.RemotePath)).ToList();
+                        Dictionary<string, byte[]> iosThumbs;
+                        try
+                        {
+                            iosThumbs = missingThumbs.Count == 0
+                                ? new Dictionary<string, byte[]>()
+                                : await _photos.ReadIosThumbnailsAsync(udid, missingThumbs.Select(r => r.Item).ToList(), ct).ConfigureAwait(false);
+                        }
+                        catch (OperationCanceledException) { throw; }
+                        catch { iosThumbs = new Dictionary<string, byte[]>(); }
+
+                        foreach (var kv in iosThumbs)
+                        {
+                            if (kv.Value is { Length: > 0 })
+                                _thumbCache.Write(udid, kv.Key, kv.Value);
+                        }
+
+                        var needRawStills = missingThumbs
+                            .Where(r => !iosThumbs.ContainsKey(r.Item.RemotePath) && !r.IsVideo && !IsRawName(r.FileName))
+                            .Select(r => r.Item.RemotePath)
+                            .ToList();
+
+                        Dictionary<string, byte[]> rawStills;
+                        try
+                        {
+                            rawStills = needRawStills.Count == 0
+                                ? new Dictionary<string, byte[]>()
+                                : await _photos.ReadFilesAsync(udid, needRawStills, MaxDirectScanBytes, ct).ConfigureAwait(false);
+                        }
+                        catch (OperationCanceledException) { throw; }
+                        catch { rawStills = new Dictionary<string, byte[]>(); }
+
+                        var frames = new byte[]?[batch.Count];
+                        for (var i = 0; i < batch.Count; i++)
+                        {
+                            var path = batch[i].Item.RemotePath;
+                            if (cacheMap.TryGetValue(path, out var cb))
+                                frames[i] = cb;
+                            else if (iosThumbs.TryGetValue(path, out var tb))
+                                frames[i] = tb;
+                            else if (rawStills.TryGetValue(path, out var rb))
+                                frames[i] = rb;
+                        }
+
+                        await channel.Writer.WriteAsync((batch, frames), ct).ConfigureAwait(false);
                     }
-                    SafetyStatusText = Loc.Format("L.Photos.Safety.Progress", SafetyScannedCount, SafetyTotalCount, SafetyFlaggedCount);
-                }).Task.ConfigureAwait(true);
+
+                    channel.Writer.TryComplete();
+                }
+                catch (Exception ex)
+                {
+                    channel.Writer.TryComplete(ex);
+                }
+            }, ct);
+
+            await foreach (var (batch, frames) in channel.Reader.ReadAllAsync(ct).ConfigureAwait(true))
+            {
+                ct.ThrowIfCancellationRequested();
+                await Task.Run(() => _safetyPauseGate.Wait(ct), ct).ConfigureAwait(true);
+
+                var evaluated = await Task.Run(
+                    () => _safetyScanner.AnalyzeImageBatch(frames, sensitivity, ct),
+                    ct).ConfigureAwait(true);
+
+                var blurActive = ShouldBlurFlagged;
+                for (var i = 0; i < batch.Count; i++)
+                {
+                    var row = batch[i];
+                    var res = evaluated[i];
+                    SafetyScannedCount++;
+                    if (res.IsFlagged)
+                    {
+                        row.IsSafetyFlagged = true;
+                        row.SafetyScorePercent = (int)Math.Round(res.Confidence * 100);
+                        row.ShouldBlurPreview = blurActive;
+                        SafetyFlaggedCount++;
+                    }
+                }
+                SafetyStatusText = Loc.Format("L.Photos.Safety.Progress", SafetyScannedCount, SafetyTotalCount, SafetyFlaggedCount);
             }
+
+            await producerTask.ConfigureAwait(true);
 
             BuildMediaAlbums(keepSelection: true);
             SafetyStatusText = SafetyFlaggedCount > 0

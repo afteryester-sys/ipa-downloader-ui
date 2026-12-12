@@ -56,6 +56,23 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.117",
+                    date: "13.12.2026",
+                    title: "Спецрежим в «Фото»: локальная мини-нейросеть и ускорение работы",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "ФОТО",
+                            "Точный локальный анализ на базе встроенной ONNX-модели",
+                            "Эвристический фильтр заменён на компактную офлайн-нейросеть (v320.onnx через ONNX Runtime), которая работает полностью на ПК и резко снижает ложные срабатывания на обычных фото, руках, лицах и документах."),
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "ПРОИЗВОДИТЕЛЬНОСТЬ",
+                            "Многопоточная обработка и конвейерная загрузка миниатюр",
+                            "Загрузка превью с устройства теперь идёт параллельно с анализом на всех ядрах процессора пакетами по 64 фото с ускоренным декодированием JPEG.")
+                    }),
+                new ReleaseNote(
                     version: "1.8.116",
                     date: "12.12.2026",
                     title: "Спецрежим в «Фото»: кнопка «Начать» и нейтральные названия",
@@ -1382,6 +1399,23 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.117",
+                date: "12/13/2026",
+                title: "Photos special mode: local neural model and faster scanning",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "PHOTOS",
+                        "Accurate local analysis powered by a bundled ONNX model",
+                        "Replaced the heuristic filter with a compact offline neural model (v320.onnx via ONNX Runtime) running locally on your PC, drastically reducing false positives on everyday photos, hands, faces, and documents."),
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "PERFORMANCE",
+                        "Multi-threaded inference and pipelined thumbnail fetching",
+                        "Device thumbnail reads now run in parallel with multi-core CPU inference in batches of 64 with fast JPEG downscaled decoding.")
+                }),
             new ReleaseNote(
                 version: "1.8.116",
                 date: "12/12/2026",

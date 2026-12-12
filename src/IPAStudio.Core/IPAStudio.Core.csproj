@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <PackageReference Include="Magick.NET-Q8-x64" Version="15.1.1" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" />
     <PackageReference Include="System.Text.Json" Version="8.0.5" />
     <PackageReference Include="Microsoft.Win32.Registry" Version="5.0.0" />
     <!-- DPAPI, used to encrypt the stored iCloud session tokens -->
