@@ -2613,6 +2613,15 @@ public sealed partial class PhotosViewModel : ObservableObject, IPageAware
 
         try
         {
+            // One-time automatic preparation of the high-accuracy local ensemble models
+            // (cached permanently under %LOCALAPPDATA%\IPAStudio\models\).
+            var modelProgress = new Progress<(int ModelIndex, int TotalModels, int Percent)>(p =>
+            {
+                SafetyStatusText = Loc.Format("L.Photos.Safety.PreparingModels", p.ModelIndex, p.TotalModels, p.Percent);
+            });
+            await _safetyScanner.EnsureEnsembleModelsAsync(modelProgress, ct).ConfigureAwait(true);
+            SafetyStatusText = Loc.Format("L.Photos.Safety.Progress", 0, items.Count, 0);
+
             // Pipeline device USB thumbnail fetching with parallel CPU ONNX inference:
             // while CPU cores analyze batch K, the producer is already fetching batch K+1.
             var channel = Channel.CreateBounded<(List<PhotoItemViewModel> Batch, byte[]?[] Frames)>(

@@ -1563,6 +1563,7 @@
     <sys:String x:Key="L.Photos.Safety.Cancelled">Остановлено ({0} из {1}). Отобрано: {2}.</sys:String>
     <sys:String x:Key="L.Photos.Safety.ReadyHint">Выберите чувствительность и нажмите «Начать». Всё выполняется локально.</sys:String>
     <sys:String x:Key="L.Photos.Safety.FlaggedBadge">Совпадение: {0}%</sys:String>
+    <sys:String x:Key="L.Photos.Safety.PreparingModels">Подготовка локальных моделей ({0}/{1}) — {2}%…</sys:String>
 
     <!-- Data Transfer tool -->
     <sys:String x:Key="L.Tools.DataTransfer">Передача данных</sys:String>

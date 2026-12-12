@@ -1565,6 +1565,7 @@
     <sys:String x:Key="L.Photos.Safety.Cancelled">Stopped ({0} of {1}). Selected: {2}.</sys:String>
     <sys:String x:Key="L.Photos.Safety.ReadyHint">Choose sensitivity and press Start. Everything runs locally.</sys:String>
     <sys:String x:Key="L.Photos.Safety.FlaggedBadge">Match: {0}%</sys:String>
+    <sys:String x:Key="L.Photos.Safety.PreparingModels">Preparing local models ({0}/{1}) — {2}%…</sys:String>
 
     <!-- Data Transfer tool -->
     <sys:String x:Key="L.Tools.DataTransfer">Data Transfer</sys:String>

@@ -56,6 +56,18 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.120",
+                    date: "13.12.2026",
+                    title: "Спецрежим в «Фото»: каскадный ансамбль из 3 локальных нейросетей",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "ФОТО",
+                            "Максимальная точность за счёт 3-модельного каскада (v320 + ViT-224 + v640m с TTA)",
+                            "Добавлен локальный ансамбль из трёх нейросетей: быстрый первичный отбор (v320.onnx + Vision Transformer vcls224.onnx) и глубокая перепроверка кандидатов моделью высокого разрешения v640m.onnx (640×640 с зеркальным проходом TTA). Дополнительные модели автоматически докачиваются один раз в кэш на ПК при первом запуске.")
+                    }),
+                new ReleaseNote(
                     version: "1.8.119",
                     date: "13.12.2026",
                     title: "Спецрежим в «Фото»: работа кнопок пака во время проверки и на паузе",
@@ -1428,6 +1440,18 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.120",
+                date: "12/13/2026",
+                title: "Photos special mode: 3-model local neural ensemble for maximum accuracy",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "PHOTOS",
+                        "Maximum accuracy via 3-model cascade (v320 + ViT-224 + v640m with flip TTA)",
+                        "Upgraded local analysis to a 3-model neural ensemble: fast dual screening (v320.onnx + Vision Transformer vcls224.onnx) followed by high-resolution v640m.onnx verification (640x640 with horizontal-flip TTA) on candidates. Extra models download once into local PC cache on first run.")
+                }),
             new ReleaseNote(
                 version: "1.8.119",
                 date: "12/13/2026",

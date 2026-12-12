@@ -18,6 +18,7 @@ public static class PhotoSafetyScannerTests
         TestSmoothCentralSkinRegionFlaggedInFallback();
         TestOnnxModelRejectsSolidBeigeAndBatchRunsFast();
         TestOnnxOutputSensitivityThresholds();
+        TestThreeModelEnsembleFusion();
         TestSettingsBlurDefaultsTrue();
     }
 
@@ -160,6 +161,36 @@ public static class PhotoSafetyScannerTests
         faceData[(4 + 1) * anchors + 2] = 0.99f;
         var faceTensor = new DenseTensor<float>(faceData, [1, 22, anchors]);
         AssertEqual(PhotoSafetyScannerService.EvaluateOnnxOutput(faceTensor, PhotoSafetySensitivity.Sensitive).IsFlagged, false, "High-confidence face detection is never flagged");
+    }
+
+    private static void TestThreeModelEnsembleFusion()
+    {
+        // Case 1: Borderline 640m (0.25) + corroborating ViT (porn=0.30) -> flagged on Balanced, rejected on Strict
+        var borderlineDet = new YoloScores(Primary: 0.25f, Buttocks: 0f, Covered: 0f, BestBoxAreaRatio: 0.1f);
+        var corroboratingVit = new VitScores(Drawings: 0.02f, Hentai: 0.01f, Neutral: 0.45f, Porn: 0.30f, Sexy: 0.22f);
+        AssertEqual(
+            PhotoSafetyScannerService.FuseEnsembleScores(borderlineDet, borderlineDet, corroboratingVit, PhotoSafetySensitivity.Balanced).IsFlagged,
+            true,
+            "3-model ensemble catches corroborated borderline frame on Balanced");
+        AssertEqual(
+            PhotoSafetyScannerService.FuseEnsembleScores(borderlineDet, borderlineDet, corroboratingVit, PhotoSafetySensitivity.Strict).IsFlagged,
+            false,
+            "Strict mode requires stronger agreement on borderline frame");
+
+        // Case 2: Whole-image ViT catches artistic/distant explicit frame (porn=0.72) even when YOLO missed (0.08)
+        var weakDet = new YoloScores(Primary: 0.08f, Buttocks: 0f, Covered: 0f, BestBoxAreaRatio: 0.02f);
+        var strongVit = new VitScores(Drawings: 0.01f, Hentai: 0.01f, Neutral: 0.12f, Porn: 0.72f, Sexy: 0.14f);
+        AssertEqual(
+            PhotoSafetyScannerService.FuseEnsembleScores(weakDet, weakDet, strongVit, PhotoSafetySensitivity.Balanced).IsFlagged,
+            true,
+            "ViT whole-image classifier rescues frame missed by YOLO on Balanced");
+
+        // Case 3: Everyday neutral photo (low YOLO, 97% neutral ViT) never flagged even on Sensitive
+        var neutralVit = new VitScores(Drawings: 0.01f, Hentai: 0.00f, Neutral: 0.97f, Porn: 0.01f, Sexy: 0.01f);
+        AssertEqual(
+            PhotoSafetyScannerService.FuseEnsembleScores(weakDet, null, neutralVit, PhotoSafetySensitivity.Sensitive).IsFlagged,
+            false,
+            "Everyday neutral photo is never flagged by 3-model ensemble");
     }
 
     private static void TestSettingsBlurDefaultsTrue()
