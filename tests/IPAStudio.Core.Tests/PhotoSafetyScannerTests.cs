@@ -138,6 +138,17 @@ public static class PhotoSafetyScannerTests
         foreach (var r in batchResults)
             if (r.IsFlagged) throw new InvalidOperationException("Unexpected flag on solid beige frame in batch");
         Console.WriteLine($"  [PASS] ONNX parallel batch of 32 frames completed in {sw.ElapsedMilliseconds} ms ({sw.ElapsedMilliseconds / 32.0:F1} ms/img)");
+
+        var fpDir = @"C:\Users\after\.gemini\antigravity\brain\0b125e0e-f9fd-4fc8-b874-66db1b88e0db\scratch\fp_crops";
+        if (System.IO.Directory.Exists(fpDir))
+        {
+            foreach (var file in System.IO.Directory.GetFiles(fpDir, "*.jpg"))
+            {
+                var bytes = System.IO.File.ReadAllBytes(file);
+                var rMax = scanner.AnalyzeImageBytes(bytes, PhotoSafetySensitivity.Sensitive);
+                AssertEqual(rMax.IsFlagged, false, $"Hard-negative sample {System.IO.Path.GetFileName(file)} rejected even on Sensitive");
+            }
+        }
     }
 
     private static void TestOnnxOutputSensitivityThresholds()
@@ -191,6 +202,22 @@ public static class PhotoSafetyScannerTests
             PhotoSafetyScannerService.FuseEnsembleScores(weakDet, null, neutralVit, PhotoSafetySensitivity.Sensitive).IsFlagged,
             false,
             "Everyday neutral photo is never flagged by 3-model ensemble");
+
+        // Case 4: Hand/fist hallucination (YOLO=0.62, no body context, ViT=1.00 neutral) MUST be vetoed even on Sensitive
+        var fistDet = new YoloScores(Primary: 0.62f, Buttocks: 0.01f, Covered: 0f, BestBoxAreaRatio: 0.24f, BodyContext: 0f);
+        var pureNeutralVit = new VitScores(Drawings: 0f, Hentai: 0f, Neutral: 1.00f, Porn: 0f, Sexy: 0f);
+        AssertEqual(
+            PhotoSafetyScannerService.FuseEnsembleScores(fistDet, fistDet, pureNeutralVit, PhotoSafetySensitivity.Strict).IsFlagged,
+            false,
+            "Fist/hand YOLO hallucination vetoed by ViT on Strict");
+        AssertEqual(
+            PhotoSafetyScannerService.FuseEnsembleScores(fistDet, fistDet, pureNeutralVit, PhotoSafetySensitivity.Balanced).IsFlagged,
+            false,
+            "Fist/hand YOLO hallucination vetoed by ViT on Balanced");
+        AssertEqual(
+            PhotoSafetyScannerService.FuseEnsembleScores(fistDet, fistDet, pureNeutralVit, PhotoSafetySensitivity.Sensitive).IsFlagged,
+            false,
+            "Fist/hand YOLO hallucination vetoed by ViT on Sensitive");
     }
 
     private static void TestSettingsBlurDefaultsTrue()

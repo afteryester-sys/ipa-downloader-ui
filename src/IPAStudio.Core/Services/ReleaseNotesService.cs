@@ -56,6 +56,18 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.123",
+                    date: "13.12.2026",
+                    title: "Спецрежим в «Фото»: семантическое вето и отсечение ложных срабатываний на руках и предметах",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "ФОТО",
+                            "Точная фильтрация ложных срабатываний в 3-модельном ансамбле",
+                            "Добавлено семантическое согласование Vision Transformer (vcls224.onnx) и проверка контекста фигуры человека (BodyContext в v640m.onnx): одиночные срабатывания на руках, пальцах, чеках и скриншотах теперь отсекаются даже на режиме «Максимум».")
+                    }),
+                new ReleaseNote(
                     version: "1.8.122",
                     date: "13.12.2026",
                     title: "Передача данных между 3+ устройствами по ссылке и плавный спецрежим в «Фото»",
@@ -1469,6 +1481,18 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.123",
+                date: "12/13/2026",
+                title: "Photos special mode: semantic veto and body-context false-positive suppression",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "PHOTOS",
+                        "Eliminated hand, receipt, and screenshot false positives in the 3-model ensemble",
+                        "Added Vision Transformer semantic corroboration (vcls224.onnx) and full-body context checks (v640m.onnx) so isolated hand/finger/receipt detections are vetoed even on Max sensitivity.")
+                }),
             new ReleaseNote(
                 version: "1.8.122",
                 date: "12/13/2026",

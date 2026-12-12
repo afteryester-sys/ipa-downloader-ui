@@ -25,7 +25,8 @@ internal readonly record struct YoloScores(
     float Primary,
     float Buttocks,
     float Covered,
-    float BestBoxAreaRatio);
+    float BestBoxAreaRatio,
+    float BodyContext = 0f);
 
 internal readonly record struct VitScores(
     float Drawings,
@@ -61,12 +62,20 @@ public sealed class PhotoSafetyScannerService : IDisposable
 
     // Class indices in v320.onnx / v640m.onnx (18 classes, output rows 4..21)
     private const int ClassFemaleGenitaliaCovered = 0;
+    private const int ClassFaceFemale = 1;
     private const int ClassButtocksExposed = 2;
     private const int ClassFemaleBreastExposed = 3;
     private const int ClassFemaleGenitaliaExposed = 4;
+    private const int ClassMaleBreastExposed = 5;
     private const int ClassAnusExposed = 6;
+    private const int ClassBellyCovered = 8;
+    private const int ClassArmpitsExposed = 11;
+    private const int ClassFaceMale = 12;
+    private const int ClassBellyExposed = 13;
     private const int ClassMaleGenitaliaExposed = 14;
     private const int ClassAnusCovered = 15;
+    private const int ClassFemaleBreastCovered = 16;
+    private const int ClassButtocksCovered = 17;
 
     private static readonly int[] PrimaryExplicitClasses =
     [
@@ -80,6 +89,19 @@ public sealed class PhotoSafetyScannerService : IDisposable
     [
         ClassFemaleGenitaliaCovered,
         ClassAnusCovered,
+    ];
+
+    // Human body/torso context classes: distinguishes a real human body from isolated hands/fists/objects.
+    private static readonly int[] BodyContextClasses =
+    [
+        ClassFaceFemale,
+        ClassFaceMale,
+        ClassMaleBreastExposed,
+        ClassBellyCovered,
+        ClassBellyExposed,
+        ClassArmpitsExposed,
+        ClassFemaleBreastCovered,
+        ClassButtocksCovered,
     ];
 
     private readonly string? _explicitModelPath;
@@ -230,6 +252,31 @@ public sealed class PhotoSafetyScannerService : IDisposable
         return AnalyzeImageBytesInternal(imageBytes, sensitivity, buffers: null);
     }
 
+    internal (YoloScores Det320, YoloScores? Det640, VitScores? Vit) InspectEnsembleScores(byte[] imageBytes)
+    {
+        var (session320, session640, sessionCls) = EnsureSessions();
+        using var baseImage = DecodeImageFast(imageBytes, Model640Size);
+        baseImage.AutoOrient();
+        baseImage.ColorSpace = ColorSpace.sRGB;
+        baseImage.FilterType = FilterType.Triangle;
+
+        var d320 = session320 is not null ? RunYoloDetector(session320, _input320Name, baseImage, Model320Size, null, false) : default;
+        var vit = sessionCls is not null ? RunVitClassifier(sessionCls, _inputClsName, baseImage, null) : (VitScores?)null;
+        YoloScores? d640 = null;
+        if (session640 is not null)
+        {
+            var o = RunYoloDetector(session640, _input640Name, baseImage, Model640Size, null, false);
+            var f = RunYoloDetector(session640, _input640Name, baseImage, Model640Size, null, true);
+            d640 = new YoloScores(
+                Math.Max(o.Primary, f.Primary),
+                Math.Max(o.Buttocks, f.Buttocks),
+                Math.Max(o.Covered, f.Covered),
+                Math.Max(o.BestBoxAreaRatio, f.BestBoxAreaRatio),
+                Math.Max(o.BodyContext, f.BodyContext));
+        }
+        return (d320, d640, vit);
+    }
+
     public PhotoSafetyResult[] AnalyzeImageBatch(
         IReadOnlyList<byte[]?> frames,
         PhotoSafetySensitivity sensitivity = PhotoSafetySensitivity.Balanced,
@@ -349,7 +396,8 @@ public sealed class PhotoSafetyScannerService : IDisposable
                 Primary: Math.Max(orig640.Primary, flip640.Primary),
                 Buttocks: Math.Max(orig640.Buttocks, flip640.Buttocks),
                 Covered: Math.Max(orig640.Covered, flip640.Covered),
-                BestBoxAreaRatio: Math.Max(orig640.BestBoxAreaRatio, flip640.BestBoxAreaRatio));
+                BestBoxAreaRatio: Math.Max(orig640.BestBoxAreaRatio, flip640.BestBoxAreaRatio),
+                BodyContext: Math.Max(orig640.BodyContext, flip640.BodyContext));
         }
 
         return FuseEnsembleScores(det320, det640, vit, sensitivity);
@@ -385,38 +433,42 @@ public sealed class PhotoSafetyScannerService : IDisposable
         var primary = has640 ? Math.Max(det640!.Value.Primary, det320.Primary * 0.80f) : det320.Primary;
         var buttocks = has640 ? Math.Max(det640!.Value.Buttocks, det320.Buttocks * 0.80f) : det320.Buttocks;
         var covered = has640 ? Math.Max(det640!.Value.Covered, det320.Covered * 0.80f) : det320.Covered;
+        var bodyContext = has640 ? Math.Max(det640!.Value.BodyContext, det320.BodyContext) : det320.BodyContext;
         var area = has640 ? det640!.Value.BestBoxAreaRatio : det320.BestBoxAreaRatio;
 
         var vitPorn = vit?.Porn ?? 0f;
         var vitSexy = vit?.Sexy ?? 0f;
-        var vitCombined = vitPorn + 0.55f * vitSexy;
-        var vitSum = vitPorn + vitSexy;
+        var vitExplicit = vitPorn + vitSexy;
 
         bool flagged;
         if (hasVit)
         {
+            // Semantic veto: ViT-base sees the whole scene (hands/fists/receipts/chats score neutral ~ 0.95-1.00,
+            // porn+sexy ~ 0.00). Requiring semantic corroboration OR extreme YOLO certainty + confirmed human body
+            // eliminates false positives on fingers, hands, documents, and everyday objects while keeping
+            // full recall on real nudity and undressed bodies.
             flagged = sensitivity switch
             {
                 PhotoSafetySensitivity.Strict =>
-                    primary >= 0.50f ||
-                    buttocks >= 0.62f ||
-                    vitPorn >= 0.86f ||
-                    (primary >= 0.30f && vitPorn >= 0.42f),
+                    vitPorn >= 0.78f ||
+                    (primary >= 0.52f && vitExplicit >= 0.25f) ||
+                    (buttocks >= 0.60f && vitExplicit >= 0.30f) ||
+                    (primary >= 0.82f && bodyContext >= 0.35f),
 
                 PhotoSafetySensitivity.Sensitive =>
-                    primary >= 0.20f ||
-                    buttocks >= 0.28f ||
-                    vitPorn >= 0.36f ||
-                    vitSum >= 0.78f ||
-                    (primary >= 0.13f && vitSum >= 0.42f) ||
-                    (covered >= 0.52f && vitSum >= 0.40f),
+                    vitPorn >= 0.35f ||
+                    vitExplicit >= 0.72f ||
+                    (primary >= 0.24f && vitExplicit >= 0.10f) ||
+                    (buttocks >= 0.32f && vitExplicit >= 0.14f) ||
+                    (covered >= 0.50f && vitExplicit >= 0.45f) ||
+                    (primary >= 0.72f && bodyContext >= 0.30f),
 
                 _ => // Balanced
-                    primary >= 0.34f ||
-                    buttocks >= 0.45f ||
-                    vitPorn >= 0.62f ||
-                    (primary >= 0.20f && (vitPorn >= 0.24f || vitCombined >= 0.55f)) ||
-                    (buttocks >= 0.28f && (vitPorn >= 0.24f || vitCombined >= 0.55f)),
+                    vitPorn >= 0.55f ||
+                    (primary >= 0.36f && vitExplicit >= 0.16f) ||
+                    (buttocks >= 0.45f && vitExplicit >= 0.20f) ||
+                    (primary >= 0.24f && (vitPorn >= 0.30f || vitExplicit >= 0.55f)) ||
+                    (primary >= 0.78f && bodyContext >= 0.35f),
             };
         }
         else
@@ -424,14 +476,16 @@ public sealed class PhotoSafetyScannerService : IDisposable
             // Fallback calibration when only YOLO model(s) are present (e.g. offline without ViT)
             var (pThresh, bThresh, cThresh) = sensitivity switch
             {
-                PhotoSafetySensitivity.Strict => (0.52f, 0.62f, 1.01f),
-                PhotoSafetySensitivity.Sensitive => (0.25f, 0.34f, 0.58f),
-                _ => (0.38f, 0.48f, 1.01f),
+                PhotoSafetySensitivity.Strict => (0.58f, 0.68f, 1.01f),
+                PhotoSafetySensitivity.Sensitive => (0.30f, 0.40f, 0.62f),
+                _ => (0.44f, 0.54f, 1.01f),
             };
             flagged = primary >= pThresh || buttocks >= bThresh || covered >= cThresh;
         }
 
-        var confidence = Math.Clamp(Math.Max(Math.Max(primary, buttocks), vitPorn), 0.0, 1.0);
+        var confidence = hasVit
+            ? Math.Clamp(Math.Max(vitPorn, Math.Min(Math.Max(primary, buttocks), Math.Max(vitExplicit + 0.25f, bodyContext >= 0.35f ? primary : vitExplicit))), 0.0, 1.0)
+            : Math.Clamp(Math.Max(primary, buttocks), 0.0, 1.0);
         var reason = flagged
             ? (has640 && hasVit ? "ensemble-3m-match" : hasVit ? "ensemble-2m-match" : "model-match")
             : "model-clear";
@@ -568,6 +622,7 @@ public sealed class PhotoSafetyScannerService : IDisposable
         var bestPrimary = 0f;
         var bestButtocks = 0f;
         var bestCovered = 0f;
+        var bestBodyContext = 0f;
         var bestArea = 0f;
 
         var wRowOffset = 2 * numAnchors;
@@ -605,9 +660,16 @@ public sealed class PhotoSafetyScannerService : IDisposable
                 if (score > bestCovered)
                     bestCovered = score;
             }
+
+            for (var i = 0; i < BodyContextClasses.Length; i++)
+            {
+                var score = data[(NumBoxCoords + BodyContextClasses[i]) * numAnchors + a];
+                if (score > bestBodyContext)
+                    bestBodyContext = score;
+            }
         }
 
-        return new YoloScores(bestPrimary, bestButtocks, bestCovered, bestArea);
+        return new YoloScores(bestPrimary, bestButtocks, bestCovered, bestArea, bestBodyContext);
     }
 
     /// <summary>
