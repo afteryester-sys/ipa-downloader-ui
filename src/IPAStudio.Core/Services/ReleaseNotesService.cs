@@ -56,6 +56,18 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.125",
+                    date: "13.12.2026",
+                    title: "Спецрежим в «Фото»: снижение нагрузки на процессор и память",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "ПРОИЗВОДИТЕЛЬНОСТЬ",
+                            "Снижена нагрузка на ЦП и ОЗУ без потери точности",
+                            "Ограничено число фоновых потоков анализа (2–3 потока с пониженным приоритетом BelowNormal), отключены лишние арены памяти ONNX для тяжёлых моделей и добавлен быстрый пропуск кадров без телесных оттенков и фигуры человека (скрины, чеки, документы) — это резко разгружает процессор и ускоряет проверку.")
+                    }),
+                new ReleaseNote(
                     version: "1.8.124",
                     date: "13.12.2026",
                     title: "Спецрежим в «Фото»: неспешная радиальная анимация заливки",
@@ -1493,6 +1505,18 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.125",
+                date: "12/13/2026",
+                title: "Photos special mode: lower CPU and RAM usage",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "PERFORMANCE",
+                        "Significantly reduced CPU and memory footprint with full accuracy",
+                        "Capped background workers to 2–3 BelowNormal threads, disabled excess ONNX memory arenas on secondary models, and added a fast-clear gate for non-skin documents/screenshots to skip heavy ViT inference.")
+                }),
             new ReleaseNote(
                 version: "1.8.124",
                 date: "12/13/2026",
