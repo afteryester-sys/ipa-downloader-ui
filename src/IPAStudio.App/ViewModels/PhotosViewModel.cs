@@ -626,6 +626,7 @@ public sealed partial class PhotosViewModel : ObservableObject, IPageAware
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSafetyResults))]
+    [NotifyPropertyChangedFor(nameof(CanActOnSafetyPack))]
     [NotifyPropertyChangedFor(nameof(SafetyOpenPackLabel))]
     [NotifyCanExecuteChangedFor(nameof(OpenSafetyPackCommand))]
     [NotifyCanExecuteChangedFor(nameof(ExportSafetyPackCommand))]
@@ -2554,6 +2555,8 @@ public sealed partial class PhotosViewModel : ObservableObject, IPageAware
         if (!IsSafetyScanning || IsSafetyPaused) return;
         _safetyPauseGate.Reset();
         IsSafetyPaused = true;
+        if (SafetyFlaggedCount > 0)
+            EnsureSafetyPackAlbum();
     }
 
     [RelayCommand(CanExecute = nameof(CanResumeSafetyScan))]
@@ -2704,6 +2707,7 @@ public sealed partial class PhotosViewModel : ObservableObject, IPageAware
                     ct).ConfigureAwait(true);
 
                 var blurActive = ShouldBlurFlagged;
+                var newlyFlagged = 0;
                 for (var i = 0; i < batch.Count; i++)
                 {
                     var row = batch[i];
@@ -2715,7 +2719,14 @@ public sealed partial class PhotosViewModel : ObservableObject, IPageAware
                         row.SafetyScorePercent = (int)Math.Round(res.Confidence * 100);
                         row.ShouldBlurPreview = blurActive;
                         SafetyFlaggedCount++;
+                        newlyFlagged++;
                     }
+                }
+                if (newlyFlagged > 0)
+                {
+                    EnsureSafetyPackAlbum();
+                    if (CurrentAlbum?.IsSafetyPack == true)
+                        PhotosView.Refresh();
                 }
                 SafetyStatusText = Loc.Format("L.Photos.Safety.Progress", SafetyScannedCount, SafetyTotalCount, SafetyFlaggedCount);
             }
@@ -2745,18 +2756,43 @@ public sealed partial class PhotosViewModel : ObservableObject, IPageAware
         }
     }
 
+    private PhotoAlbumViewModel? EnsureSafetyPackAlbum()
+    {
+        if (!IsSafetyUnlocked) return null;
+        var flagged = Photos.Where(p => p.IsSafetyFlagged).ToList();
+        if (flagged.Count == 0) return null;
+
+        var pack = MediaAlbums.FirstOrDefault(a => a.IsSafetyPack);
+        if (pack is null)
+        {
+            pack = new PhotoAlbumViewModel(
+                Loc.Get("L.Photos.Safety.PackTitle"),
+                static p => p.IsSafetyFlagged,
+                isSafetyPack: true);
+            var insertIdx = Math.Min(1, MediaAlbums.Count);
+            MediaAlbums.Insert(insertIdx, pack);
+        }
+
+        pack.Count = flagged.Count;
+        pack.CoverItem ??= flagged.FirstOrDefault(p => !p.IsVideo) ?? flagged[0];
+        return pack;
+    }
+
     [RelayCommand(CanExecute = nameof(HasSafetyResults))]
     private void OpenSafetyPack()
     {
-        var pack = MediaAlbums.FirstOrDefault(a => a.IsSafetyPack);
+        var pack = EnsureSafetyPackAlbum();
         if (pack is null) return;
         OpenAlbum(pack);
+        PhotosView.Refresh();
     }
 
     [RelayCommand(CanExecute = nameof(CanActOnSafetyPack))]
     private async Task ExportSafetyPackAsync()
     {
         if (_device is null || IsTransferring) return;
+        if (IsSafetyScanning && !IsSafetyPaused)
+            PauseSafetyScan();
 
         var items = Photos.Where(p => p.IsSafetyFlagged).Select(p => p.Item).ToList();
         if (items.Count == 0) return;
@@ -2776,6 +2812,8 @@ public sealed partial class PhotosViewModel : ObservableObject, IPageAware
     private async Task DeleteSafetyPackAsync()
     {
         if (_device is null || IsTransferring) return;
+        if (IsSafetyScanning && !IsSafetyPaused)
+            PauseSafetyScan();
 
         var flaggedRows = Photos.Where(p => p.IsSafetyFlagged).ToList();
         if (flaggedRows.Count == 0) return;

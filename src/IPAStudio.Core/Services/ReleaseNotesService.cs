@@ -56,6 +56,18 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.119",
+                    date: "13.12.2026",
+                    title: "Спецрежим в «Фото»: работа кнопок пака во время проверки и на паузе",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "ФОТО",
+                            "Кнопка «Открыть пак» и действия с паком работают в любой момент",
+                            "Пак «Отобранное» теперь создаётся и обновляется в реальном времени по мере нахождения кадров — его можно открыть, снять блюр, скопировать на ПК или удалить прямо во время проверки или на паузе.")
+                    }),
+                new ReleaseNote(
                     version: "1.8.118",
                     date: "13.12.2026",
                     title: "Новый инструмент «Передача данных» (локальный веб-сервер и ПК ↔ ПК через интернет)",
@@ -1416,6 +1428,18 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.119",
+                date: "12/13/2026",
+                title: "Photos special mode: live pack actions during scan and pause",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "PHOTOS",
+                        "Open pack and pack actions now work at any time",
+                        "The Selected pack is now created and updated live as items are found, so you can open it, toggle blur, copy to PC, or delete during scanning or while paused.")
+                }),
             new ReleaseNote(
                 version: "1.8.118",
                 date: "12/13/2026",
