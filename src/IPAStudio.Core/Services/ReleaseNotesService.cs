@@ -56,6 +56,18 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.124",
+                    date: "13.12.2026",
+                    title: "Спецрежим в «Фото»: неспешная радиальная анимация заливки",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "ФОТО",
+                            "Плавная волна заполнения при переходе в спецрежим",
+                            "Переработана анимация фона: теперь красный градиент мягко и неспешно разливается по экрану от кнопки в шапке (1.35 с), а панель управления плавно выезжает вслед за волной.")
+                    }),
+                new ReleaseNote(
                     version: "1.8.123",
                     date: "13.12.2026",
                     title: "Спецрежим в «Фото»: семантическое вето и отсечение ложных срабатываний на руках и предметах",
@@ -1481,6 +1493,18 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.124",
+                date: "12/13/2026",
+                title: "Photos special mode: smooth unhurried radial fill transition",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "PHOTOS",
+                        "Unhurried radial crimson fill animation",
+                        "Reworked the special mode entrance so a smooth radial crimson wave expands slowly (1.35s) from the header button across the screen, followed gently by the controls panel.")
+                }),
             new ReleaseNote(
                 version: "1.8.123",
                 date: "12/13/2026",

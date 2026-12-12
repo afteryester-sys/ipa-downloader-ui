@@ -430,14 +430,15 @@
     </UserControl.Resources>
 
     <Grid>
-        <!-- Smooth full-page crimson atmospheric wash when Special Mode is active -->
+        <!-- Slow, organic radial crimson wave expanding from the top-right special mode button -->
         <Border IsHitTestVisible="False" Opacity="0">
             <Border.Background>
-                <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
-                    <GradientStop Color="#22DC2626" Offset="0.0" />
-                    <GradientStop Color="#10DC2626" Offset="0.45" />
-                    <GradientStop Color="#06DC2626" Offset="1.0" />
-                </LinearGradientBrush>
+                <RadialGradientBrush Center="0.88,0.06" GradientOrigin="0.88,0.06" RadiusX="0.01" RadiusY="0.01">
+                    <GradientStop Color="#38DC2626" Offset="0.0" />
+                    <GradientStop Color="#22DC2626" Offset="0.55" />
+                    <GradientStop Color="#12DC2626" Offset="0.88" />
+                    <GradientStop Color="#00DC2626" Offset="1.0" />
+                </RadialGradientBrush>
             </Border.Background>
             <Border.Style>
                 <Style TargetType="Border">
@@ -446,9 +447,19 @@
                             <DataTrigger.EnterActions>
                                 <BeginStoryboard>
                                     <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.45">
+                                        <DoubleAnimation Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:1.10">
                                             <DoubleAnimation.EasingFunction>
-                                                <CubicEase EasingMode="EaseOut" />
+                                                <CubicEase EasingMode="EaseInOut" />
+                                            </DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
+                                        <DoubleAnimation Storyboard.TargetProperty="(Border.Background).(RadialGradientBrush.RadiusX)" From="0.01" To="1.55" Duration="0:0:1.35">
+                                            <DoubleAnimation.EasingFunction>
+                                                <CubicEase EasingMode="EaseInOut" />
+                                            </DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
+                                        <DoubleAnimation Storyboard.TargetProperty="(Border.Background).(RadialGradientBrush.RadiusY)" From="0.01" To="1.55" Duration="0:0:1.35">
+                                            <DoubleAnimation.EasingFunction>
+                                                <CubicEase EasingMode="EaseInOut" />
                                             </DoubleAnimation.EasingFunction>
                                         </DoubleAnimation>
                                     </Storyboard>
@@ -457,9 +468,19 @@
                             <DataTrigger.ExitActions>
                                 <BeginStoryboard>
                                     <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.30">
+                                        <DoubleAnimation Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.70">
                                             <DoubleAnimation.EasingFunction>
-                                                <CubicEase EasingMode="EaseIn" />
+                                                <CubicEase EasingMode="EaseInOut" />
+                                            </DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
+                                        <DoubleAnimation Storyboard.TargetProperty="(Border.Background).(RadialGradientBrush.RadiusX)" To="0.01" Duration="0:0:0.75">
+                                            <DoubleAnimation.EasingFunction>
+                                                <CubicEase EasingMode="EaseInOut" />
+                                            </DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
+                                        <DoubleAnimation Storyboard.TargetProperty="(Border.Background).(RadialGradientBrush.RadiusY)" To="0.01" Duration="0:0:0.75">
+                                            <DoubleAnimation.EasingFunction>
+                                                <CubicEase EasingMode="EaseInOut" />
                                             </DoubleAnimation.EasingFunction>
                                         </DoubleAnimation>
                                     </Storyboard>
@@ -471,12 +492,12 @@
             </Border.Style>
         </Border>
 
-        <!-- Refined top crimson hairline accent that glides in from center -->
+        <!-- Refined top crimson hairline accent that glides smoothly across the top edge -->
         <Border Height="2" VerticalAlignment="Top" IsHitTestVisible="False"
                 Background="{StaticResource Brush.Crimson}" Opacity="0"
-                RenderTransformOrigin="0.5,0.5">
+                RenderTransformOrigin="0.9,0.5">
             <Border.RenderTransform>
-                <ScaleTransform ScaleX="0.2" ScaleY="1" />
+                <ScaleTransform ScaleX="0.05" ScaleY="1" />
             </Border.RenderTransform>
             <Border.Style>
                 <Style TargetType="Border">
@@ -485,11 +506,11 @@
                             <DataTrigger.EnterActions>
                                 <BeginStoryboard>
                                     <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetProperty="Opacity" To="0.9" Duration="0:0:0.35">
-                                            <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+                                        <DoubleAnimation Storyboard.TargetProperty="Opacity" To="0.9" Duration="0:0:0.85">
+                                            <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseInOut" /></DoubleAnimation.EasingFunction>
                                         </DoubleAnimation>
-                                        <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1" Duration="0:0:0.42">
-                                            <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+                                        <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" From="0.05" To="1" Duration="0:0:1.05">
+                                            <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseInOut" /></DoubleAnimation.EasingFunction>
                                         </DoubleAnimation>
                                     </Storyboard>
                                 </BeginStoryboard>
@@ -497,8 +518,8 @@
                             <DataTrigger.ExitActions>
                                 <BeginStoryboard>
                                     <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.25" />
-                                        <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="0.2" Duration="0:0:0.25" />
+                                        <DoubleAnimation Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.55" />
+                                        <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="0.05" Duration="0:0:0.55" />
                                     </Storyboard>
                                 </BeginStoryboard>
                             </DataTrigger.ExitActions>
@@ -736,16 +757,16 @@
                                 <DataTrigger.EnterActions>
                                     <BeginStoryboard>
                                         <Storyboard>
-                                            <DoubleAnimation Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.32">
+                                            <DoubleAnimation Storyboard.TargetProperty="Opacity" From="0" To="1" BeginTime="0:0:0.15" Duration="0:0:0.65">
                                                 <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
                                             </DoubleAnimation>
-                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[1].(TranslateTransform.Y)" From="-12" To="0" Duration="0:0:0.32">
+                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[1].(TranslateTransform.Y)" From="-14" To="0" BeginTime="0:0:0.15" Duration="0:0:0.65">
                                                 <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
                                             </DoubleAnimation>
-                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[0].(ScaleTransform.ScaleX)" From="0.985" To="1" Duration="0:0:0.32">
+                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[0].(ScaleTransform.ScaleX)" From="0.98" To="1" BeginTime="0:0:0.15" Duration="0:0:0.65">
                                                 <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
                                             </DoubleAnimation>
-                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[0].(ScaleTransform.ScaleY)" From="0.985" To="1" Duration="0:0:0.32">
+                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[0].(ScaleTransform.ScaleY)" From="0.98" To="1" BeginTime="0:0:0.15" Duration="0:0:0.65">
                                                 <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
                                             </DoubleAnimation>
                                         </Storyboard>
