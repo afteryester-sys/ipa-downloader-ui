@@ -303,6 +303,9 @@ public sealed partial class DevicesViewModel : ObservableObject, IPageAware
     private void OpenStatistics() => _navigator?.GoTo(Page.Statistics);
 
     [RelayCommand]
+    private void OpenDataTransfer() => _navigator?.GoTo(Page.DataTransfer);
+
+    [RelayCommand]
     private void SignIn() => _navigator?.GoTo(Page.Login);
 
     [RelayCommand]

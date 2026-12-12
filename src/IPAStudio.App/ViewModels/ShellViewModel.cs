@@ -59,6 +59,9 @@ public enum Page
 
     /// <summary>Batch media converter for HEIC, video, and Live Photos.</summary>
     MediaConverter,
+
+    /// <summary>Local web server and Internet PC-to-PC data transfer hub.</summary>
+    DataTransfer,
 }
 
 /// <summary>Simple page-based navigation used by all viewmodels.</summary>
@@ -557,6 +560,7 @@ public sealed partial class ShellViewModel : ObservableObject, INavigator
             Page.Firmware => Resolve<FirmwareViewModel>(),
             Page.Statistics => Resolve<StatisticsViewModel>(),
             Page.MediaConverter => Resolve<MediaConverterViewModel>(),
+            Page.DataTransfer => Resolve<DataTransferViewModel>(),
             _ => CurrentViewModel,
         };
 

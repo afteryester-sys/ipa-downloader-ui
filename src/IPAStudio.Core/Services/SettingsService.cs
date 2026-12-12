@@ -323,6 +323,12 @@ public sealed class AppSettings
     /// </summary>
     public bool BlurFlaggedPhotos { get; set; } = true;
 
+    /// <summary>Display name chosen by the user for PC-to-PC data transfer.</summary>
+    public string TransferDeviceName { get; set; } = string.Empty;
+
+    /// <summary>Destination folder for files received via the Data Transfer tool.</summary>
+    public string TransferDownloadFolder { get; set; } = string.Empty;
+
     /// <summary>
     /// Standalone Media Converter: last selected source folder or path.
     /// </summary>

@@ -36,6 +36,9 @@ public static class Program
             Console.WriteLine("\n--- PhotoSafetyScannerTests ---");
             PhotoSafetyScannerTests.RunAll();
 
+            Console.WriteLine("\n--- DataTransferTests ---");
+            DataTransferTests.RunAll();
+
             Console.WriteLine("\n[ALL C# TESTS PASSED SUCCESSFULLY]");
             return 0;
         }

@@ -56,6 +56,23 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.118",
+                    date: "13.12.2026",
+                    title: "Новый инструмент «Передача данных» (локальный веб-сервер и ПК ↔ ПК через интернет)",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Feature,
+                            "ПЕРЕДАЧА ДАННЫХ",
+                            "Локальный веб-сервер с QR-кодом",
+                            "Запускайте встроенный веб-сервер в один клик — любое устройство в вашей Wi-Fi / LAN сети открывает сайт для быстрой отправки и скачивания файлов с прогрессом и скоростью."),
+                        new ReleaseItem(
+                            ReleaseCategory.Feature,
+                            "ПЕРЕДАЧА ДАННЫХ",
+                            "Прямой обмен между ПК через интернет по 8-значному коду",
+                            "Задайте имя компьютера, введите код второго ПК, подтвердите подключение по имени устройства — и передавайте любые файлы напрямую (TCP / зашифрованный канал AES-256) с отображением прогресса.")
+                    }),
+                new ReleaseNote(
                     version: "1.8.117",
                     date: "13.12.2026",
                     title: "Спецрежим в «Фото»: локальная мини-нейросеть и ускорение работы",
@@ -1399,6 +1416,23 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.118",
+                date: "12/13/2026",
+                title: "New Data Transfer tool (Local Web Server & Internet PC-to-PC)",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Feature,
+                        "DATA TRANSFER",
+                        "Local network web server with QR code",
+                        "Start a built-in web server in one click — any device on your Wi-Fi / LAN can open the page to upload and download files with live progress and speed."),
+                    new ReleaseItem(
+                        ReleaseCategory.Feature,
+                        "DATA TRANSFER",
+                        "Internet PC-to-PC transfer with 8-digit pairing code",
+                        "Set your PC name, connect via an 8-digit code with explicit confirmation on the remote PC, and transfer files directly (TCP / AES-256 encrypted stream) with real-time progress.")
+                }),
             new ReleaseNote(
                 version: "1.8.117",
                 date: "12/13/2026",
