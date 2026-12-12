@@ -56,6 +56,18 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.121",
+                    date: "13.12.2026",
+                    title: "Панель инструментов в один аккуратный ряд",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "ИНТЕРФЕЙС",
+                            "Компактное расположение всех 7 кнопок инструментов в одну строку",
+                            "Все кнопки инструментов на главном экране теперь выровнены в один ровный ряд без пустой ячейки, с аккуратными отступами и всплывающими подсказками.")
+                    }),
+                new ReleaseNote(
                     version: "1.8.120",
                     date: "13.12.2026",
                     title: "Спецрежим в «Фото»: каскадный ансамбль из 3 локальных нейросетей",
@@ -1440,6 +1452,18 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.121",
+                date: "12/13/2026",
+                title: "Single-row tools bar layout",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "UI",
+                        "All 7 tool cards aligned in one clean row",
+                        "Refined tool card spacing, icon size, and typography so all 7 home toolbar buttons sit in a single balanced row with tooltips.")
+                }),
             new ReleaseNote(
                 version: "1.8.120",
                 date: "12/13/2026",
