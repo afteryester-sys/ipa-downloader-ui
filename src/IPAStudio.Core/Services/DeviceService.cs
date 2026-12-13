@@ -255,26 +255,32 @@ public sealed class DeviceService : IAsyncDisposable
 
         if (wantNetwork)
         {
-            var both = await _runner
-                .RunAsync(_tools.IdeviceIdPath, new[] { "-l", "-n" }, quiet: quiet, ct: ct)
+            var both = await RunToolAsync(
+                _tools.IdeviceIdPath, new[] { "-l", "-n" }, ct, timeoutSeconds: 5, quiet: quiet)
                 .ConfigureAwait(false);
 
-            if (both.Success)
+            if (both is { Success: true })
                 return (ParseDeviceList(both.StdOut, annotated: true), true);
 
             // An idevice_id predating network support rejects -n outright and exits with a
             // usage error. Falling back keeps such an install working over USB instead of
             // showing no devices at all, which is how this would otherwise fail.
-            if (!_networkUnsupportedLogged)
+            if (both is not null && !_networkUnsupportedLogged)
             {
                 _networkUnsupportedLogged = true;
                 AppLog.Warn("idevice_id rejected -n, so this build cannot see network devices; using USB only");
             }
         }
 
-        var usbOnly = await _runner
-            .RunAsync(_tools.IdeviceIdPath, new[] { "-l" }, quiet: quiet, ct: ct)
+        var usbOnly = await RunToolAsync(
+            _tools.IdeviceIdPath, new[] { "-l" }, ct, timeoutSeconds: 5, quiet: quiet)
             .ConfigureAwait(false);
+
+        if (usbOnly is null)
+        {
+            AppLog.Warn("idevice_id timed out after 5s (Apple Mobile Device Service / USB busy); retrying next poll.");
+            return null;
+        }
 
         // The exit code used to be ignored here, and that was the bug behind devices that
         // "randomly drop and have to be re-plugged": when idevice_id failed — usbmuxd busy,
@@ -1174,7 +1180,7 @@ public sealed class DeviceService : IAsyncDisposable
         var result = await RunToolAsync(
             _tools.IdeviceInfoPath,
             DeviceTransport.TargetArgs(udid, "-q", "com.apple.mobile.battery", "-k", "BatteryCurrentCapacity"),
-            ct, quiet: quiet).ConfigureAwait(false);
+            ct, timeoutSeconds: 5, quiet: quiet).ConfigureAwait(false);
         return result is not null && int.TryParse(result.StdOut.Trim(), out var level) ? level : -1;
     }
 

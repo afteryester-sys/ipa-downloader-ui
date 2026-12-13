@@ -56,6 +56,28 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.126",
+                    date: "14.12.2026",
+                    title: "Исправление соединения ПК ↔ ПК, защита от зависания USB и ускорение спецрежима",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "ПЕРЕДАЧА ДАННЫХ",
+                            "Исправлено соединение между двумя ПК по 8-значному коду",
+                            "Убран неподдерживаемый параметр SSE-подписки (?since=now), из-за которого второй ПК не получал входящий запрос, и добавлено ожидание открытия канала перед отправкой приветствия."),
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "УСТРОЙСТВА",
+                            "Защита от зависания определения USB-подключения и отключения",
+                            "Добавлен жёсткий таймаут (5 с) на вызовы idevice_id и чтение батареи в DeviceService — если служба Apple Mobile Device Service / USB подвисает при выдёргивании кабеля, цикл опроса больше не замирает на минуты."),
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "ФОТО",
+                            "Ускорение и повышение точности локального ансамбля в спецрежиме",
+                            "Кадры больше не декодируются и не клонируются в 640×640 заранее (только для реальных кандидатов), пропуск v640m при 92%+ нейтральности ViT и обновлённые пороги ансамбля ускорили проверку и улучшили полноту.")
+                    }),
+                new ReleaseNote(
                     version: "1.8.125",
                     date: "13.12.2026",
                     title: "Спецрежим в «Фото»: снижение нагрузки на процессор и память",
@@ -1505,6 +1527,28 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.126",
+                date: "12/14/2026",
+                title: "PC-to-PC connection fix, USB hang protection, and faster Photos ensemble",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "DATA TRANSFER",
+                        "Fixed 8-digit code connection between two PCs",
+                        "Removed the unsupported '?since=now' SSE query parameter that caused the receiving PC to miss incoming requests, and synchronized SSE open before sending HELLO/ACCEPT."),
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "DEVICES",
+                        "Prevented USB connect/disconnect polling freezes",
+                        "Added a hard 5-second timeout to idevice_id and battery polling in DeviceService so a stalled Apple Mobile Device Service call can never freeze device detection."),
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "PHOTOS",
+                        "Faster and more accurate 3-model local ensemble",
+                        "Decoded Stage 1 frames directly at 320px without extra clones, skipped heavy 640x640 passes on high-confidence neutral frames, and refined ensemble recall thresholds.")
+                }),
             new ReleaseNote(
                 version: "1.8.125",
                 date: "12/13/2026",

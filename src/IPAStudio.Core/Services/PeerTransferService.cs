@@ -168,7 +168,7 @@ public sealed class PeerTransferService : IDisposable
                 var ct = _serviceCts.Token;
                 var ownTopic = DeriveCodeTopic(_ownCode);
                 var ownKey = DeriveCodeKey(_ownCode);
-                _ = Task.Run(() => ListenSseLoopAsync(ownTopic, ownKey, isOwnInbox: true, ct), ct);
+                _ = Task.Run(() => ListenSseLoopAsync(ownTopic, ownKey, isOwnInbox: true, onOpened: null, ct), ct);
             }
         }
     }
@@ -231,9 +231,11 @@ public sealed class PeerTransferService : IDisposable
             SetStateLocked(PeerConnectionState.Connecting, null, PeerTransportMode.None);
         }
 
-        // Start listening on the private session topic before sending HELLO so ACCEPT cannot race.
-        _ = Task.Run(() => ListenSseLoopAsync(sessionTopic, sessionKey, isOwnInbox: false, sessionCts.Token), sessionCts.Token);
-        await Task.Delay(350, sessionCts.Token).ConfigureAwait(false);
+        // Start listening on the private session topic and wait for SSE 'open' before sending HELLO so ACCEPT cannot race.
+        var sseOpened = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _ = Task.Run(() => ListenSseLoopAsync(sessionTopic, sessionKey, isOwnInbox: false, sseOpened, sessionCts.Token), sessionCts.Token);
+        try { await sseOpened.Task.WaitAsync(TimeSpan.FromSeconds(5), sessionCts.Token).ConfigureAwait(false); }
+        catch (TimeoutException) { }
 
         var targetTopic = DeriveCodeTopic(code);
         var targetKey = DeriveCodeKey(code);
@@ -274,9 +276,11 @@ public sealed class PeerTransferService : IDisposable
             _sessionCts = sessionCts;
         }
 
-        // Subscribe to the session topic and send ACCEPT back to the initiator.
-        _ = Task.Run(() => ListenSseLoopAsync(request.SessionTopic, request.SessionKey, isOwnInbox: false, sessionCts.Token), sessionCts.Token);
-        await Task.Delay(250, sessionCts.Token).ConfigureAwait(false);
+        // Subscribe to the session topic and wait for SSE 'open' before sending ACCEPT back to the initiator.
+        var sseOpened = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _ = Task.Run(() => ListenSseLoopAsync(request.SessionTopic, request.SessionKey, isOwnInbox: false, sseOpened, sessionCts.Token), sessionCts.Token);
+        try { await sseOpened.Task.WaitAsync(TimeSpan.FromSeconds(5), sessionCts.Token).ConfigureAwait(false); }
+        catch (TimeoutException) { }
 
         var accept = new SignalEnvelope
         {
@@ -712,14 +716,21 @@ public sealed class PeerTransferService : IDisposable
         }
     }
 
-    private async Task ListenSseLoopAsync(string topic, byte[] key, bool isOwnInbox, CancellationToken ct)
+    private async Task ListenSseLoopAsync(
+        string topic,
+        byte[] key,
+        bool isOwnInbox,
+        TaskCompletionSource? onOpened,
+        CancellationToken ct)
     {
-        var url = $"{NtfyBaseUrl}/{topic}/sse?since=now";
+        // Note: ntfy.sh /sse defaults to streaming new live messages; '?since=now' is rejected with HTTP 400.
+        var url = $"{NtfyBaseUrl}/{topic}/sse";
         while (!ct.IsCancellationRequested)
         {
             try
             {
                 using var req = new HttpRequestMessage(HttpMethod.Get, url);
+                req.Headers.Accept.ParseAdd("text/event-stream");
                 using var resp = await _streamHttp.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
                 resp.EnsureSuccessStatusCode();
 
@@ -735,7 +746,7 @@ public sealed class PeerTransferService : IDisposable
                     var json = line["data:".Length..].Trim();
                     if (string.IsNullOrEmpty(json)) continue;
 
-                    HandleSseJson(json, key, isOwnInbox, ct);
+                    HandleSseJson(json, key, isOwnInbox, onOpened, ct);
                 }
             }
             catch (OperationCanceledException)
@@ -750,13 +761,21 @@ public sealed class PeerTransferService : IDisposable
         }
     }
 
-    private void HandleSseJson(string json, byte[] key, bool isOwnInbox, CancellationToken ct)
+    private void HandleSseJson(string json, byte[] key, bool isOwnInbox, TaskCompletionSource? onOpened, CancellationToken ct)
     {
         try
         {
             using var doc = JsonDocument.Parse(json);
-            if (!doc.RootElement.TryGetProperty("event", out var evProp) ||
-                !string.Equals(evProp.GetString(), "message", StringComparison.Ordinal))
+            if (!doc.RootElement.TryGetProperty("event", out var evProp))
+                return;
+
+            var evType = evProp.GetString();
+            if (string.Equals(evType, "open", StringComparison.Ordinal))
+            {
+                onOpened?.TrySetResult();
+                return;
+            }
+            if (!string.Equals(evType, "message", StringComparison.Ordinal))
                 return;
 
             if (!doc.RootElement.TryGetProperty("message", out var msgProp))

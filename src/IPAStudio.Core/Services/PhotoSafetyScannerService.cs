@@ -380,23 +380,22 @@ public sealed class PhotoSafetyScannerService : IDisposable
         PhotoSafetySensitivity sensitivity,
         WorkerTensorBuffers? buffers)
     {
-        var decodeTarget = session640 is not null ? Model640Size : Model320Size;
-        using var baseImage = DecodeImageFast(imageBytes, decodeTarget);
-        if (baseImage.Width < 16 || baseImage.Height < 16)
+        // Fast-path: decode ONCE at 320px for Stage 1A (v320) + Stage 1B (ViT 224).
+        // Avoids decoding/cloning 640px images on the ~96% of frames that never need Stage 2.
+        using var stage1Image = DecodeImageFast(imageBytes, Model320Size);
+        if (stage1Image.Width < 16 || stage1Image.Height < 16)
             return new PhotoSafetyResult(false, 0, 0, 0, "too-small");
 
-        baseImage.AutoOrient();
-        baseImage.ColorSpace = ColorSpace.sRGB;
-        baseImage.FilterType = FilterType.Triangle;
+        stage1Image.AutoOrient();
+        stage1Image.ColorSpace = ColorSpace.sRGB;
+        stage1Image.FilterType = FilterType.Triangle;
 
-        // Stage 1A: Fast 320x320 YOLOv8n anatomical screening + quick broad skin-pixel presence check
+        // Stage 1A: Fast 320x320 YOLOv8n anatomical screening + quick broad skin-pixel presence check (in-place, no clone)
         var (det320, quickSkinRatio) = RunYoloDetectorWithSkinCheck(
-            session320, _input320Name, baseImage, Model320Size, buffers?.Buf320, flipHorizontal: false);
+            session320, _input320Name, stage1Image, Model320Size, buffers?.Buf320, flipHorizontal: false, inPlace: true);
 
-        // Fast-path skip: if there is virtually no skin tone (< 3.5%) AND v320 saw neither
-        // explicit regions nor human body context (e.g. text documents, receipts, dark UI screenshots,
-        // cars, icons), skip the heavy ViT-base & v640m stages completely — cuts CPU load ~3x
-        // with zero recall loss on real nudity.
+        // Fast-path skip: virtually no skin tone (< 3.5%) AND v320 saw neither explicit regions
+        // nor human body context (documents, receipts, dark UI screenshots, cars, icons).
         if (quickSkinRatio < 0.035f &&
             det320.Primary < 0.08f &&
             det320.Buttocks < 0.08f &&
@@ -405,17 +404,23 @@ public sealed class PhotoSafetyScannerService : IDisposable
             return new PhotoSafetyResult(false, det320.Primary, quickSkinRatio, 0, "fast-clear");
         }
 
-        // Stage 1B: Whole-image ViT-base 224x224 semantic classifier
+        // Stage 1B: Whole-image ViT-base 224x224 semantic classifier (in-place resize from 320 -> 224, zero clone)
         VitScores? vit = sessionCls is not null
-            ? RunVitClassifier(sessionCls, _inputClsName, baseImage, buffers?.BufCls)
+            ? RunVitClassifier(sessionCls, _inputClsName, stage1Image, buffers?.BufCls, inPlace: true)
             : null;
 
-        // Stage 2: High-resolution 640x640 YOLOv8m + horizontal-flip TTA on any borderline/candidate frame
+        // Stage 2: High-resolution 640x640 YOLOv8m + horizontal-flip TTA ONLY on real candidates
+        // (skip when ViT already strongly confirms neutral/drawing unless v320 is extremely high).
         YoloScores? det640 = null;
         if (session640 is not null && ShouldRunDeepStage2(det320, vit, sensitivity))
         {
-            var orig640 = RunYoloDetector(session640, _input640Name, baseImage, Model640Size, buffers?.Buf640, flipHorizontal: false);
-            var flip640 = RunYoloDetector(session640, _input640Name, baseImage, Model640Size, buffers?.Buf640, flipHorizontal: true);
+            using var hiResImage = DecodeImageFast(imageBytes, Model640Size);
+            hiResImage.AutoOrient();
+            hiResImage.ColorSpace = ColorSpace.sRGB;
+            hiResImage.FilterType = FilterType.Triangle;
+
+            var orig640 = RunYoloDetector(session640, _input640Name, hiResImage, Model640Size, buffers?.Buf640, flipHorizontal: false);
+            var flip640 = RunYoloDetector(session640, _input640Name, hiResImage, Model640Size, buffers?.Buf640, flipHorizontal: true);
             det640 = new YoloScores(
                 Primary: Math.Max(orig640.Primary, flip640.Primary),
                 Buttocks: Math.Max(orig640.Buttocks, flip640.Buttocks),
@@ -430,17 +435,23 @@ public sealed class PhotoSafetyScannerService : IDisposable
     private static bool ShouldRunDeepStage2(YoloScores det320, VitScores? vit, PhotoSafetySensitivity sensitivity)
     {
         var vitPorn = vit?.Porn ?? 0f;
+        var vitHentai = vit?.Hentai ?? 0f;
         var vitSexy = vit?.Sexy ?? 0f;
-        var vitSum = vitPorn + vitSexy;
+        var vitExplicit = vitPorn + 0.85f * vitHentai + vitSexy;
+
+        // If ViT is present and overwhelmingly says neutral/safe (e.g. hands, receipts, portraits),
+        // don't waste two 640x640 passes unless v320 has an extreme hit with body context.
+        if (vit.HasValue && vitExplicit < 0.08f)
+            return det320.Primary >= 0.62f && det320.BodyContext >= 0.25f;
 
         return sensitivity switch
         {
             PhotoSafetySensitivity.Strict =>
-                det320.Primary >= 0.22f || det320.Buttocks >= 0.28f || vitPorn >= 0.30f || vitSum >= 0.65f,
+                det320.Primary >= 0.22f || det320.Buttocks >= 0.28f || vitPorn >= 0.28f || vitExplicit >= 0.55f,
             PhotoSafetySensitivity.Sensitive =>
-                det320.Primary >= 0.10f || det320.Buttocks >= 0.14f || det320.Covered >= 0.28f || vitPorn >= 0.12f || vitSum >= 0.35f,
+                det320.Primary >= 0.12f || det320.Buttocks >= 0.16f || det320.Covered >= 0.28f || vitPorn >= 0.14f || vitExplicit >= 0.30f,
             _ =>
-                det320.Primary >= 0.14f || det320.Buttocks >= 0.18f || vitPorn >= 0.18f || vitSum >= 0.45f,
+                det320.Primary >= 0.15f || det320.Buttocks >= 0.20f || vitPorn >= 0.18f || vitExplicit >= 0.38f,
         };
     }
 
@@ -461,8 +472,10 @@ public sealed class PhotoSafetyScannerService : IDisposable
         var area = has640 ? det640!.Value.BestBoxAreaRatio : det320.BestBoxAreaRatio;
 
         var vitPorn = vit?.Porn ?? 0f;
+        var vitHentai = vit?.Hentai ?? 0f;
         var vitSexy = vit?.Sexy ?? 0f;
-        var vitExplicit = vitPorn + vitSexy;
+        var vitStrong = vitPorn + 0.70f * vitHentai;
+        var vitExplicit = vitPorn + 0.85f * vitHentai + vitSexy;
 
         bool flagged;
         if (hasVit)
@@ -470,29 +483,29 @@ public sealed class PhotoSafetyScannerService : IDisposable
             // Semantic veto: ViT-base sees the whole scene (hands/fists/receipts/chats score neutral ~ 0.95-1.00,
             // porn+sexy ~ 0.00). Requiring semantic corroboration OR extreme YOLO certainty + confirmed human body
             // eliminates false positives on fingers, hands, documents, and everyday objects while keeping
-            // full recall on real nudity and undressed bodies.
+            // high recall on real nudity and undressed bodies.
             flagged = sensitivity switch
             {
                 PhotoSafetySensitivity.Strict =>
-                    vitPorn >= 0.78f ||
-                    (primary >= 0.52f && vitExplicit >= 0.25f) ||
-                    (buttocks >= 0.60f && vitExplicit >= 0.30f) ||
-                    (primary >= 0.82f && bodyContext >= 0.35f),
+                    vitStrong >= 0.76f ||
+                    (primary >= 0.50f && vitExplicit >= 0.24f) ||
+                    (buttocks >= 0.58f && vitExplicit >= 0.28f) ||
+                    (primary >= 0.80f && bodyContext >= 0.35f),
 
                 PhotoSafetySensitivity.Sensitive =>
-                    vitPorn >= 0.35f ||
-                    vitExplicit >= 0.72f ||
-                    (primary >= 0.24f && vitExplicit >= 0.10f) ||
-                    (buttocks >= 0.32f && vitExplicit >= 0.14f) ||
-                    (covered >= 0.50f && vitExplicit >= 0.45f) ||
-                    (primary >= 0.72f && bodyContext >= 0.30f),
+                    vitStrong >= 0.32f ||
+                    vitExplicit >= 0.68f ||
+                    (primary >= 0.22f && vitExplicit >= 0.10f) ||
+                    (buttocks >= 0.30f && vitExplicit >= 0.14f) ||
+                    (covered >= 0.48f && vitExplicit >= 0.42f) ||
+                    (primary >= 0.70f && bodyContext >= 0.30f),
 
                 _ => // Balanced
-                    vitPorn >= 0.55f ||
-                    (primary >= 0.36f && vitExplicit >= 0.16f) ||
-                    (buttocks >= 0.45f && vitExplicit >= 0.20f) ||
-                    (primary >= 0.24f && (vitPorn >= 0.30f || vitExplicit >= 0.55f)) ||
-                    (primary >= 0.78f && bodyContext >= 0.35f),
+                    vitStrong >= 0.50f ||
+                    (primary >= 0.32f && vitExplicit >= 0.14f) ||
+                    (buttocks >= 0.42f && vitExplicit >= 0.18f) ||
+                    (primary >= 0.22f && (vitStrong >= 0.28f || vitExplicit >= 0.50f)) ||
+                    (primary >= 0.76f && bodyContext >= 0.30f),
             };
         }
         else
@@ -534,127 +547,143 @@ public sealed class PhotoSafetyScannerService : IDisposable
         MagickImage baseImage,
         int inputSize,
         float[]? reusableTensor,
-        bool flipHorizontal)
+        bool flipHorizontal,
+        bool inPlace = false)
     {
-        using var clone = (MagickImage)baseImage.Clone();
-        if (flipHorizontal)
-            clone.Flop();
-
-        if (clone.Width != inputSize || clone.Height != inputSize)
+        MagickImage? ownedClone = inPlace ? null : (MagickImage)baseImage.Clone();
+        var work = ownedClone ?? baseImage;
+        try
         {
-            clone.Resize(new MagickGeometry((uint)inputSize, (uint)inputSize)
+            if (flipHorizontal)
+                work.Flop();
+
+            if (work.Width != inputSize || work.Height != inputSize)
             {
-                IgnoreAspectRatio = false,
-            });
-        }
-
-        var w = (int)clone.Width;
-        var h = (int)clone.Height;
-        if (w <= 0 || h <= 0 || w > inputSize || h > inputSize)
-            return (default, 0f);
-
-        using var pixels = clone.GetPixels();
-        var rgb = pixels.ToByteArray(PixelMapping.RGB);
-        if (rgb is null || rgb.Length < w * h * 3)
-            return (default, 0f);
-
-        var planeSize = inputSize * inputSize;
-        var tensorData = reusableTensor ?? new float[3 * planeSize];
-        Array.Clear(tensorData, 0, tensorData.Length);
-
-        const float inv255 = 1f / 255f;
-        var planeG = planeSize;
-        var planeB = planeSize * 2;
-        var skinPixels = 0;
-
-        for (var y = 0; y < h; y++)
-        {
-            var srcRow = y * w * 3;
-            var dstRow = y * inputSize;
-            for (var x = 0; x < w; x++)
-            {
-                var s = srcRow + x * 3;
-                var d = dstRow + x;
-                var r = rgb[s];
-                var g = rgb[s + 1];
-                var b = rgb[s + 2];
-                tensorData[d] = r * inv255;
-                tensorData[planeG + d] = g * inv255;
-                tensorData[planeB + d] = b * inv255;
-
-                // Broad, permissive skin-tone check (catches all skin tones including low-light/warm)
-                if (r > 60 && g > 28 && b > 15 && r > g && r > b && (r - b) > 12)
+                work.Resize(new MagickGeometry((uint)inputSize, (uint)inputSize)
                 {
-                    var cb = 128 - (int)(0.1687f * r + 0.3313f * g - 0.5f * b);
-                    var cr = 128 + (int)(0.5f * r - 0.4187f * g - 0.0813f * b);
-                    if (cb >= 72 && cb <= 134 && cr >= 128 && cr <= 182)
-                        skinPixels++;
+                    IgnoreAspectRatio = false,
+                });
+            }
+
+            var w = (int)work.Width;
+            var h = (int)work.Height;
+            if (w <= 0 || h <= 0 || w > inputSize || h > inputSize)
+                return (default, 0f);
+
+            using var pixels = work.GetPixels();
+            var rgb = pixels.ToByteArray(PixelMapping.RGB);
+            if (rgb is null || rgb.Length < w * h * 3)
+                return (default, 0f);
+
+            var planeSize = inputSize * inputSize;
+            var tensorData = reusableTensor ?? new float[3 * planeSize];
+            Array.Clear(tensorData, 0, tensorData.Length);
+
+            const float inv255 = 1f / 255f;
+            var planeG = planeSize;
+            var planeB = planeSize * 2;
+            var skinPixels = 0;
+
+            for (var y = 0; y < h; y++)
+            {
+                var srcRow = y * w * 3;
+                var dstRow = y * inputSize;
+                for (var x = 0; x < w; x++)
+                {
+                    var s = srcRow + x * 3;
+                    var d = dstRow + x;
+                    var r = rgb[s];
+                    var g = rgb[s + 1];
+                    var b = rgb[s + 2];
+                    tensorData[d] = r * inv255;
+                    tensorData[planeG + d] = g * inv255;
+                    tensorData[planeB + d] = b * inv255;
+
+                    // Broad, permissive skin-tone check (catches all skin tones including low-light/warm)
+                    if (r > 60 && g > 28 && b > 15 && r > g && r > b && (r - b) > 12)
+                    {
+                        var cb = 128 - (int)(0.1687f * r + 0.3313f * g - 0.5f * b);
+                        var cr = 128 + (int)(0.5f * r - 0.4187f * g - 0.0813f * b);
+                        if (cb >= 72 && cb <= 134 && cr >= 128 && cr <= 182)
+                            skinPixels++;
+                    }
                 }
             }
-        }
 
-        var skinRatio = (float)skinPixels / Math.Max(1, w * h);
-        var inputTensor = new DenseTensor<float>(tensorData, [1, 3, inputSize, inputSize]);
-        using var outputs = session.Run([NamedOnnxValue.CreateFromTensor(inputName, inputTensor)]);
-        return (ExtractYoloScores(outputs.First().AsTensor<float>(), inputSize), skinRatio);
+            var skinRatio = (float)skinPixels / Math.Max(1, w * h);
+            var inputTensor = new DenseTensor<float>(tensorData, [1, 3, inputSize, inputSize]);
+            using var outputs = session.Run([NamedOnnxValue.CreateFromTensor(inputName, inputTensor)]);
+            return (ExtractYoloScores(outputs.First().AsTensor<float>(), inputSize), skinRatio);
+        }
+        finally
+        {
+            ownedClone?.Dispose();
+        }
     }
 
     private static VitScores RunVitClassifier(
         InferenceSession session,
         string inputName,
         MagickImage baseImage,
-        float[]? reusableTensor)
+        float[]? reusableTensor,
+        bool inPlace = false)
     {
-        using var clone = (MagickImage)baseImage.Clone();
-        clone.Resize(new MagickGeometry((uint)ModelClsSize, (uint)ModelClsSize)
+        MagickImage? ownedClone = inPlace ? null : (MagickImage)baseImage.Clone();
+        var work = ownedClone ?? baseImage;
+        try
         {
-            IgnoreAspectRatio = true,
-        });
+            work.Resize(new MagickGeometry((uint)ModelClsSize, (uint)ModelClsSize)
+            {
+                IgnoreAspectRatio = true,
+            });
 
-        using var pixels = clone.GetPixels();
-        var rgb = pixels.ToByteArray(PixelMapping.RGB);
-        const int planeSize = ModelClsSize * ModelClsSize;
-        if (rgb is null || rgb.Length < planeSize * 3)
-            return default;
+            using var pixels = work.GetPixels();
+            var rgb = pixels.ToByteArray(PixelMapping.RGB);
+            const int planeSize = ModelClsSize * ModelClsSize;
+            if (rgb is null || rgb.Length < planeSize * 3)
+                return default;
 
-        var tensorData = reusableTensor ?? new float[3 * planeSize];
-        var planeG = planeSize;
-        var planeB = planeSize * 2;
+            var tensorData = reusableTensor ?? new float[3 * planeSize];
+            var planeG = planeSize;
+            var planeB = planeSize * 2;
 
-        // ViTFeatureExtractor normalization: (px / 255.0 - 0.5) / 0.5 == px * (2/255) - 1
-        const float scale = 2f / 255f;
-        for (var i = 0; i < planeSize; i++)
-        {
-            var s = i * 3;
-            tensorData[i] = rgb[s] * scale - 1f;
-            tensorData[planeG + i] = rgb[s + 1] * scale - 1f;
-            tensorData[planeB + i] = rgb[s + 2] * scale - 1f;
+            const float scale = 2f / 255f;
+            for (var i = 0; i < planeSize; i++)
+            {
+                var s = i * 3;
+                tensorData[i] = rgb[s] * scale - 1f;
+                tensorData[planeG + i] = rgb[s + 1] * scale - 1f;
+                tensorData[planeB + i] = rgb[s + 2] * scale - 1f;
+            }
+
+            var inputTensor = new DenseTensor<float>(tensorData, [1, 3, ModelClsSize, ModelClsSize]);
+            using var outputs = session.Run([NamedOnnxValue.CreateFromTensor(inputName, inputTensor)]);
+            var logits = outputs.First().AsTensor<float>().ToArray();
+            if (logits.Length < 5)
+                return default;
+
+            var maxLogit = logits[0];
+            for (var i = 1; i < 5; i++)
+                if (logits[i] > maxLogit) maxLogit = logits[i];
+
+            Span<float> probs = stackalloc float[5];
+            var sum = 0f;
+            for (var i = 0; i < 5; i++)
+            {
+                probs[i] = MathF.Exp(logits[i] - maxLogit);
+                sum += probs[i];
+            }
+            if (sum > 0f)
+            {
+                for (var i = 0; i < 5; i++) probs[i] /= sum;
+            }
+
+            return new VitScores(probs[0], probs[1], probs[2], probs[3], probs[4]);
         }
-
-        var inputTensor = new DenseTensor<float>(tensorData, [1, 3, ModelClsSize, ModelClsSize]);
-        using var outputs = session.Run([NamedOnnxValue.CreateFromTensor(inputName, inputTensor)]);
-        var logits = outputs.First().AsTensor<float>().ToArray();
-        if (logits.Length < 5)
-            return default;
-
-        // Numerically stable Softmax over 5 classes: [drawings, hentai, neutral, porn, sexy]
-        var maxLogit = logits[0];
-        for (var i = 1; i < 5; i++)
-            if (logits[i] > maxLogit) maxLogit = logits[i];
-
-        Span<float> probs = stackalloc float[5];
-        var sum = 0f;
-        for (var i = 0; i < 5; i++)
+        finally
         {
-            probs[i] = MathF.Exp(logits[i] - maxLogit);
-            sum += probs[i];
+            ownedClone?.Dispose();
         }
-        if (sum > 0f)
-        {
-            for (var i = 0; i < 5; i++) probs[i] /= sum;
-        }
-
-        return new VitScores(probs[0], probs[1], probs[2], probs[3], probs[4]);
     }
 
     internal static YoloScores ExtractYoloScores(Tensor<float> output, int inputSize)

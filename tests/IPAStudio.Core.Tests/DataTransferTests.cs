@@ -18,6 +18,7 @@ public static class DataTransferTests
         TestPeerAesGcmEncryptionRoundtripAndTamper();
         TestLocalWebServerUploadAndDownloadAsync().GetAwaiter().GetResult();
         TestPeerDirectTcpEncryptedFileTransferAsync().GetAwaiter().GetResult();
+        TestPeerLiveSignalingHandshakeAsync().GetAwaiter().GetResult();
     }
 
     private static void TestPeerCodeNormalizationAndFormatting()
@@ -176,6 +177,48 @@ public static class DataTransferTests
             sender.StopListening();
             receiver.StopListening();
             try { if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true); } catch { }
+        }
+    }
+
+    private static async Task TestPeerLiveSignalingHandshakeAsync()
+    {
+        using var hostPc = new PeerTransferService { DeviceName = "AlphaPC" };
+        using var clientPc = new PeerTransferService { DeviceName = "BetaPC" };
+
+        try
+        {
+            var incomingReqTcs = new TaskCompletionSource<PeerConnectionRequest>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var clientConnectedTcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var hostConnectedTcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            hostPc.IncomingConnectionRequested += req => incomingReqTcs.TrySetResult(req);
+            hostPc.StateChanged += (st, name, _) => { if (st == PeerConnectionState.Connected && name is not null) hostConnectedTcs.TrySetResult(name); };
+            clientPc.StateChanged += (st, name, _) => { if (st == PeerConnectionState.Connected && name is not null) clientConnectedTcs.TrySetResult(name); };
+
+            hostPc.StartListening(enableSignaling: true);
+            await Task.Delay(900); // allow host SSE subscription to open
+
+            await clientPc.ConnectByCodeAsync(hostPc.OwnCode);
+
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+            var req = await incomingReqTcs.Task.WaitAsync(cts.Token);
+            AssertEqual(req.PeerName, "BetaPC", "Live signaling delivered incoming request with exact peer name");
+
+            await hostPc.ApproveIncomingAsync(req, cts.Token);
+
+            var hostPeerName = await hostConnectedTcs.Task.WaitAsync(cts.Token);
+            var clientPeerName = await clientConnectedTcs.Task.WaitAsync(cts.Token);
+            AssertEqual(hostPeerName, "BetaPC", "Host PC transitioned to Connected with BetaPC");
+            AssertEqual(clientPeerName, "AlphaPC", "Client PC transitioned to Connected with AlphaPC");
+        }
+        catch (HttpRequestException)
+        {
+            Console.WriteLine("  [SKIP] Live ntfy.sh signaling handshake skipped (no internet).");
+        }
+        finally
+        {
+            clientPc.StopListening();
+            hostPc.StopListening();
         }
     }
 
