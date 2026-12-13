@@ -529,7 +529,7 @@
             </Border.Style>
         </Border>
 
-        <Grid Margin="32">
+        <Grid Margin="32,24,32,32">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -558,7 +558,7 @@
                 </StackPanel>
             </StackPanel>
             <!-- 56px clears the MainWindow gear button, which is drawn over the page. -->
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,56,0">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,90,0">
                 <Button Command="{Binding ToggleSafetyLockCommand}"
                         ToolTip="{Binding SafetyButtonToolTip}"
                         Width="38" Height="38" Padding="0" Margin="0,0,8,0"

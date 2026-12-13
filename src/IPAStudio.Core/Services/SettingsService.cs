@@ -330,6 +330,13 @@ public sealed class AppSettings
     public string TransferDownloadFolder { get; set; } = string.Empty;
 
     /// <summary>
+    /// Visual style of the quick radial tool switcher:
+    /// "liquid" (default, compact wheel flowing out of the top-right tools button)
+    /// or "gta" (fullscreen centered radial wheel).
+    /// </summary>
+    public string ToolWheelStyle { get; set; } = "liquid";
+
+    /// <summary>
     /// Standalone Media Converter: last selected source folder or path.
     /// </summary>
     public string? LastMediaConverterSource { get; set; }

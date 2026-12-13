@@ -10,7 +10,7 @@
         <conv:InverseBoolConverter x:Key="InverseBool" />
     </UserControl.Resources>
 
-    <Grid Margin="32">
+    <Grid Margin="32,24,32,32">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -34,7 +34,7 @@
             </StackPanel>
             <!-- 56px clears the MainWindow gear button, which is drawn over the page. -->
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center"
-                        Margin="0,0,56,0"
+                        Margin="0,0,90,0"
                         Visibility="{Binding IsRefreshingStatuses, Converter={StaticResource BoolToVis}}">
                 <ProgressBar Style="{StaticResource Progress.Slim}" IsIndeterminate="True" Width="120"
                              VerticalAlignment="Center" />
@@ -43,7 +43,7 @@
             </StackPanel>
             <!-- Confirmation for the bundle id buttons; collapsed when empty. -->
             <TextBlock Text="{Binding CopyStatus}" Style="{StaticResource Text.Caption}"
-                       HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,56,0"
+                       HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,90,0"
                        Visibility="{Binding CopyStatus, Converter={StaticResource NullToCollapsed}}" />
         </Grid>
 

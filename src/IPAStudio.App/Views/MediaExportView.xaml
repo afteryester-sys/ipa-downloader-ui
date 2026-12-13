@@ -16,7 +16,7 @@
 
         <!-- ===== Header ===== -->
         <Grid Grid.Row="0" Margin="0,0,0,20">
-            <StackPanel Orientation="Horizontal" Margin="0,0,56,0">
+            <StackPanel Orientation="Horizontal" Margin="0,0,90,0">
                 <Button Content="{DynamicResource L.Back}" Style="{StaticResource Button.Back}"
                         Command="{Binding GoBackCommand}" VerticalAlignment="Center" Margin="0,0,8,0" />
                 <Button Style="{StaticResource Button.Home}"

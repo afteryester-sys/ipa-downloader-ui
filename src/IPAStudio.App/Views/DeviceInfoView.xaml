@@ -9,7 +9,7 @@
         <conv:BatteryToBrushConverter x:Key="BatteryToBrush" />
     </UserControl.Resources>
 
-    <Grid Margin="32">
+    <Grid Margin="32,24,32,32">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
@@ -19,7 +19,7 @@
              corner belongs to the MainWindow gear button. The 56px right margin keeps the
              title clear of that gear. -->
         <Grid Grid.Row="0" Margin="0,0,0,24">
-            <StackPanel Orientation="Horizontal" Margin="0,0,56,0">
+            <StackPanel Orientation="Horizontal" Margin="0,0,90,0">
                 <Button Content="{DynamicResource L.Back}" Style="{StaticResource Button.Back}"
                         Command="{Binding BackCommand}" VerticalAlignment="Center" Margin="0,0,16,0" />
                 <StackPanel>

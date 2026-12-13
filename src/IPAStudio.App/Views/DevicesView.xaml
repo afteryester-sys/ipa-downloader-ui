@@ -148,7 +148,7 @@
                  be duplicated here to avoid overlap. The 56px right margin keeps this row
                  clear of that gear, which is drawn over the page. -->
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
-                        VerticalAlignment="Center" Margin="0,0,56,0">
+                        VerticalAlignment="Center" Margin="0,0,90,0">
                 <TextBlock Text="{Binding AccountEmail}" Style="{StaticResource Text.Caption}"
                            VerticalAlignment="Center" Margin="0,0,12,0"
                            ctrl:CopyOnClick.Text="{Binding AccountEmail}"

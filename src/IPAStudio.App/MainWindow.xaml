@@ -186,6 +186,24 @@
             </Style.Triggers>
         </Style>
 
+        <Style x:Key="WheelSegButton.Liquid" TargetType="Button" BasedOn="{StaticResource ThemeSegButton}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding ToolWheelIsLiquid}" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+                    <Setter Property="FontWeight" Value="SemiBold" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="WheelSegButton.Gta" TargetType="Button" BasedOn="{StaticResource ThemeSegButton}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding ToolWheelIsGta}" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+                    <Setter Property="FontWeight" Value="SemiBold" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
         <Style x:Key="MenuCompactSoft" TargetType="Button" BasedOn="{StaticResource Button.Secondary}">
             <Setter Property="Padding" Value="10,7" />
             <Setter Property="FontSize" Value="12" />
@@ -216,7 +234,7 @@
                     <Setter Property="Margin" Value="0" />
                     <Style.Triggers>
                         <DataTrigger Binding="{Binding Operations.HasOperations}" Value="True">
-                            <Setter Property="Margin" Value="0,0,36,0" />
+                            <Setter Property="Margin" Value="0,0,42,0" />
                         </DataTrigger>
                     </Style.Triggers>
                 </Style>
@@ -361,12 +379,116 @@
             </Popup>
         </StackPanel>
 
-        <!-- ===== Update/menu button + flyout ===== -->
-        <!-- Positioned at top-right with enough top margin so it clears the
-             per-page header row (DevicesView, etc.) — never overlaps their buttons. -->
-        <Grid HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,8,0"
+        <!-- ===== Quick Radial Tool Wheel Trigger (Pickaxe + Hammer) ===== -->
+        <!-- Sits directly left of the Settings gear on the exact same vertical centerline (Top=31, Right=74).
+             Supports both click and GTA hold-drag-release. -->
+        <Grid HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,31,74,0"
+              Panel.ZIndex="265"
+              Visibility="{Binding ShowToolsWheelButton, Converter={StaticResource BoolToVis}}">
+            <Button x:Name="ToolsWheelButton" Width="34" Height="34" Padding="0"
+                    Cursor="Hand" ToolTip="{DynamicResource L.ToolWheel.Tooltip}"
+                    PreviewMouseLeftButtonDown="ToolsWheelButton_PreviewMouseLeftButtonDown"
+                    Background="Transparent" BorderThickness="0">
+                <Button.Template>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bg" CornerRadius="10"
+                                Background="Transparent" BorderThickness="1"
+                                BorderBrush="Transparent"
+                                RenderTransformOrigin="0.5,0.5">
+                            <Grid>
+                                <!-- Clean Apple-weight crossed pickaxe & hammer vector icon -->
+                                <Viewbox x:Name="ToolsIconBox" Width="17" Height="17"
+                                         HorizontalAlignment="Center" VerticalAlignment="Center"
+                                         RenderTransformOrigin="0.5,0.5">
+                                    <Viewbox.RenderTransform>
+                                        <RotateTransform x:Name="ToolsIconRotate" Angle="0" />
+                                    </Viewbox.RenderTransform>
+                                    <Canvas Width="24" Height="24">
+                                        <!-- Hammer head & handle -->
+                                        <Path x:Name="HammerHead"
+                                              Stroke="{DynamicResource Brush.TextMuted}" StrokeThickness="1.9"
+                                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                              Data="M 14.7,6.3 A 1,1 0 0 0 14.7,7.7 L 16.3,9.3 A 1,1 0 0 0 17.7,9.3 L 20.8,6.2 A 1,1 0 0 0 20.8,4.8 L 19.2,3.2 A 1,1 0 0 0 17.8,3.2 Z" />
+                                        <Path x:Name="HammerShaft"
+                                              Stroke="{DynamicResource Brush.TextMuted}" StrokeThickness="1.9"
+                                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                              Data="M 14.5,9.5 L 4.7,19.3 A 1.5,1.5 0 0 1 2.6,17.2 L 12.4,7.4" />
+                                        <!-- Pickaxe arc & shaft -->
+                                        <Path x:Name="PickArc"
+                                              Stroke="{DynamicResource Brush.TextMuted}" StrokeThickness="1.9"
+                                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                              Data="M 3.8,6.4 C 6.1,4.1 9.5,3.6 12.2,5.2" />
+                                        <Path x:Name="PickShaft"
+                                              Stroke="{DynamicResource Brush.TextMuted}" StrokeThickness="1.9"
+                                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                              Data="M 8.2,8.2 L 19.3,19.3 A 1.4,1.4 0 0 1 17.3,21.3 L 6.2,10.2" />
+                                    </Canvas>
+                                </Viewbox>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="Tag" Value="Open">
+                                <Setter TargetName="bg" Property="CornerRadius" Value="17" />
+                                <Setter TargetName="bg" Property="Background" Value="{DynamicResource Brush.Accent}" />
+                                <Setter TargetName="bg" Property="BorderBrush" Value="Transparent" />
+                                <Setter TargetName="HammerHead" Property="Stroke" Value="#FFFFFF" />
+                                <Setter TargetName="HammerShaft" Property="Stroke" Value="#FFFFFF" />
+                                <Setter TargetName="PickArc" Property="Stroke" Value="#FFFFFF" />
+                                <Setter TargetName="PickShaft" Property="Stroke" Value="#FFFFFF" />
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="ToolsIconRotate"
+                                                             Storyboard.TargetProperty="Angle"
+                                                             To="-18" Duration="0:0:0.24">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <QuarticEase EasingMode="EaseOut" />
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="ToolsIconRotate"
+                                                             Storyboard.TargetProperty="Angle"
+                                                             To="0" Duration="0:0:0.20">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <QuarticEase EasingMode="EaseOut" />
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
+                            </Trigger>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="IsMouseOver" Value="True" />
+                                    <Condition Property="Tag" Value="{x:Null}" />
+                                </MultiTrigger.Conditions>
+                                <Setter TargetName="bg" Property="Background" Value="{DynamicResource Brush.SurfaceHover}" />
+                                <Setter TargetName="bg" Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+                                <Setter TargetName="bg" Property="RenderTransform" Value="{StaticResource Transform.Scale.IconHover}" />
+                            </MultiTrigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="bg" Property="RenderTransform" Value="{StaticResource Transform.Scale.IconPress}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Button.Template>
+            </Button>
+        </Grid>
+
+        <!-- ===== Radial Tool Wheel Overlay (Apple Liquid + GTA Fullscreen modes) ===== -->
+        <ctrl:ToolWheelOverlay x:Name="ToolWheel" Panel.ZIndex="250" />
+
+        <!-- ===== Update/menu button ===== -->
+        <!-- Vertically centered with every page's header row (24px top margin + ~24px half-header = 48px center -> Top=31 for 34px button)
+             and flush with the 32px right content margin. ZIndex=185 keeps it above the click-outside backdrop (180) and below toasts (300). -->
+        <Grid HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,31,32,0"
               DataContext="{Binding Updater}"
-              Panel.ZIndex="10">
+              Panel.ZIndex="185">
             <Button x:Name="UpdateButton" Width="34" Height="34" Padding="0"
                     Cursor="Hand" ToolTip="{DynamicResource L.Menu.Title}"
                     Command="{Binding ToggleCommand}"
@@ -397,9 +519,10 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <DataTrigger Binding="{Binding IsOpen}" Value="True">
-                                <Setter TargetName="bg" Property="Background" Value="{DynamicResource Brush.AccentSoft}" />
+                                <Setter TargetName="bg" Property="CornerRadius" Value="17" />
+                                <Setter TargetName="bg" Property="Background" Value="{DynamicResource Brush.Accent}" />
                                 <Setter TargetName="bg" Property="BorderBrush" Value="Transparent" />
-                                <Setter TargetName="GearGlyph" Property="Foreground" Value="{DynamicResource Brush.Accent}" />
+                                <Setter TargetName="GearGlyph" Property="Foreground" Value="#FFFFFF" />
                                 <DataTrigger.EnterActions>
                                     <BeginStoryboard>
                                         <Storyboard>
@@ -440,55 +563,41 @@
                     </ControlTemplate>
                 </Button.Template>
             </Button>
+        </Grid>
 
-            <Popup x:Name="UpdaterPopup" IsOpen="{Binding IsOpen, Mode=TwoWay}" PlacementTarget="{Binding ElementName=UpdateButton}"
-                   Placement="Bottom" HorizontalOffset="-294" VerticalOffset="6"
-                   StaysOpen="False" AllowsTransparency="True" PopupAnimation="None">
-                <!-- Wrapper grid with fixed width isolates WPF PopupRoot window layout
-                     from inner RenderTransform/Storyboard scale shifts on Loaded. -->
-                <Grid Width="344">
-                    <Border Background="{DynamicResource Brush.Background}" CornerRadius="16"
-                            BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1"
-                            Width="324" Padding="14" Margin="10"
-                            RenderTransformOrigin="0.93, 0.0">
+        <!-- ===== In-window Settings / Update flyout overlay ===== -->
+        <!-- Rendered inside the Window visual tree at ZIndex=180 (instead of a Win32 Popup)
+             so ToastNotificationCard (ZIndex=300) ALWAYS renders cleanly above the open Settings menu.
+             Animated with the exact same Apple Liquid Outflow droplet bridge as the Tool Wheel! -->
+        <Grid x:Name="UpdaterMenuOverlay"
+              DataContext="{Binding Updater}"
+              Panel.ZIndex="180"
+              Visibility="Collapsed">
+            <!-- Transparent click-outside backdrop to dismiss -->
+            <Border Background="Transparent" MouseLeftButtonDown="UpdaterBackdrop_MouseLeftButtonDown" />
+
+            <!-- Liquid droplet outflow bridge connecting the Settings gear to the emerging menu card -->
+            <Canvas x:Name="SettingsLiquidCanvas" IsHitTestVisible="False" Opacity="0">
+                <Canvas.Effect>
+                    <BlurEffect Radius="13" RenderingBias="Performance" />
+                </Canvas.Effect>
+                <Ellipse x:Name="SettingsLiquidAnchor" Width="32" Height="32" Fill="{DynamicResource Brush.Background}" />
+                <Ellipse x:Name="SettingsLiquidNeck" Width="46" Height="46" Fill="{DynamicResource Brush.Background}" />
+                <Ellipse x:Name="SettingsLiquidMain" Width="56" Height="56" Fill="{DynamicResource Brush.Background}" />
+            </Canvas>
+
+            <Border x:Name="UpdaterMenuCard"
+                    HorizontalAlignment="Right" VerticalAlignment="Top"
+                    Background="{DynamicResource Brush.Background}" CornerRadius="16"
+                    BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1"
+                    Width="324" Padding="14" Margin="0,72,22,20"
+                    RenderTransformOrigin="0.93, -0.05">
                     <Border.RenderTransform>
                         <TransformGroup>
-                            <ScaleTransform ScaleX="1.0" ScaleY="1.0" />
-                            <TranslateTransform X="0" Y="0" />
+                            <ScaleTransform x:Name="UpdaterMenuScale" ScaleX="1.0" ScaleY="1.0" />
+                            <TranslateTransform x:Name="UpdaterMenuSlide" X="0" Y="0" />
                         </TransformGroup>
                     </Border.RenderTransform>
-                    <Border.Triggers>
-                        <EventTrigger RoutedEvent="Loaded">
-                            <BeginStoryboard>
-                                <Storyboard>
-                                    <DoubleAnimation Storyboard.TargetProperty="Opacity"
-                                                     From="0" To="1" Duration="0:0:0.20">
-                                        <DoubleAnimation.EasingFunction>
-                                            <QuarticEase EasingMode="EaseOut" />
-                                        </DoubleAnimation.EasingFunction>
-                                    </DoubleAnimation>
-                                    <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[0].(ScaleTransform.ScaleX)"
-                                                     From="0.94" To="1.0" Duration="0:0:0.25">
-                                        <DoubleAnimation.EasingFunction>
-                                            <QuarticEase EasingMode="EaseOut" />
-                                        </DoubleAnimation.EasingFunction>
-                                    </DoubleAnimation>
-                                    <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[0].(ScaleTransform.ScaleY)"
-                                                     From="0.94" To="1.0" Duration="0:0:0.25">
-                                        <DoubleAnimation.EasingFunction>
-                                            <QuarticEase EasingMode="EaseOut" />
-                                        </DoubleAnimation.EasingFunction>
-                                    </DoubleAnimation>
-                                    <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TransformGroup.Children)[1].(TranslateTransform.Y)"
-                                                     From="-7" To="0" Duration="0:0:0.25">
-                                        <DoubleAnimation.EasingFunction>
-                                            <QuarticEase EasingMode="EaseOut" />
-                                        </DoubleAnimation.EasingFunction>
-                                    </DoubleAnimation>
-                                </Storyboard>
-                            </BeginStoryboard>
-                        </EventTrigger>
-                    </Border.Triggers>
                     <Border.Effect>
                         <DropShadowEffect BlurRadius="26" ShadowDepth="6" Opacity="0.28" Color="#000000" />
                     </Border.Effect>
@@ -652,6 +761,36 @@
                                     </Grid>
                                 </Border>
                                 <TextBlock Text="{DynamicResource L.Settings.Theme.RestartHint}"
+                                           Style="{StaticResource Text.Caption}" FontSize="11.5"
+                                           TextWrapping="Wrap" Margin="2,8,2,0" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Tool Wheel Style selector (Apple Liquid vs Fullscreen GTA) -->
+                        <TextBlock Text="{DynamicResource L.ToolWheel.Title}" Style="{StaticResource MenuSectionLabel}" />
+                        <Border Style="{StaticResource MenuGroupCard}" Padding="11" Margin="0,0,0,12">
+                            <StackPanel>
+                                <Border Background="{DynamicResource Brush.SurfaceHover}"
+                                        BorderBrush="{DynamicResource Brush.Border}"
+                                        BorderThickness="1" CornerRadius="10" Padding="3">
+                                    <Grid ctrl:SegmentedSlider.ActiveIndex="{Binding ToolWheelStyleIndex}"
+                                          ctrl:SegmentedSlider.IndicatorBrush="{DynamicResource Brush.Surface}"
+                                          ctrl:SegmentedSlider.CornerRadius="7.5">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Button Grid.Column="0"
+                                                Style="{StaticResource WheelSegButton.Liquid}"
+                                                Content="{DynamicResource L.ToolWheel.Mode.Liquid}"
+                                                Command="{Binding SetToolWheelStyleCommand}" CommandParameter="0" />
+                                        <Button Grid.Column="1"
+                                                Style="{StaticResource WheelSegButton.Gta}"
+                                                Content="{DynamicResource L.ToolWheel.Mode.Gta}"
+                                                Command="{Binding SetToolWheelStyleCommand}" CommandParameter="1" />
+                                    </Grid>
+                                </Border>
+                                <TextBlock Text="{DynamicResource L.ToolWheel.Hint}"
                                            Style="{StaticResource Text.Caption}" FontSize="11.5"
                                            TextWrapping="Wrap" Margin="2,8,2,0" />
                             </StackPanel>
@@ -888,21 +1027,13 @@
                         </Border>
                     </StackPanel>
                     </ScrollViewer>
-                </Border>
-                </Grid>
-            </Popup>
+            </Border>
         </Grid>
 
         <!-- ===== Background operations circle + list ===== -->
-        <!-- Top-right, immediately left of the gear, so running work sits in the window's
-             chrome rather than floating over page content at the bottom. Hidden entirely
-             until there is an operation, keeping the window unchanged for anyone who leaves
-             multitasking off. -->
-        <!-- The pop animation scales this about its centre, so it needs clearance on every
-             side: at 8px from the top the grown ring ran off the window edge and the circle
-             came out visibly sliced. ClipToBounds stays off for the same reason. -->
+        <!-- Top-right, immediately left of the Tools icon on the exact same vertical centerline (Top=31, Right=116). -->
         <Grid x:Name="OpsCorner" HorizontalAlignment="Right" VerticalAlignment="Top"
-              Margin="0,13,50,0" Panel.ZIndex="20" ClipToBounds="False"
+              Margin="0,31,116,0" Panel.ZIndex="20" ClipToBounds="False"
               DataContext="{Binding Operations}"
               Visibility="{Binding HasOperations, Converter={StaticResource BoolToVis}}">
             <Grid.RenderTransform>

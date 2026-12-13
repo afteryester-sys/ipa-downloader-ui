@@ -14,12 +14,12 @@
     </UserControl.Resources>
 
     <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="32" MaxWidth="560" HorizontalAlignment="Left">
+        <StackPanel Margin="32,24,32,32" MaxWidth="560" HorizontalAlignment="Left">
 
-            <StackPanel Orientation="Horizontal" Margin="0,0,0,24">
+            <StackPanel Orientation="Horizontal" MinHeight="48" Margin="0,0,0,24">
                 <Button Content="{DynamicResource L.Back}" Style="{StaticResource Button.Back}"
                         Command="{Binding GoBackCommand}" VerticalAlignment="Center" Margin="0,0,16,0" />
-                <TextBlock Text="{DynamicResource L.Settings.Title}" Style="{StaticResource Text.Title}" />
+                <TextBlock Text="{DynamicResource L.Settings.Title}" Style="{StaticResource Text.Title}" VerticalAlignment="Center" />
             </StackPanel>
 
             <!-- Device connection over Wi-Fi -->

@@ -259,7 +259,7 @@
             <!-- Install target. Sits in the header because it applies to the whole page, not
                  to one library: the ticked rows are installed onto whatever is chosen here. -->
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center"
-                        Margin="0,0,56,0">
+                        Margin="0,0,90,0">
                 <TextBlock Text="{DynamicResource L.Catalogs.InstallTo}" Style="{StaticResource Text.Caption}"
                            VerticalAlignment="Center" Margin="0,0,10,0" />
                 <!-- DisplayLabel rather than Name: the name falls back to the bare word

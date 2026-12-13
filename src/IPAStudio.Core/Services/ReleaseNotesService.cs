@@ -56,6 +56,28 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.129",
+                    date: "14.12.2026",
+                    title: "Жидкое колесо инструментов (Apple + GTA), анимация меню и порядок слоёв",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Feature,
+                            "НАВИГАЦИЯ",
+                            "Радиальное колесо быстрого перехода между инструментами",
+                            "На всех экранах в правом верхнем углу появилась кнопка инструментов (кирка и молоток): клик или зажатие с протяжкой открывает 7-секторное колесо и центр «Домой». По умолчанию компактное колесо плавно вытекает из кнопки в стиле Apple Liquid Glass; в меню можно переключить на полноэкранный режим GTA. Также работают Tab, клавиши 1–7 и Esc."),
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "ИНТЕРФЕЙС",
+                            "Жидкая анимация открытия меню настроек и единое выравнивание шапок",
+                            "Меню настроек теперь плавно вытекает из шестерёнки с той же пружинной капельной анимацией, а шестерёнка, кнопка инструментов, строка аккаунта и заголовки выровнены строго на одной линии на всех экранах."),
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "УВЕДОМЛЕНИЯ",
+                            "Уведомления всегда отображаются поверх открытого меню настроек",
+                            "Меню настроек перенесено во внутриоконный слой под всплывающие уведомления — тосты о завершении задач больше никогда не перекрываются открытым меню.")
+                    }),
+                new ReleaseNote(
                     version: "1.8.128",
                     date: "14.12.2026",
                     title: "Ускоренная конвейерная установка приложений и выборочная очистка кэша",
@@ -1561,6 +1583,28 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.129",
+                date: "12/14/2026",
+                title: "Liquid Radial Tool Wheel (Apple + GTA), liquid settings motion & header polish",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Feature,
+                        "NAVIGATION",
+                        "Quick Radial Tool Wheel across all screens",
+                        "Added a crossed pickaxe & hammer button next to Settings on every screen: click or hold-and-drag to jump between all 7 tools plus Home. Defaults to an Apple Liquid Glass wheel flowing directly out of the button, with a fullscreen GTA wheel option selectable in the menu (also supports Tab, 1–7, and Esc)."),
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "UI",
+                        "Liquid outflow animation for Settings & unified header alignment",
+                        "The Settings menu now flows out of the gear button with the same fluid droplet spring animation, and the gear, tools icon, account row, and page titles align on one horizontal centerline across every screen."),
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "NOTIFICATIONS",
+                        "Toast notifications always render above the open Settings menu",
+                        "Moved the Settings menu into an in-window overlay below the toast layer so task-completion notifications are never hidden behind Settings.")
+                }),
             new ReleaseNote(
                 version: "1.8.128",
                 date: "12/14/2026",

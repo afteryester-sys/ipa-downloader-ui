@@ -17,6 +17,11 @@ public partial class MainWindow : Window
         InitializeComponent();
         Title = BuildTitle();
         DataContextChanged += (_, _) => HookShell();
+        ToolWheel.PageSelected += ToolWheel_PageSelected;
+        ToolWheel.Closed += (_, _) => ToolsWheelButton.Tag = null;
+        PreviewMouseMove += MainWindow_PreviewMouseMove;
+        PreviewMouseLeftButtonUp += MainWindow_PreviewMouseLeftButtonUp;
+        Unloaded += (_, _) => StopSettingsLiquidAnimation();
     }
 
     /// <summary>"IPA Studio 1.1.0" — app name plus the running assembly version.</summary>
@@ -42,6 +47,13 @@ public partial class MainWindow : Window
             if (args.PropertyName == nameof(ViewModels.UpdaterViewModel.RollbackPasswordInput)
                 && shell.Updater.RollbackPasswordInput.Length == 0)
                 RollbackPasswordBox.Password = "";
+            else if (args.PropertyName == nameof(ViewModels.UpdaterViewModel.IsOpen))
+            {
+                if (shell.Updater.IsOpen)
+                    Dispatcher.InvokeAsync(AnimateUpdaterMenuOpen);
+                else
+                    Dispatcher.InvokeAsync(AnimateUpdaterMenuClose);
+            }
         };
 
         // Begin looking for updates on our own. Started from the window rather than the
@@ -229,6 +241,335 @@ public partial class MainWindow : Window
             shell.Updater.IsOpen = false;
             e.Handled = true;
         }
+    }
+
+    private void UpdaterBackdrop_MouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (DataContext is ShellViewModel shell && shell.Updater.IsOpen)
+            shell.Updater.IsOpen = false;
+    }
+
+    // ---- Apple Liquid Outflow & Retract for Settings Menu ----
+
+    private bool _settingsLiquidActive;
+    private bool _settingsLiquidOpening;
+    private readonly Stopwatch _settingsLiquidClock = new();
+    private Point _settingsBtnCenter;
+    private Point _settingsMenuTarget;
+
+    private Point GetElementCenterInWindow(FrameworkElement el)
+    {
+        try
+        {
+            return el.TranslatePoint(new Point(el.ActualWidth / 2.0, el.ActualHeight / 2.0), this);
+        }
+        catch
+        {
+            return new Point(Math.Max(100, ActualWidth - 49), 48);
+        }
+    }
+
+    private void AnimateUpdaterMenuOpen()
+    {
+        if (ToolWheel.IsOpen) ToolWheel.Close(instant: true);
+
+        UpdaterMenuOverlay.Visibility = Visibility.Visible;
+        _settingsBtnCenter = GetElementCenterInWindow(UpdateButton);
+        _settingsMenuTarget = new Point(_settingsBtnCenter.X - 110, _settingsBtnCenter.Y + 115);
+
+        StartSettingsLiquidAnimation(opening: true);
+
+        var spring = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.22 };
+        var fadeEase = new CubicEase { EasingMode = EasingMode.EaseOut };
+
+        UpdaterMenuCard.BeginAnimation(OpacityProperty, new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(185))
+        {
+            BeginTime = TimeSpan.FromMilliseconds(30),
+            EasingFunction = fadeEase,
+        });
+        UpdaterMenuScale.BeginAnimation(System.Windows.Media.ScaleTransform.ScaleXProperty, new DoubleAnimation(0.26, 1.0, TimeSpan.FromMilliseconds(360)) { EasingFunction = spring });
+        UpdaterMenuScale.BeginAnimation(System.Windows.Media.ScaleTransform.ScaleYProperty, new DoubleAnimation(0.26, 1.0, TimeSpan.FromMilliseconds(360)) { EasingFunction = spring });
+        UpdaterMenuSlide.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty, new DoubleAnimation(-14.0, 0.0, TimeSpan.FromMilliseconds(340)) { EasingFunction = spring });
+    }
+
+    private void AnimateUpdaterMenuClose()
+    {
+        if (UpdaterMenuOverlay.Visibility != Visibility.Visible) return;
+
+        _settingsBtnCenter = GetElementCenterInWindow(UpdateButton);
+        _settingsMenuTarget = new Point(_settingsBtnCenter.X - 110, _settingsBtnCenter.Y + 115);
+        StartSettingsLiquidAnimation(opening: false);
+
+        var easeIn = new CubicEase { EasingMode = EasingMode.EaseIn };
+        var fadeOut = new DoubleAnimation(0.0, TimeSpan.FromMilliseconds(160)) { EasingFunction = easeIn };
+        fadeOut.Completed += (_, _) =>
+        {
+            if (DataContext is ShellViewModel shell && !shell.Updater.IsOpen)
+                UpdaterMenuOverlay.Visibility = Visibility.Collapsed;
+        };
+
+        UpdaterMenuCard.BeginAnimation(OpacityProperty, fadeOut);
+        UpdaterMenuScale.BeginAnimation(System.Windows.Media.ScaleTransform.ScaleXProperty, new DoubleAnimation(0.26, TimeSpan.FromMilliseconds(180)) { EasingFunction = easeIn });
+        UpdaterMenuScale.BeginAnimation(System.Windows.Media.ScaleTransform.ScaleYProperty, new DoubleAnimation(0.26, TimeSpan.FromMilliseconds(180)) { EasingFunction = easeIn });
+        UpdaterMenuSlide.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty, new DoubleAnimation(-12.0, TimeSpan.FromMilliseconds(180)) { EasingFunction = easeIn });
+    }
+
+    private void StartSettingsLiquidAnimation(bool opening)
+    {
+        StopSettingsLiquidAnimation();
+        _settingsLiquidOpening = opening;
+        _settingsLiquidActive = true;
+        _settingsLiquidClock.Restart();
+        SettingsLiquidCanvas.Opacity = 1;
+        System.Windows.Media.CompositionTarget.Rendering += OnSettingsLiquidFrame;
+    }
+
+    private void StopSettingsLiquidAnimation()
+    {
+        if (!_settingsLiquidActive) return;
+        _settingsLiquidActive = false;
+        System.Windows.Media.CompositionTarget.Rendering -= OnSettingsLiquidFrame;
+        SettingsLiquidCanvas.Opacity = 0;
+    }
+
+    private void OnSettingsLiquidFrame(object? sender, EventArgs e)
+    {
+        var dur = _settingsLiquidOpening ? 350.0 : 185.0;
+        var raw = Math.Min(1.0, _settingsLiquidClock.Elapsed.TotalMilliseconds / dur);
+        var c1 = 1.15;
+        var c3 = c1 + 1.0;
+        var p = _settingsLiquidOpening
+            ? 1.0 + c3 * Math.Pow(raw - 1.0, 3) + c1 * Math.Pow(raw - 1.0, 2)
+            : 1.0 - raw * raw;
+
+        var bx = _settingsBtnCenter.X;
+        var by = _settingsBtnCenter.Y;
+        var tx = _settingsMenuTarget.X;
+        var ty = _settingsMenuTarget.Y;
+
+        var anchorR = _settingsLiquidOpening
+            ? Math.Max(0, 17.0 * (1.0 - Math.Min(1.0, raw * 1.45)))
+            : 16.0 * Math.Sin(raw * Math.PI);
+
+        var neckT = _settingsLiquidOpening ? Math.Min(1.0, raw * 1.25) : 1.0 - raw;
+        var neckX = bx + (tx - bx) * (neckT * 0.48);
+        var neckY = by + (ty - by) * (neckT * 0.48);
+        var neckR = _settingsLiquidOpening
+            ? Math.Max(0, 24.0 * Math.Sin(Math.Min(1.0, raw * 1.3) * Math.PI))
+            : Math.Max(0, 20.0 * Math.Sin(raw * Math.PI));
+
+        var mainX = bx + (tx - bx) * Math.Min(1.03, p);
+        var mainY = by + (ty - by) * Math.Min(1.03, p);
+        var mainR = Math.Max(10.0, 14.0 + 96.0 * Math.Max(0.0, p));
+
+        SetLiquidEllipse(SettingsLiquidAnchor, bx, by, anchorR);
+        SetLiquidEllipse(SettingsLiquidNeck, neckX, neckY, neckR);
+        SetLiquidEllipse(SettingsLiquidMain, mainX, mainY, mainR);
+
+        var opacity = _settingsLiquidOpening
+            ? (raw < 0.52 ? 0.90 : Math.Max(0.0, 0.90 * (1.0 - (raw - 0.52) / 0.48)))
+            : (raw < 0.25 ? (raw / 0.25) * 0.78 : Math.Max(0.0, 0.78 * (1.0 - (raw - 0.25) / 0.75)));
+
+        SettingsLiquidCanvas.Opacity = opacity;
+
+        if (raw >= 1.0)
+            StopSettingsLiquidAnimation();
+    }
+
+    private static void SetLiquidEllipse(System.Windows.Shapes.Ellipse el, double cx, double cy, double r)
+    {
+        el.Width = r * 2;
+        el.Height = r * 2;
+        System.Windows.Controls.Canvas.SetLeft(el, cx - r);
+        System.Windows.Controls.Canvas.SetTop(el, cy - r);
+    }
+
+    // ---- Quick Radial Tool Wheel (Click + GTA Hold-Drag-Release + Tab) ----
+
+    private bool _wheelPointerDown;
+    private Point _wheelPressStart;
+    private DispatcherTimer? _wheelHoldTimer;
+    private readonly Stopwatch _tabHoldClock = new();
+    private bool _tabHoldActive;
+
+    private void ToolsWheelButton_PreviewMouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (DataContext is not ShellViewModel shell || !shell.ShowToolsWheelButton) return;
+        e.Handled = true;
+
+        if (ToolWheel.IsOpen && !ToolWheel.IsHoldMode)
+        {
+            ToolWheel.Close();
+            return;
+        }
+
+        _wheelPointerDown = true;
+        _wheelPressStart = e.GetPosition(this);
+
+        _wheelHoldTimer?.Stop();
+        _wheelHoldTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+        _wheelHoldTimer.Tick += (_, _) =>
+        {
+            _wheelHoldTimer.Stop();
+            if (_wheelPointerDown && !ToolWheel.IsOpen)
+                OpenToolWheel(holdMode: true);
+        };
+        _wheelHoldTimer.Start();
+    }
+
+    private void MainWindow_PreviewMouseMove(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        var pos = e.GetPosition(this);
+
+        if (_wheelPointerDown && !ToolWheel.IsOpen)
+        {
+            var dist = (pos - _wheelPressStart).Length;
+            if (dist > 7.0)
+            {
+                _wheelHoldTimer?.Stop();
+                OpenToolWheel(holdMode: true);
+            }
+        }
+
+        if (ToolWheel.IsOpen && ToolWheel.IsHoldMode)
+        {
+            if (_wheelPointerDown)
+            {
+                var dragged = (pos - _wheelPressStart).Length;
+                if (dragged < 24.0)
+                {
+                    ToolWheel.ClearHover();
+                    return;
+                }
+            }
+            ToolWheel.UpdatePointer(pos);
+        }
+    }
+
+    private void MainWindow_PreviewMouseLeftButtonUp(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (!_wheelPointerDown) return;
+        _wheelPointerDown = false;
+        _wheelHoldTimer?.Stop();
+
+        if (!ToolWheel.IsOpen)
+        {
+            OpenToolWheel(holdMode: false);
+        }
+        else if (ToolWheel.IsHoldMode)
+        {
+            if (!ToolWheel.CommitHoveredSelection())
+            {
+                // Released over the button after holding briefly -> leave open in click mode
+                ToolWheel.IsHoldMode = false;
+            }
+        }
+    }
+
+    private void OpenToolWheel(bool holdMode)
+    {
+        if (DataContext is not ShellViewModel shell || !shell.ShowToolsWheelButton) return;
+        if (shell.Updater.IsOpen) shell.Updater.IsOpen = false;
+
+        var btnCenter = GetElementCenterInWindow(ToolsWheelButton);
+        var hostSize = new Size(
+            Content is FrameworkElement fe && fe.ActualWidth > 0 ? fe.ActualWidth : ActualWidth,
+            Content is FrameworkElement fe2 && fe2.ActualHeight > 0 ? fe2.ActualHeight : ActualHeight);
+
+        ToolsWheelButton.Tag = "Open";
+        ToolWheel.Open(shell.Updater.ToolWheelIsLiquid, btnCenter, shell.CurrentPage, holdMode, hostSize);
+    }
+
+    private void ToolWheel_PageSelected(object? sender, Page targetPage)
+    {
+        if (DataContext is not ShellViewModel shell) return;
+        if (targetPage == Page.Devices)
+            shell.GoHome();
+        else
+            shell.GoTo(targetPage);
+    }
+
+    private static bool IsTextInputFocused()
+    {
+        var focused = System.Windows.Input.Keyboard.FocusedElement;
+        return focused is System.Windows.Controls.Primitives.TextBoxBase
+            or System.Windows.Controls.PasswordBox
+            or System.Windows.Controls.ComboBox;
+    }
+
+    protected override void OnPreviewKeyDown(System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Escape)
+        {
+            if (ToolWheel.IsOpen)
+            {
+                ToolWheel.Close();
+                e.Handled = true;
+                return;
+            }
+            if (DataContext is ShellViewModel shellEsc && shellEsc.Updater.IsOpen)
+            {
+                shellEsc.Updater.IsOpen = false;
+                e.Handled = true;
+                return;
+            }
+        }
+
+        if (e.Key == System.Windows.Input.Key.Tab && !e.IsRepeat && !IsTextInputFocused()
+            && DataContext is ShellViewModel shellTab && shellTab.ShowToolsWheelButton)
+        {
+            e.Handled = true;
+            if (ToolWheel.IsOpen && !ToolWheel.IsHoldMode)
+            {
+                ToolWheel.Close();
+            }
+            else if (!ToolWheel.IsOpen)
+            {
+                _tabHoldActive = true;
+                _tabHoldClock.Restart();
+                OpenToolWheel(holdMode: true);
+            }
+            return;
+        }
+
+        if (ToolWheel.IsOpen)
+        {
+            if (e.Key is >= System.Windows.Input.Key.D1 and <= System.Windows.Input.Key.D7)
+            {
+                ToolWheel.SelectIndex(e.Key - System.Windows.Input.Key.D1);
+                e.Handled = true;
+                return;
+            }
+            if (e.Key is System.Windows.Input.Key.D0 or System.Windows.Input.Key.H)
+            {
+                ToolWheel.SelectIndex(-2);
+                e.Handled = true;
+                return;
+            }
+        }
+
+        base.OnPreviewKeyDown(e);
+    }
+
+    protected override void OnPreviewKeyUp(System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Tab && _tabHoldActive)
+        {
+            _tabHoldActive = false;
+            if (ToolWheel.IsOpen && ToolWheel.IsHoldMode)
+            {
+                if (!ToolWheel.CommitHoveredSelection())
+                {
+                    if (_tabHoldClock.ElapsedMilliseconds < 220)
+                        ToolWheel.IsHoldMode = false; // Quick tap keeps wheel open in Click mode
+                    else
+                        ToolWheel.Close();
+                }
+            }
+            e.Handled = true;
+            return;
+        }
+        base.OnPreviewKeyUp(e);
     }
 
     private void OpsButton_PreviewMouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e)

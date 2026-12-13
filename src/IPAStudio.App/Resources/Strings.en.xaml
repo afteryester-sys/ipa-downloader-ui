@@ -459,6 +459,26 @@
     <sys:String x:Key="L.Cache.NothingSelected">Select at least one category to clear.</sys:String>
     <sys:String x:Key="L.Cache.ClearSelected">Clear ({0})</sys:String>
 
+    <!-- Radial Tool Wheel -->
+    <sys:String x:Key="L.ToolWheel.Title">Tool Wheel</sys:String>
+    <sys:String x:Key="L.ToolWheel.Mode.Liquid">From button</sys:String>
+    <sys:String x:Key="L.ToolWheel.Mode.Gta">Fullscreen</sys:String>
+    <sys:String x:Key="L.ToolWheel.Hint">“From button” flows a compact wheel smoothly out of the icon. “Fullscreen” opens a centered GTA-style wheel.</sys:String>
+    <sys:String x:Key="L.ToolWheel.Tooltip">Tools — click or hold &amp; drag (Tab)</sys:String>
+    <sys:String x:Key="L.ToolWheel.Home">Home</sys:String>
+    <sys:String x:Key="L.ToolWheel.Devices">Devices</sys:String>
+    <sys:String x:Key="L.ToolWheel.Go">{0} · Open</sys:String>
+    <sys:String x:Key="L.ToolWheel.Here">Current</sys:String>
+    <sys:String x:Key="L.ToolWheel.GtaHint">Click a tool · keys 1–7 · Esc to close</sys:String>
+    <sys:String x:Key="L.ToolWheel.GtaHoldHint">Point to a tool sector and release to jump</sys:String>
+    <sys:String x:Key="L.ToolWheel.Short.Direct">Download IPA</sys:String>
+    <sys:String x:Key="L.ToolWheel.Short.Firmware">Firmwares</sys:String>
+    <sys:String x:Key="L.ToolWheel.Short.ICloud">iCloud</sys:String>
+    <sys:String x:Key="L.ToolWheel.Short.MediaExport">From Media</sys:String>
+    <sys:String x:Key="L.ToolWheel.Short.Transfer">Transfer</sys:String>
+    <sys:String x:Key="L.ToolWheel.Short.Stats">Statistics</sys:String>
+    <sys:String x:Key="L.ToolWheel.Short.Converter">Converter</sys:String>
+
     <!-- Logs -->
     <sys:String x:Key="L.Logs.Title">Application log</sys:String>
     <sys:String x:Key="L.Logs.Hint">Detailed activity log. Copy it and send it to the developer to help diagnose an error.</sys:String>

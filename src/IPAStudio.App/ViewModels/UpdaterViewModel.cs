@@ -311,6 +311,28 @@ public sealed partial class UpdaterViewModel : ObservableObject
 
     public int ThemeIndex => ThemeIsLight ? 0 : 1;
 
+    // ---- Quick Tool Wheel Style (Apple Liquid vs Fullscreen GTA) -----------
+
+    public bool ToolWheelIsLiquid => !string.Equals(_settings.Current.ToolWheelStyle, "gta", StringComparison.OrdinalIgnoreCase);
+
+    public bool ToolWheelIsGta => !ToolWheelIsLiquid;
+
+    public int ToolWheelStyleIndex => ToolWheelIsLiquid ? 0 : 1;
+
+    [RelayCommand]
+    private void SetToolWheelStyle(string? indexStr)
+    {
+        var next = string.Equals(indexStr, "1", StringComparison.Ordinal) ? "gta" : "liquid";
+        if (string.Equals(_settings.Current.ToolWheelStyle, next, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        _settings.Current.ToolWheelStyle = next;
+        _settings.Save();
+        OnPropertyChanged(nameof(ToolWheelIsLiquid));
+        OnPropertyChanged(nameof(ToolWheelIsGta));
+        OnPropertyChanged(nameof(ToolWheelStyleIndex));
+    }
+
     public bool ThemeIsDark
     {
         get => !string.Equals(_settings.Current.Theme, "light", StringComparison.OrdinalIgnoreCase);

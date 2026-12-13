@@ -156,7 +156,7 @@
             <Border Grid.Column="1" VerticalAlignment="Center"
                     Background="{DynamicResource Brush.SurfaceHover}"
                     BorderBrush="{DynamicResource Brush.Border}"
-                    BorderThickness="1" CornerRadius="10" Padding="3" Margin="0,0,44,0">
+                    BorderThickness="1" CornerRadius="10" Padding="3" Margin="0,0,90,0">
                 <Grid ctrl:SegmentedSlider.ActiveIndex="{Binding SelectedTabIndex}"
                       ctrl:SegmentedSlider.IndicatorBrush="{DynamicResource Brush.Accent}"
                       ctrl:SegmentedSlider.CornerRadius="7">

@@ -367,7 +367,7 @@
 
     <Grid>
         <!-- ================= MAIN WORKSPACE CONTENT ================= -->
-        <Grid Margin="32,20,32,28">
+        <Grid Margin="32,24,32,28">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
@@ -393,7 +393,7 @@
             </StackPanel>
 
             <!-- Right: Segmented Mode Switcher & Settings Button (56px margin keeps clear of MainWindow gear button) -->
-            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,56,0">
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,90,0">
                 <!-- Apple Segmented Control -->
                 <Border Background="{DynamicResource Brush.Surface}" BorderBrush="{DynamicResource Brush.Border}"
                         BorderThickness="1" CornerRadius="8" Padding="2" Margin="0">

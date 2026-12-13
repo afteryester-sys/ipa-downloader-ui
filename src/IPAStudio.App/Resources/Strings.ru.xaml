@@ -373,6 +373,26 @@
     <sys:String x:Key="L.Cache.NothingSelected">Выберите хотя бы одну категорию для очистки.</sys:String>
     <sys:String x:Key="L.Cache.ClearSelected">Очистить ({0})</sys:String>
 
+    <!-- Колесо инструментов -->
+    <sys:String x:Key="L.ToolWheel.Title">Колесо инструментов</sys:String>
+    <sys:String x:Key="L.ToolWheel.Mode.Liquid">Из кнопки</sys:String>
+    <sys:String x:Key="L.ToolWheel.Mode.Gta">Весь экран</sys:String>
+    <sys:String x:Key="L.ToolWheel.Hint">«Из кнопки» — компактное колесо плавно вытекает из иконки. «Весь экран» — большое колесо по центру (GTA).</sys:String>
+    <sys:String x:Key="L.ToolWheel.Tooltip">Инструменты — клик или зажать и потянуть (Tab)</sys:String>
+    <sys:String x:Key="L.ToolWheel.Home">Домой</sys:String>
+    <sys:String x:Key="L.ToolWheel.Devices">Устройства</sys:String>
+    <sys:String x:Key="L.ToolWheel.Go">{0} · Перейти</sys:String>
+    <sys:String x:Key="L.ToolWheel.Here">Вы здесь</sys:String>
+    <sys:String x:Key="L.ToolWheel.GtaHint">Выберите инструмент кликом · клавиши 1–7 · Esc для закрытия</sys:String>
+    <sys:String x:Key="L.ToolWheel.GtaHoldHint">Наведите курсор на нужный сектор и отпустите для перехода</sys:String>
+    <sys:String x:Key="L.ToolWheel.Short.Direct">Скачать IPA</sys:String>
+    <sys:String x:Key="L.ToolWheel.Short.Firmware">Прошивки</sys:String>
+    <sys:String x:Key="L.ToolWheel.Short.ICloud">iCloud</sys:String>
+    <sys:String x:Key="L.ToolWheel.Short.MediaExport">С носителя</sys:String>
+    <sys:String x:Key="L.ToolWheel.Short.Transfer">Передача</sys:String>
+    <sys:String x:Key="L.ToolWheel.Short.Stats">Статистика</sys:String>
+    <sys:String x:Key="L.ToolWheel.Short.Converter">Конвертер</sys:String>
+
     <!-- Журнал -->
     <sys:String x:Key="L.Logs.Title">Журнал приложения</sys:String>
     <sys:String x:Key="L.Logs.Hint">Подробный журнал работы программы. Скопируйте его и отправьте разработчику, чтобы помочь найти причину ошибки.</sys:String>

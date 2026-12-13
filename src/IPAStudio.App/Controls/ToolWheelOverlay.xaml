@@ -1,0 +1,138 @@
+<UserControl x:Class="IPAStudio.App.Controls.ToolWheelOverlay"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Visibility="Collapsed"
+             SnapsToDevicePixels="True"
+             UseLayoutRounding="True"
+             TextOptions.TextFormattingMode="Display"
+             TextOptions.TextRenderingMode="ClearType">
+
+    <Grid x:Name="RootGrid" Background="Transparent"
+          MouseMove="RootGrid_MouseMove"
+          MouseLeftButtonDown="RootGrid_MouseLeftButtonDown">
+
+        <!-- Dimmed backdrop (transparent in Liquid mode, translucent slate in Fullscreen GTA mode) -->
+        <Border x:Name="BackdropBorder" Background="Transparent" Opacity="0" />
+
+        <!-- Liquid droplet outflow bridge layer (runs only during open/close in Liquid mode) -->
+        <Canvas x:Name="LiquidBridgeCanvas" IsHitTestVisible="False" Opacity="0">
+            <Canvas.Effect>
+                <BlurEffect Radius="14" RenderingBias="Performance" />
+            </Canvas.Effect>
+            <Ellipse x:Name="LiquidAnchor" Width="32" Height="32" Fill="{DynamicResource Brush.Surface}" />
+            <Ellipse x:Name="LiquidNeck" Width="44" Height="44" Fill="{DynamicResource Brush.Surface}" />
+            <Ellipse x:Name="LiquidMain" Width="40" Height="40" Fill="{DynamicResource Brush.Surface}" />
+        </Canvas>
+
+        <!-- Floating radial wheel container (positioned via Canvas) -->
+        <Canvas x:Name="StageCanvas">
+            <Grid x:Name="WheelStage" Width="336" Height="336" Opacity="0"
+                  RenderTransformOrigin="0.5,0.5">
+                <Grid.RenderTransform>
+                    <ScaleTransform x:Name="WheelScale" ScaleX="1" ScaleY="1" />
+                </Grid.RenderTransform>
+
+                <!-- Outer Apple Liquid Glass halo disk (visible in Liquid mode) -->
+                <Border x:Name="LiquidHalo" Margin="4" CornerRadius="999"
+                        Background="{DynamicResource Brush.Background}"
+                        BorderBrush="{DynamicResource Brush.Border}"
+                        BorderThickness="1" Opacity="0.96">
+                    <Border.Effect>
+                        <DropShadowEffect BlurRadius="34" ShadowDepth="8" Opacity="0.24" Color="#000000" />
+                    </Border.Effect>
+                </Border>
+
+                <!-- 420x420 vector wheel scaled smoothly via Viewbox -->
+                <Viewbox Stretch="Uniform" Margin="2">
+                    <Canvas x:Name="WheelCanvas" Width="420" Height="420">
+                        <!-- Subtle structural guide ring -->
+                        <Ellipse Canvas.Left="146" Canvas.Top="146" Width="128" Height="128"
+                                 Stroke="{DynamicResource Brush.Border}" StrokeThickness="1" Opacity="0.65" />
+
+                        <!-- Magnetic blue pointer arc on inner ring -->
+                        <Path x:Name="PointerArc"
+                              Stroke="{DynamicResource Brush.Accent}"
+                              StrokeThickness="3.2"
+                              StrokeStartLineCap="Round"
+                              StrokeEndLineCap="Round"
+                              Opacity="0"
+                              RenderTransformOrigin="0.5,0.5">
+                            <Path.RenderTransform>
+                                <RotateTransform x:Name="PointerArcRotate" Angle="0" CenterX="210" CenterY="210" />
+                            </Path.RenderTransform>
+                        </Path>
+
+                        <!-- 7 sectors generated cleanly in code-behind -->
+                        <Canvas x:Name="SectorsHost" Width="420" Height="420" />
+                    </Canvas>
+                </Viewbox>
+
+                <!-- Center Hub ("Домой / Устройства" + live hovered tool info) -->
+                <Border x:Name="WheelHub"
+                        Width="94" Height="94"
+                        CornerRadius="47"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Background="{DynamicResource Brush.Surface}"
+                        BorderBrush="{DynamicResource Brush.Border}"
+                        BorderThickness="1.2"
+                        Cursor="Hand"
+                        RenderTransformOrigin="0.5,0.5"
+                        MouseLeftButtonDown="WheelHub_MouseLeftButtonDown">
+                    <Border.RenderTransform>
+                        <ScaleTransform x:Name="HubScale" ScaleX="1" ScaleY="1" />
+                    </Border.RenderTransform>
+                    <Border.Effect>
+                        <DropShadowEffect BlurRadius="22" ShadowDepth="4" Opacity="0.18" Color="#000000" />
+                    </Border.Effect>
+                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="6">
+                        <TextBlock x:Name="HubGlyph"
+                                   Text="&#xE80F;"
+                                   FontFamily="Segoe MDL2 Assets"
+                                   FontSize="18"
+                                   Foreground="{DynamicResource Brush.Accent}"
+                                   HorizontalAlignment="Center"
+                                   Margin="0,0,0,4" />
+                        <TextBlock x:Name="HubTitle"
+                                   Text="{DynamicResource L.ToolWheel.Home}"
+                                   FontSize="11.5"
+                                   FontWeight="Bold"
+                                   Foreground="{DynamicResource Brush.Text}"
+                                   TextAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"
+                                   HorizontalAlignment="Center" />
+                        <TextBlock x:Name="HubSub"
+                                   Text="{DynamicResource L.ToolWheel.Devices}"
+                                   FontSize="9.5"
+                                   Foreground="{DynamicResource Brush.TextMuted}"
+                                   TextAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"
+                                   HorizontalAlignment="Center"
+                                   Margin="0,1,0,0" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Canvas>
+
+        <!-- Keyboard / Gesture hint pill (visible in Fullscreen GTA mode) -->
+        <Border x:Name="GtaHintPill"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Bottom"
+                Margin="0,0,0,22"
+                Padding="14,6"
+                CornerRadius="999"
+                Background="{DynamicResource Brush.Surface}"
+                BorderBrush="{DynamicResource Brush.Border}"
+                BorderThickness="1"
+                Opacity="0"
+                IsHitTestVisible="False">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="16" ShadowDepth="3" Opacity="0.18" Color="#000000" />
+            </Border.Effect>
+            <TextBlock x:Name="GtaHintText"
+                       Text="{DynamicResource L.ToolWheel.GtaHint}"
+                       FontSize="11.5"
+                       Foreground="{DynamicResource Brush.TextMuted}" />
+        </Border>
+    </Grid>
+</UserControl>

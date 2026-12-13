@@ -160,6 +160,9 @@ public sealed partial class ShellViewModel : ObservableObject, INavigator
     /// <summary>Whether there is anywhere to go back to.</summary>
     public bool CanGoBack => _history.Count > 0;
 
+    /// <summary>Whether the quick radial tool switcher icon is visible (all screens except initial Setup).</summary>
+    public bool ShowToolsWheelButton => CurrentPage != Page.Setup;
+
     /// <summary>Global updater backing the corner update flyout (available everywhere).</summary>
     public UpdaterViewModel Updater { get; }
 
@@ -581,6 +584,7 @@ public sealed partial class ShellViewModel : ObservableObject, INavigator
         _hasNavigated = true;
 
         OnPropertyChanged(nameof(CanGoBack));
+        OnPropertyChanged(nameof(ShowToolsWheelButton));
     }
 
     public void GoToAppPicker(Device device)
