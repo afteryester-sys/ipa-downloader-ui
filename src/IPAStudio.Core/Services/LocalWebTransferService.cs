@@ -47,7 +47,8 @@ public sealed record DataTransferProgressEvent(
     string? SavedPath = null,
     string? ErrorMessage = null,
     string? SourceDevice = null,
-    string? TargetDevice = null);
+    string? TargetDevice = null,
+    string? TextContent = null);
 
 /// <summary>
 /// Embedded zero-privilege HTTP/1.1 file transfer hub for the local network (LAN / Wi-Fi).
@@ -65,6 +66,7 @@ public sealed class LocalWebTransferService : IDisposable
     private readonly ConcurrentDictionary<string, SharedLocalFile> _sharedFiles = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, LanClientPeer> _connectedPeers = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, RelayedLanFile> _relayFiles = new(StringComparer.Ordinal);
+    private readonly ConcurrentQueue<LanTextMessage> _textMessages = new();
     private readonly string _relayDirectory;
 
     private TcpListener? _listener;
@@ -170,6 +172,39 @@ public sealed class LocalWebTransferService : IDisposable
         SharedFilesChanged?.Invoke();
     }
 
+    /// <summary>
+    /// Publishes a text snippet / URL / log from the Host PC to all connected LAN devices.
+    /// </summary>
+    public void SendHostText(string text)
+    {
+        var trimmed = (text ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(trimmed)) return;
+        if (trimmed.Length > 200_000) trimmed = trimmed[..200_000];
+
+        var id = Guid.NewGuid().ToString("N")[..12];
+        var msg = new LanTextMessage(id, trimmed, _deviceName, TargetClientId: "all", TargetName: "Локальная сеть", DateTime.UtcNow);
+        EnqueueTextMessage(msg);
+
+        var bytes = Encoding.UTF8.GetByteCount(trimmed);
+        TransferUpdated?.Invoke(new DataTransferProgressEvent(
+            id, BuildTextTitle(trimmed), DataTransferDirection.Outgoing,
+            bytes, bytes, bytes, DataTransferState.Completed,
+            SavedPath: null, ErrorMessage: null, SourceDevice: _deviceName, TargetDevice: "Локальная сеть", TextContent: trimmed));
+    }
+
+    private void EnqueueTextMessage(LanTextMessage msg)
+    {
+        _textMessages.Enqueue(msg);
+        while (_textMessages.Count > 50)
+            _textMessages.TryDequeue(out _);
+    }
+
+    internal static string BuildTextTitle(string text)
+    {
+        var firstLine = text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.Trim() ?? "Текст";
+        return firstLine.Length > 72 ? firstLine[..72] + "…" : firstLine;
+    }
+
     public void Start(int preferredPort = DefaultPort)
     {
         lock (_lifecycleLock)
@@ -227,6 +262,7 @@ public sealed class LocalWebTransferService : IDisposable
 
         _connectedPeers.Clear();
         _relayFiles.Clear();
+        while (_textMessages.TryDequeue(out _)) { }
         PeersChanged?.Invoke();
 
         try { cts?.Cancel(); } catch { }
@@ -297,6 +333,12 @@ public sealed class LocalWebTransferService : IDisposable
                     return;
                 }
 
+                if (string.Equals(method, "POST", StringComparison.OrdinalIgnoreCase) && path == "/api/text")
+                {
+                    await HandleIncomingTextAsync(stream, headers, leftover, ct).ConfigureAwait(false);
+                    return;
+                }
+
                 if (string.Equals(method, "GET", StringComparison.OrdinalIgnoreCase) && path == "/api/info")
                 {
                     query.TryGetValue("clientId", out var clientId);
@@ -326,6 +368,20 @@ public sealed class LocalWebTransferService : IDisposable
                             })
                             .ToArray();
 
+                    var textInbox = _textMessages
+                        .Where(m =>
+                            string.Equals(m.TargetClientId, "all", StringComparison.Ordinal) ||
+                            (!string.IsNullOrWhiteSpace(clientId) && string.Equals(m.TargetClientId, clientId, StringComparison.Ordinal)))
+                        .OrderByDescending(m => m.CreatedUtc)
+                        .Take(20)
+                        .Select(m => new
+                        {
+                            id = m.Id,
+                            text = m.Text,
+                            from = m.SenderName,
+                        })
+                        .ToArray();
+
                     var payload = JsonSerializer.SerializeToUtf8Bytes(new
                     {
                         deviceName = _deviceName,
@@ -338,6 +394,7 @@ public sealed class LocalWebTransferService : IDisposable
                             size = f.SizeBytes,
                         }),
                         inbox,
+                        texts = textInbox,
                     });
                     await WriteSimpleResponseAsync(stream, 200, "OK", "application/json; charset=utf-8", payload, ct).ConfigureAwait(false);
                     return;
@@ -408,6 +465,54 @@ public sealed class LocalWebTransferService : IDisposable
         catch { }
 
         await WriteSimpleResponseAsync(stream, 200, "OK", "application/json; charset=utf-8", "{\"ok\":true}"u8.ToArray(), ct).ConfigureAwait(false);
+    }
+
+    private async Task HandleIncomingTextAsync(
+        NetworkStream stream,
+        Dictionary<string, string> headers,
+        ReadOnlyMemory<byte> leftover,
+        CancellationToken ct)
+    {
+        var bodyBytes = await ReadSmallBodyAsync(stream, headers, leftover, 256 * 1024, ct).ConfigureAwait(false);
+        try
+        {
+            using var doc = JsonDocument.Parse(bodyBytes);
+            var root = doc.RootElement;
+            var text = root.TryGetProperty("text", out var tP) ? (tP.GetString() ?? string.Empty).Trim() : string.Empty;
+            var senderName = root.TryGetProperty("senderName", out var sP) && !string.IsNullOrWhiteSpace(sP.GetString())
+                ? sP.GetString()!.Trim()
+                : DetectDeviceLabelFromUserAgent(headers.GetValueOrDefault("user-agent"));
+            var targetId = root.TryGetProperty("targetId", out var tgtP) && !string.IsNullOrWhiteSpace(tgtP.GetString())
+                ? tgtP.GetString()!.Trim()
+                : "host";
+
+            if (string.IsNullOrEmpty(text))
+            {
+                await WriteSimpleResponseAsync(stream, 400, "Bad Request", "application/json; charset=utf-8", "{\"error\":\"empty\"}"u8.ToArray(), ct).ConfigureAwait(false);
+                return;
+            }
+
+            LanClientPeer? targetPeer = null;
+            var isToOtherClient = !string.Equals(targetId, "host", StringComparison.OrdinalIgnoreCase)
+                && _connectedPeers.TryGetValue(targetId, out targetPeer);
+            var targetName = isToOtherClient ? targetPeer!.Name : _deviceName;
+
+            var id = Guid.NewGuid().ToString("N")[..12];
+            if (isToOtherClient)
+                EnqueueTextMessage(new LanTextMessage(id, text, senderName, targetId, targetName, DateTime.UtcNow));
+
+            var byteLen = Encoding.UTF8.GetByteCount(text);
+            TransferUpdated?.Invoke(new DataTransferProgressEvent(
+                id, BuildTextTitle(text), DataTransferDirection.Incoming,
+                byteLen, byteLen, byteLen, DataTransferState.Completed,
+                SavedPath: null, ErrorMessage: null, SourceDevice: senderName, TargetDevice: targetName, TextContent: text));
+
+            await WriteSimpleResponseAsync(stream, 200, "OK", "application/json; charset=utf-8", "{\"ok\":true}"u8.ToArray(), ct).ConfigureAwait(false);
+        }
+        catch
+        {
+            await WriteSimpleResponseAsync(stream, 400, "Bad Request", "application/json; charset=utf-8", "{\"error\":\"invalid\"}"u8.ToArray(), ct).ConfigureAwait(false);
+        }
     }
 
     private async Task HandleSharedDownloadAsync(
@@ -1000,7 +1105,22 @@ public sealed class LocalWebTransferService : IDisposable
   .bar.ok { background: var(--ok); }
   .bar.err { background: var(--err); }
   .empty { font-size: 13px; color: var(--muted); text-align: center; padding: 10px 0; }
-  .badge { font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+    .badge { font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+  .text-box {
+    display: flex; gap: 8px; margin-top: 12px; align-items: stretch;
+  }
+  .text-box textarea {
+    flex: 1; resize: vertical; min-height: 44px; max-height: 160px;
+    border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px;
+    background: var(--surface2); color: var(--text); font-family: inherit; font-size: 13.5px;
+    outline: none;
+  }
+  .text-box textarea:focus { border-color: var(--accent); }
+  .msg-text {
+    font-size: 13px; white-space: pre-wrap; word-break: break-word;
+    margin-top: 4px; max-height: 140px; overflow-y: auto;
+  }
+  .row-actions { display: flex; gap: 6px; flex-shrink: 0; align-items: center; }
 </style>
 </head>
 <body>
@@ -1038,6 +1158,12 @@ public sealed class LocalWebTransferService : IDisposable
       <button class="btn" type="button" id="pickBtn">Выбрать файлы</button>
       <input type="file" id="fileInput" multiple hidden />
     </div>
+
+    <div class="text-box">
+      <textarea id="textInput" rows="2" placeholder="Вставьте ссылку, лог или текст для отправки…"></textarea>
+      <button class="btn" type="button" id="sendTextBtn">Отправить</button>
+    </div>
+
     <div class="list" id="uploadList"></div>
   </div>
 
@@ -1093,12 +1219,60 @@ const fmt = b => {
 const drop = document.getElementById('dropZone');
 const input = document.getElementById('fileInput');
 const uploadList = document.getElementById('uploadList');
+const textInput = document.getElementById('textInput');
+const sendTextBtn = document.getElementById('sendTextBtn');
 document.getElementById('pickBtn').onclick = () => input.click();
 drop.onclick = e => { if (e.target === drop) input.click(); };
 drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
 drop.ondragleave = () => drop.classList.remove('over');
 drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); handleFiles(e.dataTransfer.files); };
 input.onchange = () => { handleFiles(input.files); input.value = ''; };
+
+async function sendText() {
+  const txt = (textInput.value || '').trim();
+  if (!txt) return;
+  const targetId = selectedTargetId;
+  const targetName = selectedTargetName;
+  sendTextBtn.disabled = true;
+  try {
+    const r = await fetch('/api/text', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: txt, senderName: myName, targetId })
+    });
+    if (r.ok) {
+      textInput.value = '';
+      const row = document.createElement('div');
+      row.className = 'row';
+      row.innerHTML = `<div class="row-main"><div class="fname"></div><div class="fmeta"></div></div>`;
+      row.querySelector('.fname').textContent = txt.split(/\r?\n/)[0].slice(0, 80);
+      row.querySelector('.fmeta').textContent = `Текст → ${targetName} · Отправлено`;
+      uploadList.prepend(row);
+    }
+  } finally {
+    sendTextBtn.disabled = false;
+  }
+}
+sendTextBtn.onclick = sendText;
+textInput.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); sendText(); }
+});
+
+const isUrl = s => /^https?:\/\/\S+$/i.test((s || '').trim());
+async function copyStr(str, btn) {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(str);
+    } else {
+      const ta = document.createElement('textarea');
+      ta.value = str; document.body.appendChild(ta); ta.select();
+      document.execCommand('copy'); document.body.removeChild(ta);
+    }
+    const old = btn.textContent;
+    btn.textContent = 'Скопировано';
+    setTimeout(() => btn.textContent = old, 1400);
+  } catch {}
+}
 
 function handleFiles(files) {
   for (const file of files) uploadFile(file);
@@ -1200,14 +1374,52 @@ async function refreshState() {
       sendHeading.textContent = `Отправить на ${data.deviceName}`;
     }
 
-    // Inbox from other devices
+    // Inbox from other devices (files + texts/links)
     const inbox = data.inbox || [];
+    const texts = data.texts || [];
+    const totalInbox = inbox.length + texts.length;
     const inboxCard = document.getElementById('inboxCard');
     const inboxList = document.getElementById('inboxList');
-    document.getElementById('inboxCount').textContent = String(inbox.length);
-    if (inbox.length > 0) {
+    document.getElementById('inboxCount').textContent = String(totalInbox);
+    if (totalInbox > 0) {
       inboxCard.style.display = 'block';
       inboxList.innerHTML = '';
+      for (const t of texts) {
+        const row = document.createElement('div');
+        row.className = 'row';
+        const main = document.createElement('div');
+        main.className = 'row-main';
+        const meta = document.createElement('div');
+        meta.className = 'fmeta';
+        meta.textContent = `Текст от ${t.from}`;
+        const body = document.createElement('div');
+        body.className = 'msg-text';
+        body.textContent = t.text;
+        main.appendChild(meta);
+        main.appendChild(body);
+
+        const acts = document.createElement('div');
+        acts.className = 'row-actions';
+        if (isUrl(t.text)) {
+          const link = document.createElement('a');
+          link.className = 'btn sec';
+          link.href = t.text.trim();
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          link.textContent = 'Открыть';
+          acts.appendChild(link);
+        }
+        const cp = document.createElement('button');
+        cp.type = 'button';
+        cp.className = 'btn sec';
+        cp.textContent = 'Копировать';
+        cp.onclick = () => copyStr(t.text, cp);
+        acts.appendChild(cp);
+
+        row.appendChild(main);
+        row.appendChild(acts);
+        inboxList.appendChild(row);
+      }
       for (const item of inbox) {
         const row = document.createElement('div');
         row.className = 'row';
@@ -1261,6 +1473,14 @@ setInterval(refreshState, 3000);
         string FilePath,
         string FileName,
         long SizeBytes,
+        string SenderName,
+        string TargetClientId,
+        string TargetName,
+        DateTime CreatedUtc);
+
+    private sealed record LanTextMessage(
+        string Id,
+        string Text,
         string SenderName,
         string TargetClientId,
         string TargetName,

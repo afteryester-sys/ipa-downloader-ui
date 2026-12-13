@@ -125,6 +125,18 @@ public static class DataTransferTests
             var androidInfoJson = await http.GetStringAsync("/api/info?clientId=dev-android");
             AssertEqual(androidInfoJson.Contains("photo-from-iphone.jpg", StringComparison.Ordinal), true, "Target device inbox lists relayed file");
             AssertEqual(androidInfoJson.Contains("iPhone 16", StringComparison.Ordinal), true, "Target device inbox shows sender name");
+
+            // 5. Bidirectional LAN text/link transfer (Host -> Phone & Phone -> Host)
+            server.SendHostText("https://afteryester.ru/test-link");
+            var phoneInfoJson = await http.GetStringAsync("/api/info?clientId=dev-iphone");
+            AssertEqual(phoneInfoJson.Contains("https://afteryester.ru/test-link", StringComparison.Ordinal), true, "Host text/link appears in LAN client inbox");
+
+            DataTransferProgressEvent? receivedTextEv = null;
+            server.TransferUpdated += ev => { if (ev.TextContent is not null && ev.Direction == DataTransferDirection.Incoming) receivedTextEv = ev; };
+            using (var txtReq = new StringContent("{\"text\":\"Log line 1\\nLog line 2\",\"senderName\":\"iPhone 16\",\"targetId\":\"host\"}"))
+                (await http.PostAsync("/api/text", txtReq)).EnsureSuccessStatusCode();
+            AssertEqual(receivedTextEv is not null && receivedTextEv.TextContent == "Log line 1\nLog line 2", true, "Incoming text/log from phone arrives at host");
+            AssertEqual(receivedTextEv?.SourceDevice, "iPhone 16", "Incoming text preserves sender device name");
         }
         finally
         {

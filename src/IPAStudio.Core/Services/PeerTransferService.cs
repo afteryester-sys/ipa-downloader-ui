@@ -416,6 +416,45 @@ public sealed class PeerTransferService : IDisposable
     }
 
     /// <summary>
+    /// Sends an end-to-end AES-256-GCM encrypted text snippet / link / log to the paired PC.
+    /// </summary>
+    public async Task SendTextAsync(string text, CancellationToken ct = default)
+    {
+        var trimmed = (text ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(trimmed)) return;
+        if (trimmed.Length > 200_000) trimmed = trimmed[..200_000];
+
+        string? sessionTopic;
+        byte[]? sessionKey;
+        string peerName;
+
+        lock (_lock)
+        {
+            if (State != PeerConnectionState.Connected || _activeSessionKey is null || string.IsNullOrEmpty(_activeSessionTopic))
+                throw new InvalidOperationException("Not connected to a peer.");
+            sessionTopic = _activeSessionTopic;
+            sessionKey = _activeSessionKey;
+            peerName = _connectedPeerName ?? "Второй ПК";
+        }
+
+        var transferId = Guid.NewGuid().ToString("N")[..12];
+        var env = new SignalEnvelope
+        {
+            Type = "text_msg",
+            SenderId = _localSenderId,
+            TransferId = transferId,
+            Text = trimmed,
+        };
+        await PublishSignalAsync(sessionTopic, sessionKey, env, ct).ConfigureAwait(false);
+
+        var bytes = Encoding.UTF8.GetByteCount(trimmed);
+        TransferUpdated?.Invoke(new DataTransferProgressEvent(
+            transferId, LocalWebTransferService.BuildTextTitle(trimmed), DataTransferDirection.Outgoing,
+            bytes, bytes, bytes, DataTransferState.Completed,
+            SavedPath: null, ErrorMessage: null, SourceDevice: _deviceName, TargetDevice: peerName, TextContent: trimmed));
+    }
+
+    /// <summary>
     /// Directly configures a local loopback/LAN Direct TCP session without internet signaling.
     /// Used for deterministic integration tests.
     /// </summary>
@@ -846,6 +885,21 @@ public sealed class PeerTransferService : IDisposable
                 return;
             }
 
+            if (!isOwnInbox && env.Type == "text_msg" && !string.IsNullOrWhiteSpace(env.Text))
+            {
+                var transferId = string.IsNullOrWhiteSpace(env.TransferId)
+                    ? Guid.NewGuid().ToString("N")[..12]
+                    : env.TransferId;
+                var text = env.Text!;
+                var bytes = Encoding.UTF8.GetByteCount(text);
+                var sourceDev = _connectedPeerName ?? "Второй ПК";
+                TransferUpdated?.Invoke(new DataTransferProgressEvent(
+                    transferId, LocalWebTransferService.BuildTextTitle(text), DataTransferDirection.Incoming,
+                    bytes, bytes, bytes, DataTransferState.Completed,
+                    SavedPath: null, ErrorMessage: null, SourceDevice: sourceDev, TargetDevice: _deviceName, TextContent: text));
+                return;
+            }
+
             if (!isOwnInbox && env.Type == "file_offer" &&
                 !string.IsNullOrWhiteSpace(env.PipeId) &&
                 !string.IsNullOrWhiteSpace(env.FileName))
@@ -1049,6 +1103,7 @@ public sealed class PeerTransferService : IDisposable
         public string? FileName { get; set; }
         public long TotalBytes { get; set; }
         public string? PipeId { get; set; }
+        public string? Text { get; set; }
     }
 
     private sealed class DirectFileHeader

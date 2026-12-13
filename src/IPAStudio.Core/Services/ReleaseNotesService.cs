@@ -56,6 +56,18 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.127",
+                    date: "14.12.2026",
+                    title: "Передача данных: двусторонняя отправка текста, ссылок и логов",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Feature,
+                            "ПЕРЕДАЧА ДАННЫХ",
+                            "Отправка текста, ссылок и логов в обе стороны (LAN и ПК ↔ ПК)",
+                            "Теперь в «Передаче данных» можно отправлять не только файлы, фото и видео, но и любой текст, ссылки или логи — с ПК на телефон, с телефона на ПК, между 3+ устройствами по локальной ссылке и между двумя ПК через интернет, с быстрыми кнопками «Копировать» и «Открыть» для ссылок.")
+                    }),
+                new ReleaseNote(
                     version: "1.8.126",
                     date: "14.12.2026",
                     title: "Исправление соединения ПК ↔ ПК, защита от зависания USB и ускорение спецрежима",
@@ -1527,6 +1539,18 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.127",
+                date: "12/14/2026",
+                title: "Data Transfer: bidirectional text, links, and logs sharing",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Feature,
+                        "DATA TRANSFER",
+                        "Send text, links, and logs both ways (LAN & Internet PC ↔ PC)",
+                        "You can now share text snippets, URLs, and multi-line logs alongside files across LAN devices and paired PCs over the Internet, with one-click Copy and Open link actions.")
+                }),
             new ReleaseNote(
                 version: "1.8.126",
                 date: "12/14/2026",

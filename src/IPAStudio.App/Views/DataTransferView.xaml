@@ -9,6 +9,7 @@
     <UserControl.Resources>
         <conv:BoolToVisibilityConverter x:Key="BoolToVis" />
         <conv:InverseBoolConverter x:Key="InverseBool" />
+        <conv:NullToCollapsedConverter x:Key="NullToCollapsed" />
 
         <Style x:Key="SegmentTabButton" TargetType="Button">
             <Setter Property="Height" Value="30" />
@@ -90,14 +91,26 @@
                                      Visibility="{Binding IsInProgress, Converter={StaticResource BoolToVis}}" />
                     </StackPanel>
 
-                    <Button Grid.Column="2"
-                            Content="{DynamicResource L.DataTransfer.ShowInFolder}"
-                            Style="{StaticResource Button.Ghost}"
-                            Height="28" Padding="10,0" FontSize="11.5"
-                            Margin="10,0,0,0" VerticalAlignment="Center"
-                            Visibility="{Binding CanReveal, Converter={StaticResource BoolToVis}}"
-                            Command="{Binding DataContext.RevealTransferFileCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                            CommandParameter="{Binding}" />
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+                        <Button Content="{DynamicResource L.DataTransfer.OpenUrl}"
+                                Style="{StaticResource Button.Ghost}"
+                                Height="28" Padding="9,0" FontSize="11.5" Margin="0,0,4,0"
+                                Visibility="{Binding IsUrl, Converter={StaticResource BoolToVis}}"
+                                Command="{Binding DataContext.OpenTransferUrlCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                CommandParameter="{Binding}" />
+                        <Button Content="{DynamicResource L.DataTransfer.Copy}"
+                                Style="{StaticResource Button.Ghost}"
+                                Height="28" Padding="9,0" FontSize="11.5"
+                                Visibility="{Binding IsText, Converter={StaticResource BoolToVis}}"
+                                Command="{Binding DataContext.CopyTransferTextCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                CommandParameter="{Binding}" />
+                        <Button Content="{DynamicResource L.DataTransfer.ShowInFolder}"
+                                Style="{StaticResource Button.Ghost}"
+                                Height="28" Padding="10,0" FontSize="11.5"
+                                Visibility="{Binding CanReveal, Converter={StaticResource BoolToVis}}"
+                                Command="{Binding DataContext.RevealTransferFileCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                CommandParameter="{Binding}" />
+                    </StackPanel>
                 </Grid>
             </Border>
         </DataTemplate>
@@ -283,12 +296,13 @@
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
 
-                <!-- Left: Shared Files from this PC -->
+                <!-- Left: Shared Files + Send Text from this PC -->
                 <Border Grid.Column="0" Style="{StaticResource Card}" Padding="18,16">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
                         <Grid Grid.Row="0" Margin="0,0,0,12">
@@ -354,6 +368,31 @@
                                            Visibility="{Binding HasSharedFiles, Converter={StaticResource BoolToVis}, ConverterParameter=invert}" />
                             </Grid>
                         </ScrollViewer>
+
+                        <!-- Send Text / Link / Log to LAN devices -->
+                        <Border Grid.Row="2" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,1,0,0"
+                                Padding="0,12,0,0" Margin="0,10,0,0">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Grid Grid.Column="0" Margin="0,0,8,0">
+                                    <TextBox Text="{Binding LanTextInput, UpdateSourceTrigger=PropertyChanged}"
+                                             AcceptsReturn="True" TextWrapping="Wrap"
+                                             MinHeight="34" MaxHeight="76" Padding="10,7" FontSize="12.5"
+                                             VerticalScrollBarVisibility="Auto" />
+                                    <TextBlock Text="{DynamicResource L.DataTransfer.TextPlaceholder}"
+                                               Style="{StaticResource Text.Caption}" IsHitTestVisible="False"
+                                               Margin="11,8,8,0" VerticalAlignment="Top"
+                                               Visibility="{Binding LanTextInput, Converter={StaticResource NullToCollapsed}, ConverterParameter=invert}" />
+                                </Grid>
+                                <Button Grid.Column="1" Content="{DynamicResource L.DataTransfer.SendText}"
+                                        Style="{StaticResource Button.Secondary}" Height="34" Padding="14,0" FontSize="12"
+                                        VerticalAlignment="Top"
+                                        Command="{Binding SendLanTextCommand}" />
+                            </Grid>
+                        </Border>
                     </Grid>
                 </Border>
 
@@ -594,6 +633,28 @@
                             <Button Grid.Column="3" Content="{DynamicResource L.DataTransfer.OpenFolder}"
                                     Style="{StaticResource Button.Ghost}" Height="28" Padding="8,0" FontSize="11.5"
                                     Command="{Binding OpenSaveFolderCommand}" />
+                        </Grid>
+
+                        <!-- Send Text / Link / Log directly to paired PC -->
+                        <Grid Margin="0,12,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Grid Grid.Column="0" Margin="0,0,8,0">
+                                <TextBox Text="{Binding PeerTextInput, UpdateSourceTrigger=PropertyChanged}"
+                                         AcceptsReturn="True" TextWrapping="Wrap"
+                                         MinHeight="34" MaxHeight="76" Padding="10,7" FontSize="12.5"
+                                         VerticalScrollBarVisibility="Auto" />
+                                <TextBlock Text="{DynamicResource L.DataTransfer.TextPlaceholder}"
+                                           Style="{StaticResource Text.Caption}" IsHitTestVisible="False"
+                                           Margin="11,8,8,0" VerticalAlignment="Top"
+                                           Visibility="{Binding PeerTextInput, Converter={StaticResource NullToCollapsed}, ConverterParameter=invert}" />
+                            </Grid>
+                            <Button Grid.Column="1" Content="{DynamicResource L.DataTransfer.SendText}"
+                                    Style="{StaticResource Button.Secondary}" Height="34" Padding="14,0" FontSize="12"
+                                    VerticalAlignment="Top"
+                                    Command="{Binding SendPeerTextCommand}" />
                         </Grid>
 
                         <TextBlock Text="{Binding PeerNotice}" Foreground="#EF4444" FontSize="12"

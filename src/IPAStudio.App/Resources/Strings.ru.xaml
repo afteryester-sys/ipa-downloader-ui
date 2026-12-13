@@ -1580,6 +1580,9 @@
     <sys:String x:Key="L.DataTransfer.ChangeFolder">Изменить</sys:String>
     <sys:String x:Key="L.DataTransfer.OpenFolder">Открыть</sys:String>
     <sys:String x:Key="L.DataTransfer.ShowInFolder">Показать</sys:String>
+    <sys:String x:Key="L.DataTransfer.OpenUrl">Открыть</sys:String>
+    <sys:String x:Key="L.DataTransfer.SendText">Отправить</sys:String>
+    <sys:String x:Key="L.DataTransfer.TextPlaceholder">Вставьте ссылку, лог или текст…</sys:String>
     <sys:String x:Key="L.DataTransfer.PickSaveFolderTitle">Выберите папку для принятых файлов</sys:String>
     <sys:String x:Key="L.DataTransfer.TransfersTitle">Передачи и прогресс</sys:String>
     <sys:String x:Key="L.DataTransfer.TransfersEmpty">Здесь появятся активные и завершённые передачи с прогрессом и скоростью</sys:String>

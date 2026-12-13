@@ -1582,6 +1582,9 @@
     <sys:String x:Key="L.DataTransfer.ChangeFolder">Change</sys:String>
     <sys:String x:Key="L.DataTransfer.OpenFolder">Open</sys:String>
     <sys:String x:Key="L.DataTransfer.ShowInFolder">Reveal</sys:String>
+    <sys:String x:Key="L.DataTransfer.OpenUrl">Open</sys:String>
+    <sys:String x:Key="L.DataTransfer.SendText">Send</sys:String>
+    <sys:String x:Key="L.DataTransfer.TextPlaceholder">Paste a link, log, or text…</sys:String>
     <sys:String x:Key="L.DataTransfer.PickSaveFolderTitle">Choose folder for received files</sys:String>
     <sys:String x:Key="L.DataTransfer.TransfersTitle">Transfers &amp; progress</sys:String>
     <sys:String x:Key="L.DataTransfer.TransfersEmpty">Active and completed transfers with live progress and speed will appear here</sys:String>

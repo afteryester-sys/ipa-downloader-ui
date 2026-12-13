@@ -17,7 +17,16 @@ public sealed partial class TransferRowViewModel : ObservableObject
     public string TransferId { get; }
     public string FileName { get; }
     public DataTransferDirection Direction { get; }
-    public string DirectionGlyph => Direction == DataTransferDirection.Incoming ? "\uE896" : "\uE898";
+    public string? TextContent { get; private set; }
+    public bool IsText => !string.IsNullOrWhiteSpace(TextContent);
+    public bool IsUrl =>
+        IsText &&
+        Uri.TryCreate(TextContent!.Trim(), UriKind.Absolute, out var uri) &&
+        (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
+
+    public string DirectionGlyph =>
+        IsText ? "\uE8BD"
+        : Direction == DataTransferDirection.Incoming ? "\uE896" : "\uE898";
 
     [ObservableProperty] private long _transferredBytes;
     [ObservableProperty] private long _totalBytes;
@@ -82,6 +91,8 @@ public sealed partial class TransferRowViewModel : ObservableObject
             SourceDevice = ev.SourceDevice;
         if (!string.IsNullOrWhiteSpace(ev.TargetDevice))
             TargetDevice = ev.TargetDevice;
+        if (!string.IsNullOrWhiteSpace(ev.TextContent))
+            TextContent = ev.TextContent;
         ErrorMessage = ev.ErrorMessage;
 
         OnPropertyChanged(nameof(ProgressPercent));
@@ -89,6 +100,9 @@ public sealed partial class TransferRowViewModel : ObservableObject
         OnPropertyChanged(nameof(IsCompleted));
         OnPropertyChanged(nameof(IsFailed));
         OnPropertyChanged(nameof(CanReveal));
+        OnPropertyChanged(nameof(IsText));
+        OnPropertyChanged(nameof(IsUrl));
+        OnPropertyChanged(nameof(DirectionGlyph));
         OnPropertyChanged(nameof(RouteText));
         OnPropertyChanged(nameof(DetailText));
     }
@@ -131,6 +145,8 @@ public sealed partial class DataTransferViewModel : ObservableObject, IPageAware
 
     [ObservableProperty] private string _serverUrl = string.Empty;
     [ObservableProperty] private BitmapImage? _qrCodeImage;
+    [ObservableProperty] private string _lanTextInput = string.Empty;
+    [ObservableProperty] private string _peerTextInput = string.Empty;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasConnectedLanPeers))]
     [NotifyPropertyChangedFor(nameof(ConnectedLanPeersBadge))]
@@ -446,6 +462,61 @@ public sealed partial class DataTransferViewModel : ObservableObject, IPageAware
             Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{row.SavedPath}\"") { UseShellExecute = true });
         }
         catch { }
+    }
+
+    [RelayCommand]
+    private void CopyTransferText(TransferRowViewModel? row)
+    {
+        if (string.IsNullOrWhiteSpace(row?.TextContent)) return;
+        try
+        {
+            Clipboard.SetText(row.TextContent);
+            ShowTemporaryToast(Loc.Get("L.DataTransfer.Copied"));
+        }
+        catch { }
+    }
+
+    [RelayCommand]
+    private void OpenTransferUrl(TransferRowViewModel? row)
+    {
+        if (row is null || !row.IsUrl || string.IsNullOrWhiteSpace(row.TextContent)) return;
+        try
+        {
+            Process.Start(new ProcessStartInfo(row.TextContent.Trim()) { UseShellExecute = true });
+        }
+        catch { }
+    }
+
+    [RelayCommand]
+    private void SendLanText()
+    {
+        var text = (LanTextInput ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(text)) return;
+        if (!_lanService.IsRunning)
+        {
+            ShowTemporaryToast(Loc.Get("L.DataTransfer.Lan.StatusStopped"));
+            return;
+        }
+        _lanService.SendHostText(text);
+        LanTextInput = string.Empty;
+    }
+
+    [RelayCommand]
+    private async Task SendPeerTextAsync()
+    {
+        if (!IsPeerConnected) return;
+        var text = (PeerTextInput ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(text)) return;
+        PeerNotice = string.Empty;
+        try
+        {
+            await _peerService.SendTextAsync(text).ConfigureAwait(true);
+            PeerTextInput = string.Empty;
+        }
+        catch (Exception ex)
+        {
+            PeerNotice = ex.Message;
+        }
     }
 
     // ===== Tab 2 Commands =====
