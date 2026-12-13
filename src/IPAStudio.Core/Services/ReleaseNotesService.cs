@@ -56,6 +56,18 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.130",
+                    date: "14.12.2026",
+                    title: "Исправление дуги-указателя в колесе инструментов",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "ИНТЕРФЕЙС",
+                            "Точное вращение синей дуги-указателя по внутреннему кольцу",
+                            "Исправлен центр вращения магнитной синей дуги в радиальном колесе инструментов — теперь она ровно скользит по внутреннему контуру без смещения за пределы колеса.")
+                    }),
+                new ReleaseNote(
                     version: "1.8.129",
                     date: "14.12.2026",
                     title: "Жидкое колесо инструментов (Apple + GTA), анимация меню и порядок слоёв",
@@ -1583,6 +1595,18 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.130",
+                date: "12/14/2026",
+                title: "Tool Wheel pointer arc alignment fix",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "UI",
+                        "Exact inner-ring rotation for the blue pointer arc",
+                        "Fixed RenderTransformOrigin on the radial Tool Wheel's magnetic blue pointer arc so it glides cleanly along the inner ring without drifting outside the wheel.")
+                }),
             new ReleaseNote(
                 version: "1.8.129",
                 date: "12/14/2026",
