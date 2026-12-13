@@ -107,6 +107,8 @@ public sealed partial class InstallService
 {
     private readonly ToolLocator _tools;
     private readonly ProcessRunner _runner;
+    private readonly DeviceService? _deviceService;
+    private readonly NativeAppInstaller _nativeInstaller = new();
 
     /// <summary>
     /// How many installs may run at once on a single device.
@@ -139,6 +141,7 @@ public sealed partial class InstallService
             // builds a fresh one at the new size. Worst case an install briefly overlaps the
             // new limit, which installd tolerates.
             _deviceLocks.Clear();
+            _stagingSlots.Clear();
         }
     }
 
@@ -155,6 +158,18 @@ public sealed partial class InstallService
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _deviceLocks = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
+    /// Two-stage native pipeline limiters per device:
+    /// - _stagingSlots (cap 2, or 1 if MaxParallelInstallsPerDevice == 1): bounds how many
+    ///   staged IPAs sit in /PublicStaging at once so device storage is never exhausted.
+    /// - _afcLocks (cap 1): serializes USB AFC bulk uploads per device for full link throughput.
+    /// - _installdLocks (cap 1): serializes instproxy_install per device so installd never drops
+    ///   a concurrent session while the next IPA uploads in parallel over AFC.
+    /// </summary>
+    private readonly ConcurrentDictionary<string, SemaphoreSlim> _stagingSlots = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, SemaphoreSlim> _afcLocks = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, SemaphoreSlim> _installdLocks = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
     /// Per-bundle-id locks, so the same app is never installed twice at once.
     ///
     /// This is the one collision that concurrency really does introduce: two sessions for
@@ -168,6 +183,19 @@ public sealed partial class InstallService
             Math.Max(1, MaxParallelInstallsPerDevice),
             Math.Max(1, MaxParallelInstallsPerDevice)));
 
+    private SemaphoreSlim StagingSlot(string udid) =>
+        _stagingSlots.GetOrAdd(udid ?? "", _ =>
+        {
+            var cap = Math.Clamp(MaxParallelInstallsPerDevice, 1, 2);
+            return new SemaphoreSlim(cap, cap);
+        });
+
+    private SemaphoreSlim AfcLock(string udid) =>
+        _afcLocks.GetOrAdd(udid ?? "", _ => new SemaphoreSlim(1, 1));
+
+    private SemaphoreSlim InstalldLock(string udid) =>
+        _installdLocks.GetOrAdd(udid ?? "", _ => new SemaphoreSlim(1, 1));
+
     private SemaphoreSlim BundleLock(string udid, string bundleId) =>
         _bundleLocks.GetOrAdd($"{udid}|{bundleId}", _ => new SemaphoreSlim(1, 1));
 
@@ -180,10 +208,11 @@ public sealed partial class InstallService
     [GeneratedRegex("\"([^\"]*)\"")]
     private static partial Regex QuotedRegex();
 
-    public InstallService(ToolLocator tools, ProcessRunner runner)
+    public InstallService(ToolLocator tools, ProcessRunner runner, DeviceService? deviceService = null)
     {
         _tools = tools;
         _runner = runner;
+        _deviceService = deviceService;
     }
 
     /// <summary>
@@ -275,79 +304,157 @@ public sealed partial class InstallService
                         $"it may not launch: {license.Describe()}");
         }
 
-        // Two gates, always taken in this order (bundle, then device) everywhere, so no two
-        // callers can hold one and wait on the other's — i.e. no deadlock.
+        // Bundle gate taken first everywhere, so the same app never overlaps on one device.
         var bundleLock = BundleLock(udid, bundleId ?? ipaPath);
         await bundleLock.WaitAsync(ct).ConfigureAwait(false);
+        _deviceService?.MarkDeviceBusy(udid);
 
-        var deviceLock = DeviceLock(udid);
         try
         {
+            // ---- Fast path: Native 2-stage AFC || installd pipeline ------------------
+            // Uploads directly from ipaPath over 512 KiB AFC chunks (zero local copy)
+            // while releasing the AFC lock before entering installd, so the next queued
+            // app streams over USB while iOS unpacks and verifies this one.
+            var nativeOutcome = await TryInstallNativePipelinedAsync(
+                udid, ipaPath, totalBytes, progress, ct).ConfigureAwait(false);
+
+            if (nativeOutcome is not null)
+                return nativeOutcome;
+
+            // ---- Fallback path: ideviceinstaller.exe CLI -----------------------------
+            var deviceLock = DeviceLock(udid);
             await deviceLock.WaitAsync(ct).ConfigureAwait(false);
-        }
-        catch
-        {
-            // Cancelled while queuing: hand back the bundle gate, or this app could never
-            // be installed again for the lifetime of the process.
-            bundleLock.Release();
-            throw;
-        }
 
-        string installPath = ipaPath;
-        string? stagedCopy = null;
-        try
-        {
-            // ---- Phase 1: make sure the tool can open the file at all ----------------
-            (installPath, stagedCopy) = await PrepareLocalPathAsync(
-                ipaPath, totalBytes, progress, ct).ConfigureAwait(false);
-
-            // ---- Phases 2-4: install, then confirm it is actually there ---------------
-            //
-            // A clean exit from ideviceinstaller is not proof. installd accepts concurrent
-            // sessions, and with two installs in flight on one device it sometimes drops one
-            // silently — the tool prints its usual "Complete" and exits 0, and the app is
-            // simply absent from the phone. That is why this reports "Done" for apps that
-            // were never installed, and why the only reliable test is to ask the device.
-            //
-            // Both attempts run while the locks are held, so the retry cannot collide with
-            // whatever else the queue is installing.
-            for (var attempt = 1; ; attempt++)
+            string installPath = ipaPath;
+            string? stagedCopy = null;
+            try
             {
-                var outcome = await RunInstallerAsync(
-                    udid, installPath, totalBytes, progress, ct).ConfigureAwait(false);
+                // ---- Phase 1: make sure the tool can open the file at all ----------------
+                (installPath, stagedCopy) = await PrepareLocalPathAsync(
+                    ipaPath, totalBytes, progress, ct).ConfigureAwait(false);
 
-                // A reported failure is already conclusive, and a missing licence means the
-                // app may be installed yet unable to launch — neither is worth re-checking.
-                if (!outcome.Success) return outcome;
-
-                var confirmed = await ConfirmInstalledAsync(udid, bundleId, ct).ConfigureAwait(false);
-
-                // true, or "could not tell" — the listing is a cross-check, so when it cannot
-                // be read the installer's own verdict stands rather than inventing a failure.
-                if (confirmed != false) return outcome;
-
-                if (attempt >= InstallAttempts)
+                // ---- Phases 2-4: install, then confirm it is actually there ---------------
+                for (var attempt = 1; ; attempt++)
                 {
-                    AppLog.Warn($"Install of '{bundleId}' reported success {InstallAttempts} time(s) " +
-                                "but the device does not list it");
-                    return InstallResult.Missing(
-                        $"installer reported success, but {bundleId} is not on the device");
-                }
+                    var outcome = await RunInstallerAsync(
+                        udid, installPath, totalBytes, progress, ct).ConfigureAwait(false);
 
-                AppLog.Warn($"Install of '{bundleId}' reported success but the device does not " +
-                            "list it; installing once more");
+                    if (!outcome.Success) return outcome;
+
+                    // When installs are serialized (1 per device), installd does not drop
+                    // sessions silently, so skip the extra ideviceinstaller -l roundtrip.
+                    if (MaxParallelInstallsPerDevice <= 1)
+                        return outcome;
+
+                    var confirmed = await ConfirmInstalledAsync(udid, bundleId, ct).ConfigureAwait(false);
+                    if (confirmed != false) return outcome;
+
+                    if (attempt >= InstallAttempts)
+                    {
+                        AppLog.Warn($"Install of '{bundleId}' reported success {InstallAttempts} time(s) " +
+                                    "but the device does not list it");
+                        return InstallResult.Missing(
+                            $"installer reported success, but {bundleId} is not on the device");
+                    }
+
+                    AppLog.Warn($"Install of '{bundleId}' reported success but the device does not " +
+                                "list it; installing once more");
+                }
+            }
+            finally
+            {
+                deviceLock.Release();
+                if (stagedCopy is not null)
+                {
+                    try { File.Delete(stagedCopy); } catch { /* best effort */ }
+                }
             }
         }
         finally
         {
-            deviceLock.Release();
+            _deviceService?.UnmarkDeviceBusy(udid);
             bundleLock.Release();
+        }
+    }
 
-            // Remove the temporary copy / link (if we made one).
-            if (stagedCopy is not null)
+    /// <summary>
+    /// Attempts the native 2-stage AFC || installd pipeline.
+    /// Returns an <see cref="InstallResult"/> when handled (success or definitive iOS error),
+    /// or <c>null</c> when the caller should fall back to <c>ideviceinstaller.exe</c>.
+    /// </summary>
+    private async Task<InstallResult?> TryInstallNativePipelinedAsync(
+        string udid,
+        string ipaPath,
+        long totalBytes,
+        IProgress<InstallProgress>? progress,
+        CancellationToken ct)
+    {
+        var stagingSlot = StagingSlot(udid);
+        await stagingSlot.WaitAsync(ct).ConfigureAwait(false);
+
+        try
+        {
+            // Stage A: AFC upload (serialized per device for full USB throughput)
+            NativeUploadResult upload;
+            var afcLock = AfcLock(udid);
+            await afcLock.WaitAsync(ct).ConfigureAwait(false);
+            try
             {
-                try { File.Delete(stagedCopy); } catch { /* best effort */ }
+                upload = await _nativeInstaller.UploadToStagingAsync(
+                    udid, ipaPath, totalBytes, progress, ct).ConfigureAwait(false);
             }
+            finally
+            {
+                afcLock.Release();
+            }
+
+            if (!upload.Success)
+            {
+                if (upload.ShouldFallbackToCli)
+                {
+                    AppLog.Warn($"Native AFC staging fell back to CLI for {Path.GetFileName(ipaPath)}: {upload.Error}");
+                    return null;
+                }
+                return InstallResult.Fail(upload.Error ?? "Native AFC upload failed");
+            }
+
+            // Stage B: installd (serialized per device — next IPA can upload over AFC right now!)
+            NativeInstallOutcome install;
+            var installdLock = InstalldLock(udid);
+            await installdLock.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                install = await _nativeInstaller.InstallStagedAsync(
+                    udid, upload.RemotePath!, ipaPath, totalBytes, progress, ct).ConfigureAwait(false);
+            }
+            finally
+            {
+                installdLock.Release();
+            }
+
+            if (install.Success)
+                return InstallResult.Ok();
+
+            if (install.ShouldFallbackToCli)
+            {
+                AppLog.Warn($"Native installd fell back to CLI for {Path.GetFileName(ipaPath)}: {install.Error}");
+                return null;
+            }
+
+            return InstallResult.Fail(install.Error ?? "Installation failed");
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn($"Native install pipeline exception, falling back to CLI: {ex.Message}");
+            return null;
+        }
+        finally
+        {
+            stagingSlot.Release();
         }
     }
 

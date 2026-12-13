@@ -146,7 +146,48 @@ public sealed partial class UpdaterViewModel : ObservableObject
         VersionText = $"{v.Major}.{v.Minor}.{v.Build}";
 
         RollbackReleases.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasRollbackReleases));
-        CacheGroups.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasCacheGroups));
+        CacheGroups.CollectionChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(HasCacheGroups));
+            NotifyCacheSelectionChanged();
+        };
+    }
+
+    public long SelectedCacheBytes => CacheGroups.Where(g => g.IsSelected).Sum(g => g.Group.Bytes);
+
+    public int SelectedCacheFiles => CacheGroups.Where(g => g.IsSelected).Sum(g => g.Group.FileCount);
+
+    public bool HasSelectedCacheGroups => CacheGroups.Any(g => g.IsSelected);
+
+    public bool CanClearCache => !IsCacheBusy && (!HasCacheGroups || HasSelectedCacheGroups);
+
+    public string ClearCacheButtonText => HasCacheGroups && HasSelectedCacheGroups
+        ? string.Format(Str("L.Cache.ClearSelected"), FormatSize(SelectedCacheBytes))
+        : Str("L.Menu.ClearCache");
+
+    private void NotifyCacheSelectionChanged()
+    {
+        OnPropertyChanged(nameof(SelectedCacheBytes));
+        OnPropertyChanged(nameof(SelectedCacheFiles));
+        OnPropertyChanged(nameof(HasSelectedCacheGroups));
+        OnPropertyChanged(nameof(CanClearCache));
+        OnPropertyChanged(nameof(ClearCacheButtonText));
+    }
+
+    [RelayCommand]
+    private void SelectAllCacheGroups()
+    {
+        foreach (var row in CacheGroups)
+            row.IsSelected = true;
+        NotifyCacheSelectionChanged();
+    }
+
+    [RelayCommand]
+    private void DeselectAllCacheGroups()
+    {
+        foreach (var row in CacheGroups)
+            row.IsSelected = false;
+        NotifyCacheSelectionChanged();
     }
 
     private DateTime _lastClosedTime;
@@ -470,13 +511,14 @@ public sealed partial class UpdaterViewModel : ObservableObject
         finally
         {
             IsScanningCache = false;
+            NotifyCacheSelectionChanged();
         }
     }
 
     /// <summary>
-    /// Deletes the cached data after confirmation, reporting real progress: clearing tens
-    /// of gigabytes of IPA files takes long enough that a frozen window looks like a hang.
-    /// Leaves settings, the signed-in session and the user's own catalog entries untouched.
+    /// Deletes the selected cache categories after confirmation, reporting real progress.
+    /// Leaves unselected categories, settings, the signed-in session and the user's own
+    /// catalog entries untouched.
     /// </summary>
     [RelayCommand]
     private async Task ClearCacheAsync()
@@ -492,8 +534,8 @@ public sealed partial class UpdaterViewModel : ObservableObject
             return;
         }
 
-        // Measure first if the user went straight for the button, so the figure in the
-        // confirmation is a real one rather than a guess.
+        // Measure first if the user went straight for the button, so the user sees the
+        // categories and the figure in the confirmation is real rather than a guess.
         var report = _lastScan;
         if (report is null)
         {
@@ -508,14 +550,27 @@ public sealed partial class UpdaterViewModel : ObservableObject
             return;
         }
 
+        var selectedRows = CacheGroups.Where(g => g.IsSelected).ToList();
+        if (selectedRows.Count == 0)
+        {
+            CacheStatusText = Str("L.Cache.NothingSelected");
+            return;
+        }
+
+        var selectedReport = new CleanupReport
+        {
+            Groups = selectedRows.Select(r => r.Group).ToList(),
+        };
+
         var confirm = ModernDialog.Confirm(
-            string.Format(Str("L.Cache.ConfirmBody"), FormatSize(report.TotalBytes)),
+            string.Format(Str("L.Cache.ConfirmBody"), FormatSize(selectedReport.TotalBytes)),
             Str("L.Cache.ConfirmTitle"),
             ModernDialogType.Question,
             isDestructive: true);
         if (!confirm) return;
 
         IsClearingCache = true;
+        NotifyCacheSelectionChanged();
         CacheProgress = 0;
         CacheStatusText = Str("L.Cache.Clearing");
         try
@@ -528,12 +583,25 @@ public sealed partial class UpdaterViewModel : ObservableObject
                                                 FormatSize(p.BytesTotal));
             });
 
-            var result = await _cleanup.CleanAsync(report, progress);
+            var result = await _cleanup.CleanAsync(selectedReport, progress);
 
             CacheProgress = 1;
-            CacheGroups.Clear();
-            CacheTotalText = "";
-            _lastScan = null;
+            var remainingGroups = CacheGroups
+                .Where(g => !g.IsSelected)
+                .Select(g => g.Group)
+                .ToList();
+
+            if (remainingGroups.Count > 0)
+            {
+                _lastScan = new CleanupReport { Groups = remainingGroups };
+                ShowScan(_lastScan, forceUnselected: true);
+            }
+            else
+            {
+                CacheGroups.Clear();
+                CacheTotalText = "";
+                _lastScan = null;
+            }
 
             CacheStatusText = result.SkippedFiles > 0
                 ? string.Format(Str("L.Cache.DonePartial"), FormatSize(result.FreedBytes), result.SkippedFiles)
@@ -548,16 +616,18 @@ public sealed partial class UpdaterViewModel : ObservableObject
         finally
         {
             IsClearingCache = false;
+            NotifyCacheSelectionChanged();
         }
     }
 
-    private void ShowScan(CleanupReport report)
+    private void ShowScan(CleanupReport report, bool forceUnselected = false)
     {
         CacheGroups.Clear();
         if (report.IsEmpty)
         {
             CacheTotalText = "";
             CacheStatusText = Str("L.Cache.AlreadyEmpty");
+            NotifyCacheSelectionChanged();
             return;
         }
 
@@ -577,12 +647,22 @@ public sealed partial class UpdaterViewModel : ObservableObject
             var barWidth = Math.Max(2.0, rawWidths[i] * scale);
             var colorHex = segmentColors[i % segmentColors.Length];
             var brush = CreateFrozenBrush(colorHex);
-            CacheGroups.Add(new CacheGroupRow(Str(group.Key), FormatSize(group.Bytes), group.Path, barWidth, brush));
+            var row = new CacheGroupRow(
+                group,
+                Str(group.Key),
+                FormatSize(group.Bytes),
+                group.Path,
+                barWidth,
+                brush,
+                isSelected: !forceUnselected && group.DefaultSelected);
+            row.SelectionChanged += NotifyCacheSelectionChanged;
+            CacheGroups.Add(row);
         }
 
         CacheTotalText = string.Format(Str("L.Cache.ScanTotal"),
                                        FormatSize(report.TotalBytes), report.TotalFiles);
         CacheStatusText = Str("L.Cache.ScanDone");
+        NotifyCacheSelectionChanged();
     }
 
     private static System.Windows.Media.SolidColorBrush CreateFrozenBrush(string hex)
@@ -732,10 +812,38 @@ public sealed partial class UpdaterViewModel : ObservableObject
     }
 }
 
-/// <summary>One line of the cache breakdown: what it is, how big, where it lives, and its bar width/brush.</summary>
-public sealed record CacheGroupRow(
-    string Label,
-    string SizeText,
-    string Path,
-    double BarWidth = 0,
-    System.Windows.Media.Brush? AccentBrush = null);
+/// <summary>One selectable line of the cache breakdown: category, size, path, bar width/brush, and checkbox state.</summary>
+public sealed partial class CacheGroupRow : ObservableObject
+{
+    public CleanupGroup Group { get; }
+    public string Label { get; }
+    public string SizeText { get; }
+    public string Path { get; }
+    public double BarWidth { get; }
+    public System.Windows.Media.Brush? AccentBrush { get; }
+
+    [ObservableProperty]
+    private bool _isSelected;
+
+    public event Action? SelectionChanged;
+
+    public CacheGroupRow(
+        CleanupGroup group,
+        string label,
+        string sizeText,
+        string path,
+        double barWidth = 0,
+        System.Windows.Media.Brush? accentBrush = null,
+        bool isSelected = true)
+    {
+        Group = group;
+        Label = label;
+        SizeText = sizeText;
+        Path = path;
+        BarWidth = barWidth;
+        AccentBrush = accentBrush;
+        _isSelected = isSelected;
+    }
+
+    partial void OnIsSelectedChanged(bool value) => SelectionChanged?.Invoke();
+}

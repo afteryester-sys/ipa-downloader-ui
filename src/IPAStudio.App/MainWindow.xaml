@@ -711,15 +711,29 @@
                         <TextBlock Text="{DynamicResource L.Menu.Maintenance}" Style="{StaticResource MenuSectionLabel}" />
                         <Border Style="{StaticResource MenuGroupCard}" Padding="12" Margin="0,0,0,12">
                             <StackPanel>
-                                <Grid Margin="0,0,0,8"
-                                      Visibility="{Binding CacheTotalText, Converter={StaticResource NullToCollapsed}}">
+                                <Grid Margin="0,0,0,6" Visibility="{Binding HasCacheGroups, Converter={StaticResource BoolToVis}}">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Grid.Column="0" Text="{Binding CacheTotalText}"
-                                               Style="{StaticResource Text.Body}" FontSize="12.5" FontWeight="SemiBold"
+                                               Style="{StaticResource Text.Body}" FontSize="12" FontWeight="SemiBold"
+                                               VerticalAlignment="Center"
                                                TextTrimming="CharacterEllipsis" />
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,0,0">
+                                        <Button Content="{DynamicResource L.Cache.SelectAll}"
+                                                Command="{Binding SelectAllCacheGroupsCommand}"
+                                                Style="{StaticResource Button.Ghost}"
+                                                FontSize="10.5" Padding="4,1" MinHeight="0"
+                                                Foreground="{DynamicResource Brush.Accent}" />
+                                        <TextBlock Text="·" Margin="2,0" VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource Brush.TextMuted}" FontSize="10.5" />
+                                        <Button Content="{DynamicResource L.Cache.DeselectAll}"
+                                                Command="{Binding DeselectAllCacheGroupsCommand}"
+                                                Style="{StaticResource Button.Ghost}"
+                                                FontSize="10.5" Padding="4,1" MinHeight="0"
+                                                Foreground="{DynamicResource Brush.TextMuted}" />
+                                    </StackPanel>
                                 </Grid>
 
                                 <Border CornerRadius="3" Height="6" Background="{DynamicResource Brush.SurfaceHover}"
@@ -744,21 +758,30 @@
                                               Visibility="{Binding HasCacheGroups, Converter={StaticResource BoolToVis}}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <Grid Margin="0,0,0,4" ToolTip="{Binding Path}">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="Auto" />
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="Auto" />
-                                                </Grid.ColumnDefinitions>
-                                                <Ellipse Grid.Column="0" Width="6" Height="6" Fill="{Binding AccentBrush}"
-                                                         VerticalAlignment="Center" Margin="0,0,7,0" />
-                                                <TextBlock Grid.Column="1" Text="{Binding Label}"
-                                                           Style="{StaticResource Text.Caption}" FontSize="11.5"
-                                                           TextTrimming="CharacterEllipsis" />
-                                                <TextBlock Grid.Column="2" Text="{Binding SizeText}"
-                                                           Style="{StaticResource Text.Caption}" FontSize="11.5"
-                                                           FontWeight="SemiBold" Margin="8,0,0,0" />
-                                            </Grid>
+                                            <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                      HorizontalContentAlignment="Stretch"
+                                                      VerticalContentAlignment="Center"
+                                                      Margin="0,0,0,4"
+                                                      ToolTip="{Binding Path}"
+                                                      Cursor="Hand">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <Ellipse Grid.Column="0" Width="6" Height="6" Fill="{Binding AccentBrush}"
+                                                             VerticalAlignment="Center" Margin="2,0,6,0" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding Label}"
+                                                               Style="{StaticResource Text.Caption}" FontSize="11.5"
+                                                               VerticalAlignment="Center"
+                                                               TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Grid.Column="2" Text="{Binding SizeText}"
+                                                               Style="{StaticResource Text.Caption}" FontSize="11.5"
+                                                               FontWeight="SemiBold" VerticalAlignment="Center"
+                                                               Margin="8,0,0,0" />
+                                                </Grid>
+                                            </CheckBox>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
@@ -783,10 +806,10 @@
                                             Style="{StaticResource MenuCompactSoft}"
                                             Command="{Binding CheckCacheCommand}"
                                             IsEnabled="{Binding IsCacheBusy, Converter={StaticResource InverseBool}}" />
-                                    <Button Grid.Column="2" Content="{DynamicResource L.Menu.ClearCache}"
+                                    <Button Grid.Column="2" Content="{Binding ClearCacheButtonText}"
                                             Style="{StaticResource MenuCompactDangerSoft}"
                                             Command="{Binding ClearCacheCommand}"
-                                            IsEnabled="{Binding IsCacheBusy, Converter={StaticResource InverseBool}}" />
+                                            IsEnabled="{Binding CanClearCache}" />
                                 </Grid>
                             </StackPanel>
                         </Border>

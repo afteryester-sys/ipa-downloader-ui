@@ -22,6 +22,13 @@ public sealed class CleanupGroup
 
     public long Bytes { get; init; }
     public int FileCount => Files.Count;
+
+    /// <summary>
+    /// Whether this category should be pre-selected in the selective cleanup UI.
+    /// True for disposable caches (icons, thumbs, temp, old logs); false for
+    /// user-retained downloads such as IPA archives and downloaded local models.
+    /// </summary>
+    public bool DefaultSelected { get; init; } = true;
 }
 
 /// <summary>Result of a scan: what is disposable right now, and how much it occupies.</summary>
@@ -75,7 +82,8 @@ public sealed class CleanupService
         {
             var groups = new List<CleanupGroup>
             {
-                Measure("L.Cache.Item.Apps",    _tools.AppsFolder,      onGroup, ct),
+                Measure("L.Cache.Item.Apps",    _tools.AppsFolder,      onGroup, ct, defaultSelected: false),
+                Measure("L.Cache.Item.Models",  PhotoSafetyScannerService.GetUserModelsDirectory(), onGroup, ct, defaultSelected: false),
                 Measure("L.Cache.Item.Icons",   _tools.IconCacheFolder, onGroup, ct),
                 // Icons extracted from local .ipa files. A separate folder from the store
                 // icons above and simply missing from this list, so it was never scanned
@@ -92,7 +100,7 @@ public sealed class CleanupService
                 // clearable — otherwise it would be invisible disk usage the user cannot find.
                 Measure("L.Cache.Item.PhotoDb", _tools.PhotoLibraryDbCacheFolder, onGroup, ct),
                 MeasureFile("L.Cache.Item.Catalog", _tools.CatalogCacheFile, onGroup),
-                Measure("L.Cache.Item.Temp",    _tools.TempFolder,      onGroup, ct),
+                MeasureTemp(onGroup, ct),
                 MeasureStaleInstallers(onGroup, ct),
                 MeasureOldLogs(onGroup, ct),
             };
@@ -161,18 +169,28 @@ public sealed class CleanupService
 
             Report(force: true);
 
-            // Directories are emptied above; drop the leftover empty shells so a stale
-            // folder tree does not accumulate, then put back the ones the app needs.
-            PruneEmptyDirectories(_tools.IconCacheFolder);
-            PruneEmptyDirectories(_tools.LocalIpaIconCacheFolder);
-            // One sub-folder per device, so clearing leaves a shell behind for every
-            // iPhone ever plugged in without this.
-            PruneEmptyDirectories(_tools.DeviceIconCacheFolder);
-            // The thumbnail cache is sharded into up-to-256 sub-folders, so clearing it
-            // leaves that many empty shells behind without this.
-            PruneEmptyDirectories(_tools.PhotoThumbCacheFolder);
-            PruneEmptyDirectories(_tools.TempFolder);
-            PruneEmptyDirectories(_tools.AppsFolder, keepRoot: true);
+            // Prune empty directory shells only for categories that were actually included
+            // in this cleanup pass, leaving unselected categories untouched.
+            var cleanedKeys = new HashSet<string>(report.Groups.Select(g => g.Key), StringComparer.Ordinal);
+            if (cleanedKeys.Contains("L.Cache.Item.Icons"))
+                PruneEmptyDirectories(_tools.IconCacheFolder);
+            if (cleanedKeys.Contains("L.Cache.Item.IpaIcons"))
+                PruneEmptyDirectories(_tools.LocalIpaIconCacheFolder);
+            if (cleanedKeys.Contains("L.Cache.Item.DeviceIcons"))
+                PruneEmptyDirectories(_tools.DeviceIconCacheFolder);
+            if (cleanedKeys.Contains("L.Cache.Item.Thumbs"))
+                PruneEmptyDirectories(_tools.PhotoThumbCacheFolder);
+            if (cleanedKeys.Contains("L.Cache.Item.PhotoDb"))
+                PruneEmptyDirectories(_tools.PhotoLibraryDbCacheFolder);
+            if (cleanedKeys.Contains("L.Cache.Item.Temp"))
+            {
+                PruneEmptyDirectories(_tools.TempFolder);
+                PruneStaleLanRelayDirs();
+            }
+            if (cleanedKeys.Contains("L.Cache.Item.Apps"))
+                PruneEmptyDirectories(_tools.AppsFolder, keepRoot: true);
+            if (cleanedKeys.Contains("L.Cache.Item.Models"))
+                PruneEmptyDirectories(PhotoSafetyScannerService.GetUserModelsDirectory(), keepRoot: true);
             _tools.EnsureFolders();
 
             AppLog.Info($"Cache cleared: {deleted} files, {freed} bytes freed, {skipped} kept.");
@@ -180,7 +198,8 @@ public sealed class CleanupService
         }, ct);
 
     private static CleanupGroup Measure(string key, string folder,
-                                        IProgress<string>? onGroup, CancellationToken ct)
+                                        IProgress<string>? onGroup, CancellationToken ct,
+                                        bool defaultSelected = true)
     {
         onGroup?.Report(key);
         var files = new List<string>();
@@ -204,7 +223,78 @@ public sealed class CleanupService
             }
         }
 
-        return new CleanupGroup { Key = key, Path = folder, Files = files, Bytes = bytes };
+        return new CleanupGroup
+        {
+            Key = key,
+            Path = folder,
+            Files = files,
+            Bytes = bytes,
+            DefaultSelected = defaultSelected,
+        };
+    }
+
+    private CleanupGroup MeasureTemp(IProgress<string>? onGroup, CancellationToken ct)
+    {
+        const string key = "L.Cache.Item.Temp";
+        var baseGroup = Measure(key, _tools.TempFolder, onGroup, ct, defaultSelected: true);
+        var files = new List<string>(baseGroup.Files);
+        long bytes = baseGroup.Bytes;
+
+        // Also sweep orphaned LAN relay temp directories older than 2 hours so
+        // previous sessions never leave stale transfers behind in %TEMP%.
+        try
+        {
+            var cutoff = DateTime.UtcNow.AddHours(-2);
+            foreach (var dir in Directory.EnumerateDirectories(Path.GetTempPath(), "IPAStudio-LanRelay-*", SearchOption.TopDirectoryOnly))
+            {
+                ct.ThrowIfCancellationRequested();
+                DateTime lastWrite;
+                try { lastWrite = Directory.GetLastWriteTimeUtc(dir); }
+                catch { continue; }
+                if (lastWrite > cutoff) continue;
+
+                try
+                {
+                    foreach (var file in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        files.Add(file);
+                        bytes += SizeOf(file);
+                    }
+                }
+                catch (OperationCanceledException) { throw; }
+                catch { /* best effort */ }
+            }
+        }
+        catch (OperationCanceledException) { throw; }
+        catch { /* best effort */ }
+
+        return new CleanupGroup
+        {
+            Key = key,
+            Path = _tools.TempFolder,
+            Files = files,
+            Bytes = bytes,
+            DefaultSelected = true,
+        };
+    }
+
+    private static void PruneStaleLanRelayDirs()
+    {
+        try
+        {
+            var cutoff = DateTime.UtcNow.AddHours(-2);
+            foreach (var dir in Directory.EnumerateDirectories(Path.GetTempPath(), "IPAStudio-LanRelay-*", SearchOption.TopDirectoryOnly))
+            {
+                try
+                {
+                    if (Directory.GetLastWriteTimeUtc(dir) <= cutoff)
+                        PruneEmptyDirectories(dir, keepRoot: false);
+                }
+                catch { /* best effort */ }
+            }
+        }
+        catch { /* best effort */ }
     }
 
     private static CleanupGroup MeasureFile(string key, string file, IProgress<string>? onGroup)

@@ -453,6 +453,11 @@
     <sys:String x:Key="L.Cache.Item.Temp">Temporary files</sys:String>
     <sys:String x:Key="L.Cache.Item.Installers">Update installers</sys:String>
     <sys:String x:Key="L.Cache.Item.Logs">Logs from previous days</sys:String>
+    <sys:String x:Key="L.Cache.Item.Models">Local models</sys:String>
+    <sys:String x:Key="L.Cache.SelectAll">Select all</sys:String>
+    <sys:String x:Key="L.Cache.DeselectAll">Clear all</sys:String>
+    <sys:String x:Key="L.Cache.NothingSelected">Select at least one category to clear.</sys:String>
+    <sys:String x:Key="L.Cache.ClearSelected">Clear ({0})</sys:String>
 
     <!-- Logs -->
     <sys:String x:Key="L.Logs.Title">Application log</sys:String>

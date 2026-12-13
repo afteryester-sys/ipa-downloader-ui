@@ -367,6 +367,11 @@
     <sys:String x:Key="L.Cache.Item.Temp">Временные файлы</sys:String>
     <sys:String x:Key="L.Cache.Item.Installers">Установщики обновлений</sys:String>
     <sys:String x:Key="L.Cache.Item.Logs">Журналы за прошлые дни</sys:String>
+    <sys:String x:Key="L.Cache.Item.Models">Локальные модели</sys:String>
+    <sys:String x:Key="L.Cache.SelectAll">Выбрать всё</sys:String>
+    <sys:String x:Key="L.Cache.DeselectAll">Снять всё</sys:String>
+    <sys:String x:Key="L.Cache.NothingSelected">Выберите хотя бы одну категорию для очистки.</sys:String>
+    <sys:String x:Key="L.Cache.ClearSelected">Очистить ({0})</sys:String>
 
     <!-- Журнал -->
     <sys:String x:Key="L.Logs.Title">Журнал приложения</sys:String>

@@ -56,6 +56,28 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.128",
+                    date: "14.12.2026",
+                    title: "Ускоренная конвейерная установка приложений и выборочная очистка кэша",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "УСТАНОВКА",
+                            "Нативный конвейер AFC ∥ installd для быстрой пакетной установки",
+                            "Загрузка IPA напрямую по 512 КБ блокам AFC без лишнего локального копирования и параллельная передача следующего приложения пока iOS распаковывает текущее, с автоматическим резервом на ideviceinstaller.exe."),
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "УСТАНОВКА",
+                            "Параллельная установка на несколько устройств и разгрузка очереди",
+                            "Установка из прямой загрузки на несколько iPhone/iPad теперь идёт одновременно, очередь не блокирует новые загрузки во время установки, а опрос батареи временно приостанавливается на время передачи."),
+                        new ReleaseItem(
+                            ReleaseCategory.Feature,
+                            "ОБСЛУЖИВАНИЕ",
+                            "Выборочная очистка кэша по категориям",
+                            "В меню обслуживания теперь можно отмечать галочками конкретные категории кэша (иконки, миниатюры, база медиатеки, временные файлы, логи, загруженные IPA и локальные модели) и очищать только выбранное.")
+                    }),
+                new ReleaseNote(
                     version: "1.8.127",
                     date: "14.12.2026",
                     title: "Передача данных: двусторонняя отправка текста, ссылок и логов",
@@ -1539,6 +1561,28 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.128",
+                date: "12/14/2026",
+                title: "Pipelined app installation speedup & selective cache cleanup",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "INSTALL",
+                        "Native AFC ∥ installd pipelined installer",
+                        "Streams IPAs directly in 512 KiB AFC chunks without local Unicode copies and overlaps uploading the next app while iOS unpacks the current one, with automatic fallback to ideviceinstaller.exe."),
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "INSTALL",
+                        "Parallel multi-device installs & uncapped queue pipeline",
+                        "Direct Download installs to multiple iOS devices now run concurrently, the queue no longer blocks downloads during device installs, and background battery polling pauses during active installs."),
+                    new ReleaseItem(
+                        ReleaseCategory.Feature,
+                        "MAINTENANCE",
+                        "Selective per-category cache cleanup",
+                        "Choose exactly which cache categories to clear with checkboxes (icons, thumbnails, photo DB, temp files, logs, downloaded IPAs, and local models) with live selected-size preview.")
+                }),
             new ReleaseNote(
                 version: "1.8.127",
                 date: "12/14/2026",

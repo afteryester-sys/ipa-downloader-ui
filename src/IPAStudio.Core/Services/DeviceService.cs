@@ -222,16 +222,44 @@ public sealed class DeviceService : IAsyncDisposable
                 }
             }
 
-            var battery = await ReadBatteryAsync(device.Udid, ct, quiet).ConfigureAwait(false);
-            if (battery != device.BatteryLevel && battery >= 0)
+            if (!IsDeviceBusy(device.Udid))
             {
-                device.BatteryLevel = battery;
-                changed = true;
+                var battery = await ReadBatteryAsync(device.Udid, ct, quiet).ConfigureAwait(false);
+                if (battery != device.BatteryLevel && battery >= 0)
+                {
+                    device.BatteryLevel = battery;
+                    changed = true;
+                }
             }
 
             if (changed) DeviceUpdated?.Invoke(this, device);
         }
     }
+
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> _busyDevices =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Marks a device as busy with a heavy transfer (such as app installation) so the
+    /// background poller skips non-essential battery queries over USB/usbmuxd.
+    /// </summary>
+    public void MarkDeviceBusy(string udid)
+    {
+        if (string.IsNullOrWhiteSpace(udid)) return;
+        _busyDevices.AddOrUpdate(udid, 1, (_, count) => count + 1);
+    }
+
+    /// <summary>Decrements the busy counter for a device when a heavy transfer ends.</summary>
+    public void UnmarkDeviceBusy(string udid)
+    {
+        if (string.IsNullOrWhiteSpace(udid)) return;
+        _busyDevices.AddOrUpdate(udid, 0, (_, count) => Math.Max(0, count - 1));
+    }
+
+    public bool IsDeviceBusy(string udid) =>
+        !string.IsNullOrWhiteSpace(udid)
+        && _busyDevices.TryGetValue(udid, out var count)
+        && count > 0;
 
     /// <summary>
     /// Lists every reachable device together with the transport it is reachable on.

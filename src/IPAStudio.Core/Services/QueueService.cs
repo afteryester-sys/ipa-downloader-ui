@@ -208,9 +208,14 @@ public sealed class QueueService
             // could not swallow (an IO error, a disposed device handle) used to abandon every
             // app still queued behind it — the user saw a 30-app batch quit after four, with
             // the rest left sitting at "Pending" and no error against them.
+            // Downloads are already capped globally by _throttle.Limit, while device installs
+            // are pipelined per device in InstallService (AFC || installd). Keep the outer
+            // worker pool larger than MaxParallelDownloads so finished downloads can flow
+            // straight into the device pipeline without stalling the next download.
+            var workerConcurrency = Math.Max(6, MaxParallelDownloads + 3);
             await Parallel.ForEachAsync(
                 pending,
-                new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, MaxParallelDownloads), CancellationToken = ct },
+                new ParallelOptions { MaxDegreeOfParallelism = workerConcurrency, CancellationToken = ct },
                 async (item, token) =>
                 {
                     try

@@ -294,25 +294,27 @@ public sealed partial class DirectDownloadQueueItem : ObservableObject
         try
         {
             int total = targets.Count;
-            int current = 0;
             int successful = 0;
+            int completed = 0;
             string? lastError = null;
+            var perDevicePercent = new double[total];
 
-            foreach (var targetDevice in targets)
+            var installTasks = targets.Select(async (targetDevice, index) =>
             {
-                current++;
                 Cts.Token.ThrowIfCancellationRequested();
 
-                var prefix = total > 1 ? $"[{current}/{total}] {targetDevice.Name}: " : "";
+                var prefix = total > 1 ? $"{targetDevice.Name}: " : "";
 
                 var progress = new System.Progress<InstallProgress>(p =>
                 {
-                    var overallPercent = ((current - 1) * 100.0 + p.Percent) / total;
-                    Progress = overallPercent;
+                    perDevicePercent[index] = Math.Clamp(p.Percent, 0, 100);
+                    double sum = 0;
+                    for (int i = 0; i < perDevicePercent.Length; i++) sum += perDevicePercent[i];
+                    Progress = sum / total;
 
-                    StatusText = p.Percent > 0
-                        ? $"{prefix}{p.Status}: {p.Percent:0}%"
-                        : $"{prefix}{p.Status}";
+                    StatusText = total > 1
+                        ? $"[{Volatile.Read(ref completed)}/{total}] {prefix}{(p.Percent > 0 ? $"{p.Status}: {p.Percent:0}%" : p.Status)}"
+                        : (p.Percent > 0 ? $"{p.Status}: {p.Percent:0}%" : p.Status);
 
                     operation.Progress = Progress;
                     operation.Detail = StatusText;
@@ -325,18 +327,21 @@ public sealed partial class DirectDownloadQueueItem : ObservableObject
                     ct: Cts.Token,
                     deviceAppleId: targetDevice.AppleId,
                     bundleId: App.BundleId,
-                    allowAccountMismatch: true).ConfigureAwait(true);
+                    allowAccountMismatch: true).ConfigureAwait(false);
 
+                Interlocked.Increment(ref completed);
                 if (result.Success)
                 {
-                    successful++;
+                    Interlocked.Increment(ref successful);
                 }
                 else
                 {
-                    lastError = result.Error;
+                    Volatile.Write(ref lastError, result.Error);
                     AppLog.Warn($"Direct install of '{Name}' to device '{targetDevice.Name}' failed: {result.Error}");
                 }
-            }
+            }).ToArray();
+
+            await Task.WhenAll(installTasks).ConfigureAwait(true);
 
             if (successful == total)
             {
