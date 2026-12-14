@@ -56,6 +56,28 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.131",
+                    date: "15.12.2026",
+                    title: "Пакетная передача ПК ↔ ПК с паузой/отменой, кружочек операций и фикс шапки Статистики",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Feature,
+                            "ПЕРЕДАЧА ДАННЫХ",
+                            "Пакетная передача ПК ↔ ПК, Старт / Пауза / Отмена и кружочек операций",
+                            "Добавлена визуальная панель пакетной передачи (текущий файл, счётчик, общий прогресс и скорость), кнопки «Старт», «Пауза / Продолжить» и «Отмена» без разрыва соединения, а также отображение и отмена передачи в верхнем кружочке фоновых операций."),
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "ПЕРЕДАЧА ДАННЫХ",
+                            "Усилена стабильность многопользовательского QR-обмена в локальной сети",
+                            "Увеличен таймаут неактивности клиентов (45 с) для iOS/Android при выборе фото, добавлено мгновенное восстановление присутствия при возврате во вкладку и нумерация одинаковых имён устройств (iPhone #2)."),
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "ИНТЕРФЕЙС",
+                            "Исправлено перекрытие иконок в разделе «Статистика → Устройства»",
+                            "Правый отступ шапки в Статистике увеличен до 90px, чтобы кружок фоновых операций, колесо инструментов и шестерёнка никогда не наезжали на кнопку очистки/обновления.")
+                    }),
+                new ReleaseNote(
                     version: "1.8.130",
                     date: "14.12.2026",
                     title: "Исправление дуги-указателя в колесе инструментов",
@@ -1595,6 +1617,28 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.131",
+                date: "12/15/2026",
+                title: "PC ↔ PC batch transfer controls, Operations circle integration & Statistics header fix",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Feature,
+                        "DATA TRANSFER",
+                        "PC ↔ PC batch progress card, Start / Pause / Cancel & Operations circle",
+                        "Added batch staging and live progress visualization (file counter, total progress bar, speed), Start / Pause / Resume / Cancel controls that keep the paired session alive, and full integration with the top-right Operations progress circle."),
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "DATA TRANSFER",
+                        "Hardened multi-user LAN QR sessions",
+                        "Extended mobile peer timeout to 45s while picking photos on iOS/Android, added instant visibilitychange presence refresh, and disambiguated duplicate device names (e.g. iPhone #2)."),
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "UI",
+                        "Fixed overlapping header icons in Statistics → Devices",
+                        "Aligned StatisticsView's right header reserve to 90px so the Operations circle, Tool Wheel, and Settings gear never overlap page controls.")
+                }),
             new ReleaseNote(
                 version: "1.8.130",
                 date: "12/14/2026",

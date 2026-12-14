@@ -479,6 +479,16 @@
     <sys:String x:Key="L.ToolWheel.Short.Stats">Statistics</sys:String>
     <sys:String x:Key="L.ToolWheel.Short.Converter">Converter</sys:String>
 
+    <!-- PC-to-PC Batch Transfer -->
+    <sys:String x:Key="L.DataTransfer.Batch.Start">Start</sys:String>
+    <sys:String x:Key="L.DataTransfer.Batch.Pause">Pause</sys:String>
+    <sys:String x:Key="L.DataTransfer.Batch.Resume">Resume</sys:String>
+    <sys:String x:Key="L.DataTransfer.Batch.PausedStatus">Transfer paused</sys:String>
+    <sys:String x:Key="L.DataTransfer.Batch.StagedSummary">Batch ready: {0} files · {1}</sys:String>
+    <sys:String x:Key="L.DataTransfer.Batch.SendingHeader">Sending ({0} of {1}): {2}</sys:String>
+    <sys:String x:Key="L.DataTransfer.Batch.ReceivingHeader">Receiving: {0}</sys:String>
+    <sys:String x:Key="L.DataTransfer.Batch.DoneSummary">Batch sent: {0} of {1}</sys:String>
+
     <!-- Logs -->
     <sys:String x:Key="L.Logs.Title">Application log</sys:String>
     <sys:String x:Key="L.Logs.Hint">Detailed activity log. Copy it and send it to the developer to help diagnose an error.</sys:String>

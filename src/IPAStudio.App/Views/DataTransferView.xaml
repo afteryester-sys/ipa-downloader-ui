@@ -635,6 +635,79 @@
                                     Command="{Binding OpenSaveFolderCommand}" />
                         </Grid>
 
+                        <!-- Staged Batch Ready Bar (Start / Clear) -->
+                        <Border Margin="0,12,0,0" Padding="12,10" CornerRadius="10"
+                                Background="{DynamicResource Brush.AccentSoft}"
+                                BorderBrush="{DynamicResource Brush.Accent}" BorderThickness="1"
+                                Visibility="{Binding ShowPendingBatchBar, Converter={StaticResource BoolToVis}}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="&#xE8B7;" FontFamily="Segoe MDL2 Assets" FontSize="15"
+                                               Foreground="{DynamicResource Brush.Accent}"
+                                               VerticalAlignment="Center" Margin="0,0,9,0" />
+                                    <TextBlock Text="{Binding PendingPeerBatchSummary}"
+                                               Style="{StaticResource Text.Body}" FontWeight="SemiBold" FontSize="12.5"
+                                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button Content="{DynamicResource L.DataTransfer.Batch.Start}"
+                                            Style="{StaticResource Button.Primary}" Height="30" Padding="14,0" FontSize="12"
+                                            Command="{Binding StartPeerBatchCommand}" Margin="0,0,6,0" />
+                                    <Button Content="{DynamicResource L.DataTransfer.ClearHistory}"
+                                            Style="{StaticResource Button.Secondary}" Height="30" Padding="10,0" FontSize="11.5"
+                                            Command="{Binding ClearPeerBatchCommand}" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <!-- Active Batch Transfer Progress Panel (Pause / Resume / Cancel) -->
+                        <Border Margin="0,12,0,0" Padding="14,11" CornerRadius="10"
+                                Background="{DynamicResource Brush.SurfaceElevated}"
+                                BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1"
+                                Visibility="{Binding IsPeerBatchActive, Converter={StaticResource BoolToVis}}">
+                            <StackPanel>
+                                <Grid Margin="0,0,0,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="{Binding PeerBatchTitle}"
+                                               Style="{StaticResource Text.Body}" FontWeight="SemiBold" FontSize="12.5"
+                                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="{Binding PeerBatchPercentText}"
+                                               Foreground="{DynamicResource Brush.Accent}" FontWeight="Bold" FontSize="12.5"
+                                               Margin="10,0,0,0" VerticalAlignment="Center" />
+                                </Grid>
+
+                                <ProgressBar Style="{StaticResource Progress.Slim}" Minimum="0" Maximum="100"
+                                             Value="{Binding PeerBatchProgress, Mode=OneWay}"
+                                             Margin="0,0,0,8" />
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="{Binding PeerBatchDetail}"
+                                               Style="{StaticResource Text.Caption}" FontSize="11.5"
+                                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button Content="{Binding PeerPauseButtonText}"
+                                                Style="{StaticResource Button.Secondary}" Height="28" Padding="12,0" FontSize="11.5"
+                                                Command="{Binding TogglePeerPauseCommand}" Margin="0,0,6,0" />
+                                        <Button Content="{DynamicResource L.Cancel}"
+                                                Style="{StaticResource Button.Secondary}" Height="28" Padding="12,0" FontSize="11.5"
+                                                Foreground="{DynamicResource Brush.Danger}"
+                                                Command="{Binding CancelPeerTransferCommand}" />
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
                         <!-- Send Text / Link / Log directly to paired PC -->
                         <Grid Margin="0,12,0,0">
                             <Grid.ColumnDefinitions>

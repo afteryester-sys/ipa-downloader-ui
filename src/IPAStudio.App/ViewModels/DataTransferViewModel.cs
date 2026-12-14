@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using IPAStudio.App.Services;
 using IPAStudio.Core.Localization;
 using IPAStudio.Core.Services;
 using Microsoft.Win32;
@@ -121,8 +122,18 @@ public sealed partial class DataTransferViewModel : ObservableObject, IPageAware
     private readonly LocalWebTransferService _lanService;
     private readonly PeerTransferService _peerService;
     private readonly SettingsService _settings;
+    private readonly OperationService _operations;
     private INavigator? _navigator;
     private PeerConnectionRequest? _pendingRequest;
+    private CancellationTokenSource? _peerBatchCts;
+    private Operation? _activePeerOperation;
+    private long _batchCompletedBytesBeforeCurrent;
+    private long _batchTotalBytes;
+    private int _batchTotalFiles;
+    private int _batchCurrentIndex;
+    private string _batchCurrentFileName = string.Empty;
+    private bool _batchIsOutgoing;
+    private string? _activeIncomingTransferId;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsLanTab))]
@@ -193,7 +204,49 @@ public sealed partial class DataTransferViewModel : ObservableObject, IPageAware
     [ObservableProperty] private bool _hasPendingRequest;
     [ObservableProperty] private string _pendingPeerName = string.Empty;
     [ObservableProperty] private string _peerNotice = string.Empty;
-    [ObservableProperty] private bool _isSendingPeerFiles;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsPeerBatchActive))]
+    [NotifyPropertyChangedFor(nameof(ShowPendingBatchBar))]
+    private bool _isSendingPeerFiles;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsPeerBatchActive))]
+    [NotifyPropertyChangedFor(nameof(ShowPendingBatchBar))]
+    private bool _isReceivingPeerFiles;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PeerPauseButtonText))]
+    private bool _isPeerTransferPaused;
+
+    [ObservableProperty] private string _peerBatchTitle = string.Empty;
+    [ObservableProperty] private string _peerBatchDetail = string.Empty;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PeerBatchPercentText))]
+    private double _peerBatchProgress;
+
+    public ObservableCollection<string> PendingPeerBatchFiles { get; } = new();
+    public bool HasPendingPeerBatch => PendingPeerBatchFiles.Count > 0;
+    public bool IsPeerBatchActive => IsSendingPeerFiles || IsReceivingPeerFiles;
+    public bool ShowPendingBatchBar => HasPendingPeerBatch && !IsPeerBatchActive;
+    public string PeerBatchPercentText => $"{PeerBatchProgress:0}%";
+
+    public string PeerPauseButtonText => IsPeerTransferPaused
+        ? Loc.Get("L.DataTransfer.Batch.Resume")
+        : Loc.Get("L.DataTransfer.Batch.Pause");
+
+    public string PendingPeerBatchSummary
+    {
+        get
+        {
+            long total = 0;
+            foreach (var p in PendingPeerBatchFiles)
+            {
+                try { total += new FileInfo(p).Length; } catch { }
+            }
+            return Loc.Format("L.DataTransfer.Batch.StagedSummary", PendingPeerBatchFiles.Count, TransferRowViewModel.FormatBytes(total));
+        }
+    }
 
     public bool ShowInternetWorkspace => !NeedsDeviceNameSetup;
     public bool IsPeerConnected => PeerState == PeerConnectionState.Connected;
@@ -223,11 +276,13 @@ public sealed partial class DataTransferViewModel : ObservableObject, IPageAware
     public DataTransferViewModel(
         LocalWebTransferService lanService,
         PeerTransferService peerService,
-        SettingsService settings)
+        SettingsService settings,
+        OperationService operations)
     {
         _lanService = lanService;
         _peerService = peerService;
         _settings = settings;
+        _operations = operations;
 
         var configuredDir = _settings.Current.TransferDownloadFolder;
         SaveDirectory = string.IsNullOrWhiteSpace(configuredDir)
@@ -268,6 +323,7 @@ public sealed partial class DataTransferViewModel : ObservableObject, IPageAware
         _peerService.IncomingConnectionRequested += OnIncomingPeerRequest;
         _peerService.StatusMessage += OnPeerStatusMessage;
         _peerService.TransferUpdated += OnPeerTransferUpdated;
+        _peerService.PauseStateChanged += OnPeerPauseStateChanged;
 
         RefreshSharedFiles();
     }
@@ -626,12 +682,15 @@ public sealed partial class DataTransferViewModel : ObservableObject, IPageAware
     [RelayCommand]
     private void DisconnectPeer()
     {
+        CancelPeerTransfer();
+        PendingPeerBatchFiles.Clear();
+        NotifyPendingBatchChanged();
         _peerService.DisconnectSession(notifyPeer: true);
         PeerNotice = string.Empty;
     }
 
     [RelayCommand]
-    private async Task SendFilesToPeerAsync()
+    private void SendFilesToPeer()
     {
         if (!IsPeerConnected) return;
         var dlg = new OpenFileDialog
@@ -640,7 +699,74 @@ public sealed partial class DataTransferViewModel : ObservableObject, IPageAware
             Title = Loc.Get("L.DataTransfer.Peer.PickFilesTitle"),
         };
         if (dlg.ShowDialog() != true) return;
-        await SendFilePathsToPeerAsync(dlg.FileNames).ConfigureAwait(true);
+        AddFilesToPeerBatch(dlg.FileNames);
+    }
+
+    /// <summary>Stages files into the PC-to-PC outgoing batch queue so the user can review and press Start.</summary>
+    public void AddFilesToPeerBatch(IEnumerable<string> paths)
+    {
+        var added = 0;
+        foreach (var path in paths)
+        {
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) continue;
+            if (!PendingPeerBatchFiles.Any(p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase)))
+            {
+                PendingPeerBatchFiles.Add(path);
+                added++;
+            }
+        }
+        if (added > 0)
+            NotifyPendingBatchChanged();
+    }
+
+    [RelayCommand]
+    private void ClearPeerBatch()
+    {
+        PendingPeerBatchFiles.Clear();
+        NotifyPendingBatchChanged();
+    }
+
+    [RelayCommand]
+    private void TogglePeerPause()
+    {
+        if (!IsPeerBatchActive) return;
+        if (_peerService.IsTransferPaused)
+            _peerService.ResumeTransfer();
+        else
+            _peerService.PauseTransfer();
+    }
+
+    [RelayCommand]
+    private void CancelPeerTransfer()
+    {
+        try { _peerBatchCts?.Cancel(); } catch { }
+        _peerService.CancelActiveTransfers();
+        IsPeerTransferPaused = false;
+        if (_activePeerOperation is { IsFinished: false } op)
+            op.Finish(OperationState.Cancelled, Loc.Get("L.DataTransfer.StateCancelled"));
+        _activePeerOperation = null;
+        IsReceivingPeerFiles = false;
+        _activeIncomingTransferId = null;
+    }
+
+    [RelayCommand]
+    private async Task StartPeerBatchAsync()
+    {
+        if (!IsPeerConnected || IsSendingPeerFiles || PendingPeerBatchFiles.Count == 0) return;
+
+        var files = PendingPeerBatchFiles.Where(File.Exists).ToList();
+        PendingPeerBatchFiles.Clear();
+        NotifyPendingBatchChanged();
+        if (files.Count == 0) return;
+
+        await SendFilePathsToPeerAsync(files).ConfigureAwait(true);
+    }
+
+    private void NotifyPendingBatchChanged()
+    {
+        OnPropertyChanged(nameof(HasPendingPeerBatch));
+        OnPropertyChanged(nameof(ShowPendingBatchBar));
+        OnPropertyChanged(nameof(PendingPeerBatchSummary));
     }
 
     private async Task SendFilePathsToPeerAsync(IEnumerable<string> paths)
@@ -648,20 +774,74 @@ public sealed partial class DataTransferViewModel : ObservableObject, IPageAware
         var valid = paths.Where(File.Exists).ToList();
         if (valid.Count == 0) return;
 
+        _peerService.ResumeTransfer();
+        IsPeerTransferPaused = false;
+
+        _peerBatchCts?.Dispose();
+        _peerBatchCts = new CancellationTokenSource();
+        var ct = _peerBatchCts.Token;
+
+        _batchIsOutgoing = true;
+        _batchTotalFiles = valid.Count;
+        _batchCurrentIndex = 0;
+        _batchCompletedBytesBeforeCurrent = 0;
+        _batchTotalBytes = valid.Sum(p => { try { return new FileInfo(p).Length; } catch { return 0L; } });
+        PeerBatchProgress = 0;
         IsSendingPeerFiles = true;
         PeerNotice = string.Empty;
+
+        var op = _operations.Start(new Operation(
+            kind: OperationKind.Transfer,
+            returnPage: Page.DataTransfer,
+            title: Loc.Get("L.DataTransfer.Title"),
+            subtitle: $"{DeviceName} → {ConnectedPeerName}",
+            cancel: CancelPeerTransfer));
+        _activePeerOperation = op;
+
+        var completedCount = 0;
         try
         {
             foreach (var file in valid)
-                await _peerService.SendFileAsync(file).ConfigureAwait(true);
+            {
+                ct.ThrowIfCancellationRequested();
+                _batchCurrentIndex++;
+                var info = new FileInfo(file);
+                _batchCurrentFileName = info.Name;
+                PeerBatchTitle = Loc.Format("L.DataTransfer.Batch.SendingHeader", _batchCurrentIndex, _batchTotalFiles, _batchCurrentFileName);
+                PeerBatchDetail = $"{TransferRowViewModel.FormatBytes(_batchCompletedBytesBeforeCurrent)} / {TransferRowViewModel.FormatBytes(_batchTotalBytes)}";
+                op.Detail = $"{_batchCurrentIndex}/{_batchTotalFiles} · {_batchCurrentFileName}";
+
+                await _peerService.SendFileAsync(file, ct).ConfigureAwait(true);
+
+                _batchCompletedBytesBeforeCurrent += info.Length;
+                completedCount++;
+                PeerBatchProgress = _batchTotalBytes > 0
+                    ? Math.Clamp(100.0 * _batchCompletedBytesBeforeCurrent / _batchTotalBytes, 0, 100)
+                    : Math.Clamp(100.0 * completedCount / _batchTotalFiles, 0, 100);
+                op.Progress = PeerBatchProgress;
+            }
+
+            var doneMsg = Loc.Format("L.DataTransfer.Batch.DoneSummary", completedCount, _batchTotalFiles);
+            op.Finish(OperationState.Done, doneMsg);
+            ShowTemporaryToast(doneMsg);
+        }
+        catch (OperationCanceledException)
+        {
+            op.Finish(OperationState.Cancelled, Loc.Get("L.DataTransfer.StateCancelled"));
+            PeerNotice = Loc.Get("L.DataTransfer.StateCancelled");
         }
         catch (Exception ex)
         {
+            op.Finish(OperationState.Failed, ex.Message);
             PeerNotice = ex.Message;
         }
         finally
         {
+            _activePeerOperation = null;
             IsSendingPeerFiles = false;
+            IsPeerTransferPaused = false;
+            _peerBatchCts?.Dispose();
+            _peerBatchCts = null;
         }
     }
 
@@ -699,12 +879,101 @@ public sealed partial class DataTransferViewModel : ObservableObject, IPageAware
         });
     }
 
+    private void OnPeerPauseStateChanged(bool paused)
+    {
+        Application.Current?.Dispatcher.InvokeAsync(() =>
+        {
+            IsPeerTransferPaused = paused;
+            if (paused)
+            {
+                PeerBatchDetail = Loc.Get("L.DataTransfer.Batch.PausedStatus");
+                if (_activePeerOperation is { IsFinished: false } op)
+                    op.Detail = Loc.Get("L.DataTransfer.Batch.PausedStatus");
+            }
+        });
+    }
+
     private void OnPeerTransferUpdated(DataTransferProgressEvent ev)
     {
         Application.Current?.Dispatcher.InvokeAsync(() =>
         {
             UpsertTransferRow(PeerTransfers, ev);
             OnPropertyChanged(nameof(HasPeerTransfers));
+
+            if (!string.IsNullOrWhiteSpace(ev.TextContent))
+                return;
+
+            // Update outgoing batch progress & Operations Center circle
+            if (ev.Direction == DataTransferDirection.Outgoing && IsSendingPeerFiles && _batchIsOutgoing)
+            {
+                var currentDone = _batchCompletedBytesBeforeCurrent + ev.TransferredBytes;
+                var pct = _batchTotalBytes > 0
+                    ? Math.Clamp(100.0 * currentDone / _batchTotalBytes, 0, 100)
+                    : 0;
+                PeerBatchProgress = pct;
+                if (!IsPeerTransferPaused)
+                {
+                    var speed = ev.BytesPerSecond > 0 ? $" · {TransferRowViewModel.FormatBytes((long)ev.BytesPerSecond)}/с" : "";
+                    PeerBatchDetail = $"{TransferRowViewModel.FormatBytes(currentDone)} / {TransferRowViewModel.FormatBytes(_batchTotalBytes)}{speed}";
+                }
+                if (_activePeerOperation is { IsFinished: false } op)
+                {
+                    op.Progress = pct;
+                    op.Detail = IsPeerTransferPaused
+                        ? Loc.Get("L.DataTransfer.Batch.PausedStatus")
+                        : $"{_batchCurrentIndex}/{_batchTotalFiles} · {TransferRowViewModel.FormatBytes(currentDone)} / {TransferRowViewModel.FormatBytes(_batchTotalBytes)}";
+                }
+                return;
+            }
+
+            // Update incoming transfer progress & Operations Center circle
+            if (ev.Direction == DataTransferDirection.Incoming)
+            {
+                if (ev.State == DataTransferState.InProgress)
+                {
+                    IsReceivingPeerFiles = true;
+                    _activeIncomingTransferId = ev.TransferId;
+                    var pct = ev.TotalBytes > 0 ? Math.Clamp(100.0 * ev.TransferredBytes / ev.TotalBytes, 0, 100) : 0;
+                    PeerBatchTitle = Loc.Format("L.DataTransfer.Batch.ReceivingHeader", ev.FileName);
+                    PeerBatchProgress = pct;
+                    if (!IsPeerTransferPaused)
+                    {
+                        var speed = ev.BytesPerSecond > 0 ? $" · {TransferRowViewModel.FormatBytes((long)ev.BytesPerSecond)}/с" : "";
+                        PeerBatchDetail = $"{TransferRowViewModel.FormatBytes(ev.TransferredBytes)} / {TransferRowViewModel.FormatBytes(ev.TotalBytes)}{speed}";
+                    }
+
+                    if (_activePeerOperation is null || _activePeerOperation.IsFinished)
+                    {
+                        _activePeerOperation = _operations.Start(new Operation(
+                            kind: OperationKind.Transfer,
+                            returnPage: Page.DataTransfer,
+                            title: Loc.Get("L.DataTransfer.Title"),
+                            subtitle: $"{ConnectedPeerName} → {DeviceName}",
+                            cancel: CancelPeerTransfer));
+                    }
+
+                    _activePeerOperation.Progress = pct;
+                    _activePeerOperation.Detail = IsPeerTransferPaused
+                        ? Loc.Get("L.DataTransfer.Batch.PausedStatus")
+                        : $"{ev.FileName} · {pct:0}%";
+                }
+                else if (string.Equals(_activeIncomingTransferId, ev.TransferId, StringComparison.Ordinal))
+                {
+                    IsReceivingPeerFiles = false;
+                    _activeIncomingTransferId = null;
+                    if (_activePeerOperation is { IsFinished: false } op && !IsSendingPeerFiles)
+                    {
+                        var opState = ev.State switch
+                        {
+                            DataTransferState.Completed => OperationState.Done,
+                            DataTransferState.Cancelled => OperationState.Cancelled,
+                            _ => OperationState.Failed,
+                        };
+                        op.Finish(opState, ev.FileName);
+                        _activePeerOperation = null;
+                    }
+                }
+            }
         });
     }
 

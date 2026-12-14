@@ -60,7 +60,7 @@ public sealed class LocalWebTransferService : IDisposable
     private const int DefaultPort = 8787;
     private const int StreamChunkBytes = 128 * 1024;
     private const int MaxHeaderBytes = 64 * 1024;
-    private static readonly TimeSpan PeerTimeout = TimeSpan.FromSeconds(14);
+    private static readonly TimeSpan PeerTimeout = TimeSpan.FromSeconds(45);
 
     private readonly object _lifecycleLock = new();
     private readonly ConcurrentDictionary<string, SharedLocalFile> _sharedFiles = new(StringComparer.Ordinal);
@@ -342,16 +342,26 @@ public sealed class LocalWebTransferService : IDisposable
                 if (string.Equals(method, "GET", StringComparison.OrdinalIgnoreCase) && path == "/api/info")
                 {
                     query.TryGetValue("clientId", out var clientId);
+                    if (!string.IsNullOrWhiteSpace(clientId) && _connectedPeers.TryGetValue(clientId, out var existingSelf))
+                    {
+                        _connectedPeers[clientId] = existingSelf with { LastSeenUtc = DateTime.UtcNow };
+                    }
                     var activePeers = GetActivePeers();
 
                     var peerList = new List<object>
                     {
                         new { id = "host", name = _deviceName, platform = "Windows", isHost = true },
                     };
+                    var nameCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
                     foreach (var p in activePeers)
                     {
-                        if (!string.Equals(p.ClientId, clientId, StringComparison.Ordinal))
-                            peerList.Add(new { id = p.ClientId, name = p.Name, platform = p.Platform, isHost = false });
+                        if (string.Equals(p.ClientId, clientId, StringComparison.Ordinal))
+                            continue;
+                        nameCounts.TryGetValue(p.Name, out var seen);
+                        seen++;
+                        nameCounts[p.Name] = seen;
+                        var displayName = seen > 1 ? $"{p.Name} #{seen}" : p.Name;
+                        peerList.Add(new { id = p.ClientId, name = displayName, platform = p.Platform, isHost = false });
                     }
 
                     var inbox = string.IsNullOrWhiteSpace(clientId)
@@ -1457,6 +1467,10 @@ async function refreshState() {
 sendPresence().then(refreshState);
 setInterval(sendPresence, 3000);
 setInterval(refreshState, 3000);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) sendPresence().then(refreshState);
+});
+window.addEventListener('pageshow', () => sendPresence().then(refreshState));
 </script>
 </body>
 </html>

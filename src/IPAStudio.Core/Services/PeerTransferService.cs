@@ -56,6 +56,10 @@ public sealed class PeerTransferService : IDisposable
 
     private CancellationTokenSource? _serviceCts;
     private CancellationTokenSource? _sessionCts;
+    private readonly object _transferControlLock = new();
+    private CancellationTokenSource _activeTransferCts = new();
+    private volatile bool _isTransferPaused;
+    private TaskCompletionSource _resumeTcs = CreateCompletedTcs();
     private TcpListener? _tcpListener;
     private int _localTcpPort;
     private string _deviceName = Environment.MachineName;
@@ -120,6 +124,88 @@ public sealed class PeerTransferService : IDisposable
     public event Action<PeerConnectionRequest>? IncomingConnectionRequested;
     public event Action<string>? StatusMessage;
     public event Action<DataTransferProgressEvent>? TransferUpdated;
+    public event Action<bool>? PauseStateChanged;
+
+    public bool IsTransferPaused => _isTransferPaused;
+
+    private static TaskCompletionSource CreateCompletedTcs()
+    {
+        var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        tcs.TrySetResult();
+        return tcs;
+    }
+
+    /// <summary>Pauses all active outgoing and incoming PC-to-PC file transfers cleanly between chunks.</summary>
+    public void PauseTransfer()
+    {
+        var changed = false;
+        lock (_transferControlLock)
+        {
+            if (!_isTransferPaused)
+            {
+                _isTransferPaused = true;
+                _resumeTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                changed = true;
+            }
+        }
+        if (changed) PauseStateChanged?.Invoke(true);
+    }
+
+    /// <summary>Resumes previously paused PC-to-PC file transfers immediately.</summary>
+    public void ResumeTransfer()
+    {
+        TaskCompletionSource? toRelease = null;
+        var changed = false;
+        lock (_transferControlLock)
+        {
+            if (_isTransferPaused)
+            {
+                _isTransferPaused = false;
+                toRelease = _resumeTcs;
+                _resumeTcs = CreateCompletedTcs();
+                changed = true;
+            }
+        }
+        toRelease?.TrySetResult();
+        if (changed) PauseStateChanged?.Invoke(false);
+    }
+
+    /// <summary>
+    /// Cancels any currently running outgoing or incoming file transfer without tearing down
+    /// the paired PC-to-PC session, so the user can immediately start a new batch.
+    /// </summary>
+    public void CancelActiveTransfers()
+    {
+        ResumeTransfer();
+        CancellationTokenSource oldCts;
+        lock (_transferControlLock)
+        {
+            oldCts = _activeTransferCts;
+            _activeTransferCts = new CancellationTokenSource();
+        }
+        try { oldCts.Cancel(); } catch { }
+        try { oldCts.Dispose(); } catch { }
+    }
+
+    private CancellationTokenSource CreateLinkedTransferCts(CancellationToken outerCt)
+    {
+        lock (_transferControlLock)
+            return CancellationTokenSource.CreateLinkedTokenSource(outerCt, _activeTransferCts.Token);
+    }
+
+    private async Task WaitIfPausedAsync(CancellationToken ct)
+    {
+        while (_isTransferPaused)
+        {
+            Task waitTask;
+            lock (_transferControlLock)
+            {
+                if (!_isTransferPaused) return;
+                waitTask = _resumeTcs.Task;
+            }
+            await waitTask.WaitAsync(ct).ConfigureAwait(false);
+        }
+    }
 
     public static string GenerateCode()
     {
@@ -394,12 +480,15 @@ public sealed class PeerTransferService : IDisposable
         var fileInfo = new FileInfo(filePath);
         var transferId = Guid.NewGuid().ToString("N")[..12];
 
+        using var linkedCts = CreateLinkedTransferCts(ct);
+        var transferCt = linkedCts.Token;
+
         // Try Direct TCP first if a direct endpoint was discovered.
         if (!string.IsNullOrEmpty(directIp) && directPort > 0)
         {
             try
             {
-                await SendFileDirectTcpAsync(directIp, directPort, sessionKey, transferId, fileInfo, ct).ConfigureAwait(false);
+                await SendFileDirectTcpAsync(directIp, directPort, sessionKey, transferId, fileInfo, transferCt).ConfigureAwait(false);
                 return;
             }
             catch (OperationCanceledException) { throw; }
@@ -412,7 +501,7 @@ public sealed class PeerTransferService : IDisposable
         if (string.IsNullOrEmpty(sessionTopic))
             throw new InvalidOperationException("No active internet session channel.");
 
-        await SendFileViaEncryptedPipeAsync(sessionTopic, sessionKey, transferId, fileInfo, ct).ConfigureAwait(false);
+        await SendFileViaEncryptedPipeAsync(sessionTopic, sessionKey, transferId, fileInfo, transferCt).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -645,6 +734,7 @@ public sealed class PeerTransferService : IDisposable
             var plainBuf = new byte[ChunkPlainBytes];
             while (true)
             {
+                await WaitIfPausedAsync(ct).ConfigureAwait(false);
                 var read = await fs.ReadAsync(plainBuf, ct).ConfigureAwait(false);
                 if (read <= 0) break;
 
@@ -711,6 +801,9 @@ public sealed class PeerTransferService : IDisposable
             transferId, Path.GetFileName(finalPath), DataTransferDirection.Incoming,
             0, totalBytes, 0, DataTransferState.InProgress, finalPath, null, sourceDev, targetDev));
 
+        using var linkedCts = CreateLinkedTransferCts(ct);
+        var receiveCt = linkedCts.Token;
+
         try
         {
             await using (var fs = new FileStream(
@@ -719,10 +812,11 @@ public sealed class PeerTransferService : IDisposable
             {
                 while (true)
                 {
-                    var plain = await ReadEncryptedFrameAsync(sourceStream, sessionKey, ct).ConfigureAwait(false);
+                    await WaitIfPausedAsync(receiveCt).ConfigureAwait(false);
+                    var plain = await ReadEncryptedFrameAsync(sourceStream, sessionKey, receiveCt).ConfigureAwait(false);
                     if (plain is null) break; // clean EOF frame
 
-                    await fs.WriteAsync(plain, ct).ConfigureAwait(false);
+                    await fs.WriteAsync(plain, receiveCt).ConfigureAwait(false);
                     received += plain.Length;
 
                     var nowMs = sw.ElapsedMilliseconds;
@@ -736,7 +830,7 @@ public sealed class PeerTransferService : IDisposable
                     }
                 }
 
-                await fs.FlushAsync(ct).ConfigureAwait(false);
+                await fs.FlushAsync(receiveCt).ConfigureAwait(false);
             }
 
             File.Move(partPath, finalPath, overwrite: true);
@@ -745,12 +839,19 @@ public sealed class PeerTransferService : IDisposable
                 transferId, Path.GetFileName(finalPath), DataTransferDirection.Incoming,
                 received, totalBytes, finalBps, DataTransferState.Completed, finalPath, null, sourceDev, targetDev));
         }
+        catch (OperationCanceledException)
+        {
+            try { if (File.Exists(partPath)) File.Delete(partPath); } catch { }
+            TransferUpdated?.Invoke(new DataTransferProgressEvent(
+                transferId, Path.GetFileName(finalPath), DataTransferDirection.Incoming,
+                received, totalBytes, 0, DataTransferState.Cancelled, finalPath, null, sourceDev, targetDev));
+        }
         catch (Exception ex)
         {
             try { if (File.Exists(partPath)) File.Delete(partPath); } catch { }
             TransferUpdated?.Invoke(new DataTransferProgressEvent(
                 transferId, Path.GetFileName(finalPath), DataTransferDirection.Incoming,
-                received, totalBytes, 0, DataTransferState.Failed, finalPath, ex.Message));
+                received, totalBytes, 0, DataTransferState.Failed, finalPath, ex.Message, sourceDev, targetDev));
             throw;
         }
     }

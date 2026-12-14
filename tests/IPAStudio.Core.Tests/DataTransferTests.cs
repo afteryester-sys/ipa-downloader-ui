@@ -18,6 +18,8 @@ public static class DataTransferTests
         TestPeerAesGcmEncryptionRoundtripAndTamper();
         TestLocalWebServerUploadAndDownloadAsync().GetAwaiter().GetResult();
         TestPeerDirectTcpEncryptedFileTransferAsync().GetAwaiter().GetResult();
+        TestPeerPauseResumeAndCancelPreservesSessionAsync().GetAwaiter().GetResult();
+        TestMultiUserLanQrFourDevicesAsync().GetAwaiter().GetResult();
         TestPeerLiveSignalingHandshakeAsync().GetAwaiter().GetResult();
     }
 
@@ -231,6 +233,120 @@ public static class DataTransferTests
         {
             clientPc.StopListening();
             hostPc.StopListening();
+        }
+    }
+
+    private static async Task TestPeerPauseResumeAndCancelPreservesSessionAsync()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), "IPAStudio-PeerCtrlTest-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempRoot);
+        var recvDir = Path.Combine(tempRoot, "recv");
+        Directory.CreateDirectory(recvDir);
+
+        using var sender = new PeerTransferService { DeviceName = "SenderPC" };
+        using var receiver = new PeerTransferService { DeviceName = "ReceiverPC", SaveDirectory = recvDir };
+
+        try
+        {
+            var sharedKey = PeerTransferService.DeriveCodeKey("11223344");
+            receiver.StartListening(enableSignaling: false);
+            sender.StartListening(enableSignaling: false);
+            sender.PairDirectForTest("ReceiverPC", "127.0.0.1", receiver.LocalTcpPort, sharedKey);
+            receiver.PairDirectForTest("SenderPC", "127.0.0.1", sender.LocalTcpPort, sharedKey);
+
+            // 1. Pause before send, start send, verify it waits while paused, then Resume and verify completion
+            var payload = new byte[512 * 1024];
+            new Random(77).NextBytes(payload);
+            var srcFile = Path.Combine(tempRoot, "pause-test.bin");
+            await File.WriteAllBytesAsync(srcFile, payload);
+
+            var recvDone = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+            receiver.TransferUpdated += ev =>
+            {
+                if (ev.Direction == DataTransferDirection.Incoming && ev.State == DataTransferState.Completed && ev.SavedPath is not null)
+                    recvDone.TrySetResult(ev.SavedPath);
+            };
+
+            sender.PauseTransfer();
+            AssertEqual(sender.IsTransferPaused, true, "Sender entered paused state");
+            var sendTask = sender.SendFileAsync(srcFile);
+            await Task.Delay(120);
+            AssertEqual(sendTask.IsCompleted, false, "Transfer stays suspended while paused");
+
+            sender.ResumeTransfer();
+            AssertEqual(sender.IsTransferPaused, false, "Sender resumed");
+            await sendTask;
+            var saved = await recvDone.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            AssertEqual(File.ReadAllBytes(saved).SequenceEqual(payload), true, "Resumed transfer matches byte-for-byte");
+
+            // 2. Pause and CancelActiveTransfers -> cancels cleanly WITHOUT disconnecting the paired session!
+            sender.PauseTransfer();
+            var cancelledTask = sender.SendFileAsync(srcFile);
+            await Task.Delay(80);
+            sender.CancelActiveTransfers();
+
+            var wasCancelled = false;
+            try { await cancelledTask; }
+            catch (OperationCanceledException) { wasCancelled = true; }
+
+            AssertEqual(wasCancelled, true, "CancelActiveTransfers cleanly aborts in-flight send");
+            AssertEqual(sender.State, PeerConnectionState.Connected, "Paired PC session stays connected after Cancel");
+        }
+        finally
+        {
+            sender.StopListening();
+            receiver.StopListening();
+            try { Directory.Delete(tempRoot, true); } catch { }
+        }
+    }
+
+    private static async Task TestMultiUserLanQrFourDevicesAsync()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), "IPAStudio-LanMultiTest-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempRoot);
+
+        using var server = new LocalWebTransferService { SaveDirectory = tempRoot, DeviceName = "StudioPC" };
+        try
+        {
+            server.Start(preferredPort: 0);
+            using var http = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{server.Port}") };
+
+            // Register 3 external devices on the same QR code (two with duplicate default name "iPhone" + one Android)
+            foreach (var (id, name, plat) in new[]
+            {
+                ("c-iph1", "iPhone", "iPhone"),
+                ("c-iph2", "iPhone", "iPhone"),
+                ("c-and1", "Pixel 9", "Android"),
+            })
+            {
+                using var p = new StringContent(
+                    System.Text.Json.JsonSerializer.Serialize(new { id, name, platform = plat }),
+                    System.Text.Encoding.UTF8, "application/json");
+                var r = await http.PostAsync("/api/presence", p);
+                AssertEqual((int)r.StatusCode, 200, $"Registered LAN QR peer {id}");
+            }
+
+            // Query /api/info from Android -> must see totalDevices=4 and 3 peers (Host + iPhone + iPhone #2)
+            var infoJson = await http.GetStringAsync("/api/info?clientId=c-and1");
+            AssertEqual(infoJson.Contains("\"totalDevices\":4"), true, "LAN QR reports 4 total devices (Host + 3 clients)");
+            AssertEqual(infoJson.Contains("iPhone #2"), true, "Duplicate iPhone names are disambiguated as 'iPhone #2'");
+
+            // Send text from Android directly to iPhone #2
+            using var textBody = new StringContent(
+                System.Text.Json.JsonSerializer.Serialize(new { text = "https://afteryester.ru/test", senderName = "Pixel 9", targetId = "c-iph2" }),
+                System.Text.Encoding.UTF8, "application/json");
+            var textResp = await http.PostAsync("/api/text", textBody);
+            AssertEqual((int)textResp.StatusCode, 200, "Multi-user LAN text Android -> iPhone #2 returned 200");
+
+            var iph2Info = await http.GetStringAsync("/api/info?clientId=c-iph2");
+            var iph1Info = await http.GetStringAsync("/api/info?clientId=c-iph1");
+            AssertEqual(iph2Info.Contains("https://afteryester.ru/test"), true, "iPhone #2 received targeted text");
+            AssertEqual(iph1Info.Contains("https://afteryester.ru/test"), false, "iPhone #1 did NOT receive text meant for iPhone #2");
+        }
+        finally
+        {
+            server.Stop();
+            try { Directory.Delete(tempRoot, true); } catch { }
         }
     }
 

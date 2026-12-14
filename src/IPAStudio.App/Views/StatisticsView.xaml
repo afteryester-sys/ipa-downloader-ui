@@ -251,8 +251,8 @@
             </Border>
 
             <!-- Period Switcher & Actions (Right) -->
-            <!-- 60px right margin keeps comfortably clear of MainWindow Settings gear button -->
-            <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,60,0">
+            <!-- 90px right margin clears both MainWindow Tools wheel + Settings gear (and Operations circle via PageHost inset) -->
+            <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,90,0">
                 <!-- Action Controls: Refresh and Clear -->
                 <Button Command="{Binding RefreshCommand}" Style="{StaticResource Button.Secondary}"
                         Width="32" Height="32" Padding="0" Margin="0,0,6,0" ToolTip="{DynamicResource L.Refresh}">
