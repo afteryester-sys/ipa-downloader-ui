@@ -86,9 +86,9 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
         };
         IsAutoCheckEnabled = settings.Current.FirmwareAutoCheckEnabled;
         VerifyHash = settings.Current.FirmwareVerifyHash;
-        IsScheduleEnabled = settings.Current.FirmwareScheduleEnabled;
-        ScheduleStartHour = Math.Clamp(settings.Current.FirmwareScheduleStartHour, 0, 23);
-        ScheduleEndHour = Math.Clamp(settings.Current.FirmwareScheduleEndHour, 0, 23);
+        _isScheduleEnabled = settings.Current.FirmwareScheduleEnabled;
+        _scheduleStartHour = Math.Clamp(settings.Current.FirmwareScheduleStartHour, 0, 23);
+        _scheduleEndHour = Math.Clamp(settings.Current.FirmwareScheduleEndHour, 0, 23);
         IsSequentialDownload = settings.Current.FirmwareDownloadSequential;
         IsAutoStartOnLaunchEnabled = settings.Current.FirmwareAutoStartOnLaunch;
         IsAutoDismissHistoryEnabled = settings.Current.FirmwareAutoDismissHistory;
@@ -559,7 +559,7 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
             if (!inSchedule)
             {
                 var scheduledText = string.Format(Loc.Get("L.Firmware.Job.Scheduled"), ScheduleStartHour, ScheduleEndHour);
-                foreach (var job in Jobs.Where(j => j.IsActive || j.State == FirmwareJobState.Queued).ToList())
+                foreach (var job in Jobs.Where(j => j.IsActive || j.State == FirmwareJobState.Queued || j.State == FirmwareJobState.WaitingSchedule).ToList())
                 {
                     job.IsAssembling = false;
                     job.State = FirmwareJobState.WaitingSchedule;
@@ -944,7 +944,7 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
             return;
         }
 
-        var job = new FirmwareDownloadJob(device, release, destination, PauseJob, ResumeJob, StopJob, isSingleDownload: true);
+        var job = new FirmwareDownloadJob(device, release, destination, PauseJob, ResumeJob, StopJob, isSingleDownload: true, MoveJobUp, MoveJobDown);
         Jobs.Add(job);
         _ = RunJobAsync(job);
     }
@@ -1403,7 +1403,7 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
                 }
             }
 
-            var job = new FirmwareDownloadJob(device, release, destination, PauseJob, ResumeJob, StopJob, isSingleDownload: isSingle);
+            var job = new FirmwareDownloadJob(device, release, destination, PauseJob, ResumeJob, StopJob, isSingleDownload: isSingle, MoveJobUp, MoveJobDown);
             Jobs.Add(job);
             addedCount++;
 
@@ -1472,7 +1472,7 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
             return;
         }
 
-        var job = new FirmwareDownloadJob(device, release, destination, PauseJob, ResumeJob, StopJob, isSingleDownload: true);
+        var job = new FirmwareDownloadJob(device, release, destination, PauseJob, ResumeJob, StopJob, isSingleDownload: true, MoveJobUp, MoveJobDown);
         Jobs.Add(job);
         DirectUrlInput = "";
         if (IsSequentialDownload && Jobs.Any(j => j != job && j.IsActive))
@@ -1521,6 +1521,33 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
     {
         foreach (var job in Jobs.Where(j => j.IsFinished).ToList()) Jobs.Remove(job);
         RecomputeAggregate();
+    }
+
+    private void MoveJobUp(FirmwareDownloadJob job)
+    {
+        var idx = Jobs.IndexOf(job);
+        if (idx <= 0) return;
+        Jobs.Move(idx, idx - 1);
+        UpdateJobOrderFlags();
+        SavePersistedJobs();
+    }
+
+    private void MoveJobDown(FirmwareDownloadJob job)
+    {
+        var idx = Jobs.IndexOf(job);
+        if (idx < 0 || idx >= Jobs.Count - 1) return;
+        Jobs.Move(idx, idx + 1);
+        UpdateJobOrderFlags();
+        SavePersistedJobs();
+    }
+
+    private void UpdateJobOrderFlags()
+    {
+        for (var i = 0; i < Jobs.Count; i++)
+        {
+            Jobs[i].CanMoveUp = i > 0;
+            Jobs[i].CanMoveDown = i < Jobs.Count - 1;
+        }
     }
 
     private void PauseJob(FirmwareDownloadJob job)
@@ -1587,7 +1614,7 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
 
         if (_runningJobs.TryGetValue(job, out var priorTask) && !priorTask.IsCompleted)
         {
-            try { await Task.WhenAny(priorTask, Task.Delay(350)); } catch { }
+            try { await Task.WhenAny(priorTask, Task.Delay(5000)); } catch { }
         }
 
         job.Cts?.Dispose();
@@ -1785,16 +1812,35 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
     {
         var device = new FirmwareDevice { Name = pending.FileName, Identifier = "" };
         var firmware = new FirmwareRelease { Url = pending.Url, Sha1 = pending.Sha1, FileSize = pending.Total };
-        var job = new FirmwareDownloadJob(device, firmware, pending.DestinationPath, PauseJob, ResumeJob, StopJob)
+        var job = new FirmwareDownloadJob(device, firmware, pending.DestinationPath, PauseJob, ResumeJob, StopJob, isSingleDownload: false, MoveJobUp, MoveJobDown)
         {
             Title = pending.FileName,
             Subtitle = Loc.Get("L.Firmware.Job.Recovered"),
             Total = pending.Total,
             Downloaded = pending.Downloaded,
             Progress = pending.Percent,
-            State = FirmwareJobState.Running,
+            State = FirmwareJobState.Paused,
+            StatusText = Loc.Get("L.Firmware.Paused"),
         };
         Jobs.Add(job);
+
+        if (IsBlockedBySchedule())
+        {
+            job.State = FirmwareJobState.WaitingSchedule;
+            job.StatusText = string.Format(Loc.Get("L.Firmware.Job.Scheduled"), ScheduleStartHour, ScheduleEndHour);
+            RecomputeAggregate();
+            return;
+        }
+
+        if (IsSequentialDownload && Jobs.Any(j => j != job && j.IsNetworkDownloading))
+        {
+            job.State = FirmwareJobState.Queued;
+            job.StatusText = Loc.Get("L.Firmware.Job.Queued");
+            RecomputeAggregate();
+            return;
+        }
+
+        job.State = FirmwareJobState.Running;
         job.Cts = new CancellationTokenSource();
         var operation = _operations.Start(new Operation(OperationKind.Firmware, Page.Firmware,
             Loc.Get("L.Firmware.Operation"), job.Title, cancel: () => PauseJob(job)));
@@ -1965,7 +2011,7 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
                 };
 
                 var isDone = File.Exists(item.DestinationPath) && item.Total > 0 && new FileInfo(item.DestinationPath).Length == item.Total;
-                var job = new FirmwareDownloadJob(device, release, item.DestinationPath, PauseJob, ResumeJob, StopJob, item.IsSingleDownload)
+                var job = new FirmwareDownloadJob(device, release, item.DestinationPath, PauseJob, ResumeJob, StopJob, item.IsSingleDownload, MoveJobUp, MoveJobDown)
                 {
                     Downloaded = item.Downloaded,
                     Total = item.Total,
@@ -2031,6 +2077,7 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
         if (e.NewItems is not null)
             foreach (FirmwareDownloadJob job in e.NewItems) job.PropertyChanged += OnJobPropertyChanged;
         OnPropertyChanged(nameof(HasJobs));
+        UpdateJobOrderFlags();
         RecomputeAggregate();
         SavePersistedJobs();
     }

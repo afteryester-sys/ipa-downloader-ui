@@ -36,6 +36,8 @@ public sealed partial class FirmwareDownloadJob : ObservableObject
     private readonly Action<FirmwareDownloadJob> _pause;
     private readonly Action<FirmwareDownloadJob> _resume;
     private readonly Action<FirmwareDownloadJob> _stop;
+    private readonly Action<FirmwareDownloadJob>? _moveUp;
+    private readonly Action<FirmwareDownloadJob>? _moveDown;
 
     public FirmwareDownloadJob(
         FirmwareDevice device,
@@ -44,7 +46,9 @@ public sealed partial class FirmwareDownloadJob : ObservableObject
         Action<FirmwareDownloadJob> pause,
         Action<FirmwareDownloadJob> resume,
         Action<FirmwareDownloadJob> stop,
-        bool isSingleDownload = false)
+        bool isSingleDownload = false,
+        Action<FirmwareDownloadJob>? moveUp = null,
+        Action<FirmwareDownloadJob>? moveDown = null)
     {
         Device = device;
         Firmware = firmware;
@@ -53,6 +57,8 @@ public sealed partial class FirmwareDownloadJob : ObservableObject
         _pause = pause;
         _resume = resume;
         _stop = stop;
+        _moveUp = moveUp;
+        _moveDown = moveDown;
         Title = $"{device.Name} · iOS {firmware.Version}";
         Subtitle = $"{firmware.BuildId} · {device.Identifier}";
         StatusText = Loc.Get("L.Firmware.Job.Queued");
@@ -141,9 +147,14 @@ public sealed partial class FirmwareDownloadJob : ObservableObject
         }
     }
 
+    [ObservableProperty] private bool _canMoveUp;
+    [ObservableProperty] private bool _canMoveDown;
+
     [RelayCommand] private void Pause() => _pause(this);
     [RelayCommand] private void Resume() => _resume(this);
     [RelayCommand] private void Stop() => _stop(this);
+    [RelayCommand] private void MoveUp() => _moveUp?.Invoke(this);
+    [RelayCommand] private void MoveDown() => _moveDown?.Invoke(this);
 
     public string FileName => Path.GetFileName(DestinationPath);
 }

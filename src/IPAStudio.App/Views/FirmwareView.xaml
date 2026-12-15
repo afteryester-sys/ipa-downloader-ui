@@ -587,13 +587,22 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <!-- Devices Header -->
-                <DockPanel Grid.Row="0" Margin="0,0,0,8">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="{DynamicResource L.Firmware.MyDevices}" Style="{StaticResource Text.Caption}"
+                <!-- Devices Header (Grid guarantees '+ Добавить' is never clipped by long TSS timestamp) -->
+                <Grid Grid.Row="0" Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Grid Grid.Column="0" VerticalAlignment="Center" Margin="0,0,6,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="{DynamicResource L.Firmware.MyDevices}" Style="{StaticResource Text.Caption}"
                                    FontWeight="SemiBold" VerticalAlignment="Center" />
-                        <Button Command="{Binding CheckAllDevicesCommand}" Style="{StaticResource Button.Ghost}"
-                                Padding="5,2" Margin="6,0,0,0" ToolTip="{DynamicResource L.Firmware.CheckAll}">
+                        <Button Grid.Column="1" Command="{Binding CheckAllDevicesCommand}" Style="{StaticResource Button.Ghost}"
+                                Padding="5,2" Margin="4,0,0,0" VerticalAlignment="Center" ToolTip="{DynamicResource L.Firmware.CheckAll}">
                             <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="10"
                                        RenderTransformOrigin="0.5,0.5">
                                 <TextBlock.RenderTransform>
@@ -622,13 +631,16 @@
                                 </TextBlock.Style>
                             </TextBlock>
                         </Button>
-                        <TextBlock Text="{DynamicResource L.Firmware.Checking}" FontSize="10"
+                        <TextBlock Grid.Column="2" Text="{DynamicResource L.Firmware.Checking}" FontSize="10"
                                    Foreground="{DynamicResource Brush.Accent}" FontWeight="SemiBold"
-                                   VerticalAlignment="Center" Margin="6,0,0,0"
+                                   VerticalAlignment="Center" Margin="4,0,0,0"
+                                   TextTrimming="CharacterEllipsis"
                                    Visibility="{Binding IsChecking, Converter={StaticResource BoolToVis}}" />
-                        <TextBlock Text="{Binding LastTssCheckText}"
+                        <TextBlock Grid.Column="2" Text="{Binding LastTssCheckText}"
                                    FontSize="9.5" Foreground="{DynamicResource Brush.TextMuted}"
-                                   VerticalAlignment="Center" Margin="6,0,0,0">
+                                   VerticalAlignment="Center" Margin="4,0,0,0"
+                                   TextTrimming="CharacterEllipsis"
+                                   ToolTip="{Binding LastTssCheckText}">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Caption}">
                                     <Setter Property="Visibility" Value="Collapsed" />
@@ -644,11 +656,12 @@
                                 </Style>
                             </TextBlock.Style>
                         </TextBlock>
-                    </StackPanel>
-                    <Button DockPanel.Dock="Right" Content="+ Добавить" ToolTip="{DynamicResource L.Firmware.AddDevicesTitle}"
-                            Style="{StaticResource Button.Ghost}" Padding="6,2" FontSize="11"
-                            Click="AddDevices_Click" HorizontalAlignment="Right" />
-                </DockPanel>
+                    </Grid>
+                    <Button Grid.Column="1" Content="+ Добавить" ToolTip="{DynamicResource L.Firmware.AddDevicesTitle}"
+                            Style="{StaticResource Button.Ghost}" Padding="7,3" FontSize="11" FontWeight="SemiBold"
+                            Foreground="{DynamicResource Brush.Accent}"
+                            Click="AddDevices_Click" VerticalAlignment="Center" HorizontalAlignment="Right" />
+                </Grid>
 
                 <!-- Monitored Devices List -->
                 <Border Grid.Row="1" Style="{StaticResource Card}" Padding="6">
@@ -2001,8 +2014,22 @@
                                                     </DockPanel>
                                                 </StackPanel>
 
-                                                <!-- Individual Action Buttons -->
+                                                <!-- Individual Action Buttons (Reorder + Pause/Resume + Remove) -->
                                                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <!-- Move Up / Down in queue -->
+                                                    <Button Style="{StaticResource Button.Secondary}" Command="{Binding MoveUpCommand}"
+                                                            IsEnabled="{Binding CanMoveUp}"
+                                                            Width="24" Height="28" Padding="0" Margin="0,0,4,0"
+                                                            ToolTip="Переместить выше в очереди">
+                                                        <TextBlock Text="&#xE70E;" FontFamily="Segoe MDL2 Assets" FontSize="9.5" />
+                                                    </Button>
+                                                    <Button Style="{StaticResource Button.Secondary}" Command="{Binding MoveDownCommand}"
+                                                            IsEnabled="{Binding CanMoveDown}"
+                                                            Width="24" Height="28" Padding="0" Margin="0,0,6,0"
+                                                            ToolTip="Переместить ниже в очереди">
+                                                        <TextBlock Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="9.5" />
+                                                    </Button>
+
                                                     <!-- Pause / Resume Button -->
                                                     <Button Width="28" Height="28" Padding="0" Margin="0,0,6,0">
                                                         <Button.Style>

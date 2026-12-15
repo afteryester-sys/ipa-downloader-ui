@@ -56,6 +56,28 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.133",
+                    date: "16.12.2026",
+                    title: "Надёжная догрузка прошивок, сортировка очереди, кнопка + и точное расписание",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "ПРОШИВКИ",
+                            "Исправлен сброс прогресса при паузе и возобновлении скачивания",
+                            "Устранена ошибка очистки временного .part файла при возобновлении многопоточной загрузки и игнорируются расхождения ETag между узлами CDN Apple — скачанные гигабайты больше никогда не сбрасываются в ноль."),
+                        new ReleaseItem(
+                            ReleaseCategory.Feature,
+                            "ПРОШИВКИ",
+                            "Перемещение прошивок вверх и вниз в очереди загрузок",
+                            "В каждой карточке очереди появились кнопки ▲ / ▼ для быстрой смены порядка скачивания прошивок."),
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "ПРОШИВКИ",
+                            "Возвращена кнопка «+ Добавить» и исправлено отображение расписания",
+                            "Кнопка «+ Добавить» в списке «Мои устройства» больше не выталкивается длинной датой проверки, а статус «Ожидание расписания» сразу отображает выбранные часы (например 22:00 — 06:00) и строго соблюдает лимит последовательной загрузки.")
+                    }),
+                new ReleaseNote(
                     version: "1.8.132",
                     date: "15.12.2026",
                     title: "Адаптивная шапка «Статистики» для любого размера окна",
@@ -1629,6 +1651,28 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.133",
+                date: "12/16/2026",
+                title: "Reliable IPSW resume, queue reordering, + Add button & schedule display fix",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "FIRMWARE",
+                        "Fixed downloaded gigabytes resetting on Pause / Resume",
+                        "Fixed unified .part validation in CleanupInvalidTemporaryFiles and Apple CDN ETag drift handling so paused or interrupted IPSW downloads always resume from their exact saved byte offsets."),
+                    new ReleaseItem(
+                        ReleaseCategory.Feature,
+                        "FIRMWARE",
+                        "Move firmware jobs up/down in the download queue",
+                        "Added compact ▲ / ▼ reorder buttons on every firmware queue item so you can prioritize which IPSW downloads next."),
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "FIRMWARE",
+                        "Restored '+ Add' device button & accurate schedule window text",
+                        "Fixed '+ Add' clipping in the Monitored Devices header and ensured WaitingSchedule badges immediately reflect configured hours (e.g. 22:00 — 06:00) while strictly honoring schedule and sequential limits.")
+                }),
             new ReleaseNote(
                 version: "1.8.132",
                 date: "12/15/2026",

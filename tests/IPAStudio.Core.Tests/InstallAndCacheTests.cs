@@ -21,6 +21,7 @@ public static class InstallAndCacheTests
         TestBuildClientOptionsXmlWithMetadataAndSinf();
         TestBuildClientOptionsXmlWithoutOptionalFiles();
         TestSelectiveCacheCleanupPreservesUnselectedGroups();
+        TestFirmwareUnifiedPartResumePreservesDownloadedBytes();
     }
 
     private static void TestBuildClientOptionsXmlWithMetadataAndSinf()
@@ -146,6 +147,64 @@ public static class InstallAndCacheTests
             AssertEqual(appsGroup is not null && !appsGroup.DefaultSelected, true, "ScanAsync marks Apps DefaultSelected=false");
             AssertEqual(modelsGroup is not null && !modelsGroup.DefaultSelected, true, "ScanAsync marks Models DefaultSelected=false");
             AssertEqual(iconsGroup is not null && iconsGroup.DefaultSelected, true, "ScanAsync marks Icons DefaultSelected=true");
+        }
+        finally
+        {
+            try { Directory.Delete(root, recursive: true); } catch { }
+        }
+    }
+
+    private static void TestFirmwareUnifiedPartResumePreservesDownloadedBytes()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"ipastudio-fw-resume-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(root);
+        try
+        {
+            var dest = Path.Combine(root, "Apple iPhone 18 Pro iOS 27.3.ipsw");
+            var partPath = dest + ".part";
+            var manifestPath = dest + ".download.json";
+
+            // Simulate an 8 MB unified .part file split across 4 segments with 3 MB already downloaded
+            const long totalBytes = 8 * 1024 * 1024;
+            using (var fs = new FileStream(partPath, FileMode.Create, FileAccess.Write, FileShare.ReadWrite))
+            {
+                fs.SetLength(totalBytes);
+            }
+
+            var manifest = new IPAStudio.Core.Models.FirmwareDownloadManifest
+            {
+                Url = "https://updates.cdn-apple.com/test/sample.ipsw",
+                DestinationPath = dest,
+                ExpectedLength = totalBytes,
+                ETag = "\"old-cdn-edge-etag\"",
+                Segments = new System.Collections.Generic.List<IPAStudio.Core.Models.FirmwareSegment>
+                {
+                    new() { Start = 0, End = 2 * 1024 * 1024 - 1, Downloaded = 1_500_000, PartPath = partPath },
+                    new() { Start = 2 * 1024 * 1024, End = 4 * 1024 * 1024 - 1, Downloaded = 1_000_000, PartPath = partPath },
+                    new() { Start = 4 * 1024 * 1024, End = 6 * 1024 * 1024 - 1, Downloaded = 500_000, PartPath = partPath },
+                    new() { Start = 6 * 1024 * 1024, End = totalBytes - 1, Downloaded = 0, PartPath = partPath },
+                }
+            };
+            File.WriteAllText(manifestPath, System.Text.Json.JsonSerializer.Serialize(manifest));
+
+            using var http = new System.Net.Http.HttpClient();
+            var svc = new FirmwareDownloadService(http);
+
+            // Must NOT delete the unified .part file or manifest even though partLen (8 MB) > segment size (2 MB)
+            svc.CleanupInvalidTemporaryFiles(root);
+            AssertEqual(File.Exists(partPath), true, "Unified .part file preserved by CleanupInvalidTemporaryFiles");
+            AssertEqual(File.Exists(manifestPath), true, "Download manifest preserved by CleanupInvalidTemporaryFiles");
+
+            // Must report exact 3,000,000 downloaded bytes
+            var pending = svc.FindPendingDownloads(root);
+            AssertEqual(pending.Count, 1, "Pending download found");
+            AssertEqual(pending[0].Downloaded, 3_000_000L, "Exact downloaded byte count preserved");
+
+            // Must still load manifest even if Apple CDN edge POP returns a different ETag on resume
+            var loaded = FirmwareDownloadService.LoadCompatibleManifestAsync(
+                manifestPath, manifest.Url, dest, totalBytes, System.Threading.CancellationToken.None).GetAwaiter().GetResult();
+            AssertEqual(loaded is not null, true, "Compatible manifest loaded regardless of CDN ETag drift");
+            AssertEqual(loaded!.Segments.Sum(s => s.Downloaded), 3_000_000L, "All segment byte offsets preserved on resume");
         }
         finally
         {

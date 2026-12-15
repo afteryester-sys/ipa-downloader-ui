@@ -46,9 +46,21 @@ public sealed class FirmwareDownloadService
             try
             {
                 var manifest = JsonSerializer.Deserialize<FirmwareDownloadManifest>(File.ReadAllText(manifestPath), JsonOptions);
+                var expectedUnifiedPath = manifestPath[..^".download.json".Length] + ".part";
                 var valid = manifest is not null && manifest.ExpectedLength > 0 && manifest.Segments.Count > 0 &&
-                    manifest.Segments.All(s => s.Start >= 0 && s.End >= s.Start && s.End < manifest.ExpectedLength &&
-                        (!File.Exists(s.PartPath) || new FileInfo(s.PartPath).Length <= s.End - s.Start + 1));
+                    manifest.Segments.All(s =>
+                    {
+                        if (s.Start < 0 || s.End < s.Start || s.End >= manifest.ExpectedLength)
+                            return false;
+                        if (!File.Exists(s.PartPath))
+                            return true;
+                        var partLen = new FileInfo(s.PartPath).Length;
+                        var isUnified = string.Equals(s.PartPath, expectedUnifiedPath, StringComparison.OrdinalIgnoreCase);
+                        // Unified .part files are pre-allocated to ExpectedLength; per-segment parts are <= segment size.
+                        return isUnified
+                            ? partLen <= manifest.ExpectedLength && s.Downloaded <= (s.End - s.Start + 1)
+                            : partLen <= (s.End - s.Start + 1);
+                    });
                 if (!valid) DeleteTemporaryFiles(manifestPath[..^".download.json".Length]);
             }
             catch { try { DeleteTemporaryFiles(manifestPath[..^".download.json".Length]); } catch { } }
@@ -208,10 +220,11 @@ public sealed class FirmwareDownloadService
         headResponse.EnsureSuccessStatusCode();
         var length = headResponse.Content.Headers.ContentLength ?? firmware.FileSize;
         if (length <= 0) throw new InvalidDataException("The server did not report firmware size.");
-        var acceptsRanges = headResponse.Headers.AcceptRanges.Contains("bytes");
+        var acceptsRanges = headResponse.Headers.AcceptRanges.Contains("bytes")
+            || !headResponse.Headers.AcceptRanges.Any(v => string.Equals(v, "none", StringComparison.OrdinalIgnoreCase));
         if (!acceptsRanges) segmentCount = 1;
 
-        var manifest = await LoadCompatibleManifestAsync(manifestPath, firmware.Url, destination, length, headResponse, ct)
+        var manifest = await LoadCompatibleManifestAsync(manifestPath, firmware.Url, destination, length, ct)
             .ConfigureAwait(false) ?? CreateManifest(firmware, destination, length, segmentCount, headResponse);
         if (!acceptsRanges)
         {
@@ -287,44 +300,53 @@ public sealed class FirmwareDownloadService
 
                 var buffer = new byte[2 * 1024 * 1024];
 
-                while (segment.Downloaded < expected)
+                try
                 {
-                    var read = await input.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, expected - segment.Downloaded)), token)
-                        .ConfigureAwait(false);
-                    if (read == 0) break;
-                    await output.WriteAsync(buffer.AsMemory(0, read), token).ConfigureAwait(false);
-                    segment.Downloaded += read;
-                    Interlocked.Add(ref sessionBytes, read);
-
-                    var currentTotalSession = Interlocked.Read(ref sessionBytes);
-                    var nowMs = lastReportSw.ElapsedMilliseconds;
-
-                    // Throttle UI progress updates to ~300ms intervals with Exponential Moving Average for speed
-                    if (nowMs - Interlocked.Read(ref lastReportTimestampMs) >= 280)
+                    while (segment.Downloaded < expected)
                     {
-                        lock (progressSync)
-                        {
-                            var elapsedMs = lastReportSw.ElapsedMilliseconds;
-                            var deltaMs = elapsedMs - lastReportTimestampMs;
-                            if (deltaMs >= 250)
-                            {
-                                var deltaBytes = currentTotalSession - lastReportedBytes;
-                                var instantSpeed = deltaMs > 0 ? (deltaBytes * 1000.0) / deltaMs : 0;
-                                smoothedSpeed = smoothedSpeed <= 0 ? instantSpeed : (0.25 * instantSpeed + 0.75 * smoothedSpeed);
-                                lastReportedBytes = currentTotalSession;
-                                lastReportTimestampMs = elapsedMs;
+                        var read = await input.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, expected - segment.Downloaded)), token)
+                            .ConfigureAwait(false);
+                        if (read == 0) break;
+                        await output.WriteAsync(buffer.AsMemory(0, read), token).ConfigureAwait(false);
+                        segment.Downloaded += read;
+                        Interlocked.Add(ref sessionBytes, read);
 
-                                var downloaded = initialBytes + currentTotalSession;
-                                progress?.Report(new FirmwareDownloadProgress(downloaded, length, smoothedSpeed));
+                        var currentTotalSession = Interlocked.Read(ref sessionBytes);
+                        var nowMs = lastReportSw.ElapsedMilliseconds;
+
+                        // Throttle UI progress updates to ~300ms intervals with Exponential Moving Average for speed
+                        if (nowMs - Interlocked.Read(ref lastReportTimestampMs) >= 280)
+                        {
+                            lock (progressSync)
+                            {
+                                var elapsedMs = lastReportSw.ElapsedMilliseconds;
+                                var deltaMs = elapsedMs - lastReportTimestampMs;
+                                if (deltaMs >= 250)
+                                {
+                                    var deltaBytes = currentTotalSession - lastReportedBytes;
+                                    var instantSpeed = deltaMs > 0 ? (deltaBytes * 1000.0) / deltaMs : 0;
+                                    smoothedSpeed = smoothedSpeed <= 0 ? instantSpeed : (0.25 * instantSpeed + 0.75 * smoothedSpeed);
+                                    lastReportedBytes = currentTotalSession;
+                                    lastReportTimestampMs = elapsedMs;
+
+                                    var downloaded = initialBytes + currentTotalSession;
+                                    progress?.Report(new FirmwareDownloadProgress(downloaded, length, smoothedSpeed));
+                                }
                             }
                         }
-                    }
 
-                    if (nowMs - Interlocked.Read(ref lastSaveMs) >= 1200)
-                    {
-                        Interlocked.Exchange(ref lastSaveMs, nowMs);
-                        await SaveManifestAsync(manifestPath, manifest, token).ConfigureAwait(false);
+                        if (nowMs - Interlocked.Read(ref lastSaveMs) >= 1200)
+                        {
+                            Interlocked.Exchange(ref lastSaveMs, nowMs);
+                            await output.FlushAsync(CancellationToken.None).ConfigureAwait(false);
+                            await SaveManifestAsync(manifestPath, manifest, CancellationToken.None).ConfigureAwait(false);
+                        }
                     }
+                }
+                finally
+                {
+                    // Always flush buffered bytes to disk before closing/saving manifest on pause or error.
+                    try { await output.FlushAsync(CancellationToken.None).ConfigureAwait(false); } catch { }
                 }
                 if (segment.Downloaded != expected) throw new EndOfStreamException("Firmware download ended before the segment was complete.");
             }).ConfigureAwait(false);
@@ -479,7 +501,7 @@ public sealed class FirmwareDownloadService
         return manifest;
     }
 
-    private static async Task<FirmwareDownloadManifest?> LoadCompatibleManifestAsync(string path, string url, string destination, long length, HttpResponseMessage head, CancellationToken ct)
+    internal static async Task<FirmwareDownloadManifest?> LoadCompatibleManifestAsync(string path, string url, string destination, long length, CancellationToken ct)
     {
         if (!File.Exists(path)) return null;
         try
@@ -487,8 +509,7 @@ public sealed class FirmwareDownloadService
             await using var stream = File.OpenRead(path);
             var value = await JsonSerializer.DeserializeAsync<FirmwareDownloadManifest>(stream, JsonOptions, ct).ConfigureAwait(false);
             if (value is null || value.Url != url || value.DestinationPath != destination || value.ExpectedLength != length) return null;
-            var currentEtag = head.Headers.ETag?.Tag;
-            if (!string.IsNullOrEmpty(value.ETag) && !string.Equals(value.ETag, currentEtag, StringComparison.Ordinal)) return null;
+            if (value.Segments.Count == 0) return null;
             return value;
         }
         catch { return null; }
