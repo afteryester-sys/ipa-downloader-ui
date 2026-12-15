@@ -195,8 +195,8 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- ===== Header Row ===== -->
-        <Grid Grid.Row="0" Margin="0,0,0,14">
+        <!-- ===== Header Row (MinHeight=48 aligns vertical center at 24+24=48px with global Tools/Settings at 31+17=48px) ===== -->
+        <Grid Grid.Row="0" MinHeight="48" Margin="0,0,0,14">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -282,33 +282,158 @@
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-        <!-- ===== Row 0: Period Filter Bar (always fits cleanly at any window width) ===== -->
-        <Border Grid.Row="0" HorizontalAlignment="Left" Margin="0,0,0,14"
-                Background="{DynamicResource Brush.SurfaceHover}"
-                BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1"
-                CornerRadius="9" Padding="2">
-            <Grid ctrl:SegmentedSlider.ActiveIndex="{Binding SelectedPeriod}"
-                  ctrl:SegmentedSlider.IndicatorBrush="{DynamicResource Brush.Accent}"
-                  ctrl:SegmentedSlider.CornerRadius="7">
-                <StackPanel Orientation="Horizontal">
-                    <Button Content="{DynamicResource L.Stats.Period.Today}"
-                            Style="{StaticResource PeriodButton.Today}"
-                            Command="{Binding SetPeriodCommand}" CommandParameter="Today" />
-                    <Button Content="{DynamicResource L.Stats.Period.Week}"
-                            Style="{StaticResource PeriodButton.Week}"
-                            Command="{Binding SetPeriodCommand}" CommandParameter="Week" />
-                    <Button Content="{DynamicResource L.Stats.Period.Month}"
-                            Style="{StaticResource PeriodButton.Month}"
-                            Command="{Binding SetPeriodCommand}" CommandParameter="Month" />
-                    <Button Content="{DynamicResource L.Stats.Period.Year}"
-                            Style="{StaticResource PeriodButton.Year}"
-                            Command="{Binding SetPeriodCommand}" CommandParameter="Year" />
-                    <Button Content="{DynamicResource L.Stats.Period.AllTime}"
-                            Style="{StaticResource PeriodButton.AllTime}"
-                            Command="{Binding SetPeriodCommand}" CommandParameter="AllTime" />
+        <!-- ===== Row 0: Period Filter Bar + Animated Month/Year Picker (Overview only) ===== -->
+        <StackPanel Grid.Row="0" Margin="0,0,0,14">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Border HorizontalAlignment="Left"
+                        Background="{DynamicResource Brush.SurfaceHover}"
+                        BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1"
+                        CornerRadius="9" Padding="2">
+                    <Grid ctrl:SegmentedSlider.ActiveIndex="{Binding SelectedPeriodIndex}"
+                          ctrl:SegmentedSlider.IndicatorBrush="{DynamicResource Brush.Accent}"
+                          ctrl:SegmentedSlider.CornerRadius="7">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Content="{DynamicResource L.Stats.Period.Today}"
+                                    Style="{StaticResource PeriodButton.Today}"
+                                    Command="{Binding SetPeriodCommand}" CommandParameter="Today" />
+                            <Button Content="{DynamicResource L.Stats.Period.Week}"
+                                    Style="{StaticResource PeriodButton.Week}"
+                                    Command="{Binding SetPeriodCommand}" CommandParameter="Week" />
+                            <Button Content="{DynamicResource L.Stats.Period.Month}"
+                                    Style="{StaticResource PeriodButton.Month}"
+                                    Command="{Binding SetPeriodCommand}" CommandParameter="Month" />
+                            <Button Content="{DynamicResource L.Stats.Period.Year}"
+                                    Style="{StaticResource PeriodButton.Year}"
+                                    Command="{Binding SetPeriodCommand}" CommandParameter="Year" />
+                            <Button Content="{DynamicResource L.Stats.Period.AllTime}"
+                                    Style="{StaticResource PeriodButton.AllTime}"
+                                    Command="{Binding SetPeriodCommand}" CommandParameter="AllTime" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- "..." Month/Year Picker Trigger -->
+                <Button Command="{Binding ToggleMonthPickerCommand}"
+                        ToolTip="{DynamicResource L.Stats.Period.MoreTooltip}"
+                        Height="32" Padding="10,0" Margin="8,0,0,0"
+                        Cursor="Hand" FocusVisualStyle="{x:Null}">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="MoreBd" CornerRadius="9"
+                                    Background="{DynamicResource Brush.SurfaceHover}"
+                                    BorderBrush="{DynamicResource Brush.Border}"
+                                    BorderThickness="1" Padding="{TemplateBinding Padding}">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock x:Name="MoreGlyph" Text="&#xE712;" FontFamily="Segoe MDL2 Assets"
+                                               FontSize="13" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource Brush.TextMuted}" />
+                                    <TextBlock x:Name="MoreText" Text="{Binding CustomMonthBadgeText}"
+                                               FontSize="12" FontWeight="SemiBold"
+                                               Margin="7,0,0,0" VerticalAlignment="Center"
+                                               Foreground="White"
+                                               Visibility="{Binding IsCustomMonthSelected, Converter={StaticResource BoolToVis}}" />
+                                </StackPanel>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="MoreBd" Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+                                    <Setter TargetName="MoreGlyph" Property="Foreground" Value="{DynamicResource Brush.Text}" />
+                                </Trigger>
+                                <DataTrigger Binding="{Binding IsCustomMonthSelected}" Value="True">
+                                    <Setter TargetName="MoreBd" Property="Background" Value="{DynamicResource Brush.Accent}" />
+                                    <Setter TargetName="MoreBd" Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+                                    <Setter TargetName="MoreGlyph" Property="Foreground" Value="White" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsMonthPickerOpen}" Value="True">
+                                    <Setter TargetName="MoreBd" Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+                                </DataTrigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
+            </StackPanel>
+
+            <!-- Animated Slide-Down Month & Year Picker -->
+            <Border x:Name="MonthPickerPanel"
+                    HorizontalAlignment="Left" Margin="0,10,0,0"
+                    Background="{DynamicResource Brush.Surface}"
+                    BorderBrush="{DynamicResource Brush.Border}"
+                    BorderThickness="1" CornerRadius="12" Padding="14,12" Width="340"
+                    Visibility="{Binding IsMonthPickerOpen, Converter={StaticResource BoolToVis}}">
+                <Border.RenderTransform>
+                    <TranslateTransform x:Name="MonthPickerSlide" Y="0" />
+                </Border.RenderTransform>
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="20" ShadowDepth="6" Opacity="0.12" Color="#0F172A" />
+                </Border.Effect>
+                <StackPanel>
+                    <!-- Year Switcher Row -->
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Button Grid.Column="0" Command="{Binding PrevPickerYearCommand}"
+                                Style="{StaticResource Button.Ghost}" Width="28" Height="28" Padding="0">
+                            <TextBlock Text="&#xE76B;" FontFamily="Segoe MDL2 Assets" FontSize="11" />
+                        </Button>
+                        <TextBlock Grid.Column="1" Text="{Binding PickerYear}"
+                                   FontSize="14" FontWeight="Bold"
+                                   Foreground="{DynamicResource Brush.Text}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        <Button Grid.Column="2" Command="{Binding NextPickerYearCommand}"
+                                Style="{StaticResource Button.Ghost}" Width="28" Height="28" Padding="0">
+                            <TextBlock Text="&#xE76C;" FontFamily="Segoe MDL2 Assets" FontSize="11" />
+                        </Button>
+                    </Grid>
+
+                    <!-- 12 Months Grid (4x3) -->
+                    <ItemsControl ItemsSource="{Binding PickerMonths}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <UniformGrid Columns="4" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Command="{Binding DataContext.SelectCustomMonthCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        CommandParameter="{Binding}"
+                                        Margin="3" Height="34" Cursor="Hand" FocusVisualStyle="{x:Null}">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border x:Name="MBd" CornerRadius="8"
+                                                    Background="{DynamicResource Brush.SurfaceHover}"
+                                                    BorderBrush="Transparent" BorderThickness="1">
+                                                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                    <TextBlock x:Name="MTxt" Text="{Binding ShortName}"
+                                                               FontSize="12" FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource Brush.Text}"
+                                                               HorizontalAlignment="Center" />
+                                                    <Ellipse x:Name="MDot" Width="4" Height="4" Margin="0,2,0,0"
+                                                             Fill="{DynamicResource Brush.Accent}"
+                                                             Visibility="{Binding HasData, Converter={StaticResource BoolToVis}}" />
+                                                </StackPanel>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="MBd" Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+                                                </Trigger>
+                                                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                    <Setter TargetName="MBd" Property="Background" Value="{DynamicResource Brush.Accent}" />
+                                                    <Setter TargetName="MTxt" Property="Foreground" Value="White" />
+                                                    <Setter TargetName="MDot" Property="Fill" Value="White" />
+                                                </DataTrigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
                 </StackPanel>
-            </Grid>
-        </Border>
+            </Border>
+        </StackPanel>
 
         <!-- ===== Row 1: KPI Metric Cards (4 cards, unified calm style) ===== -->
         <Grid Grid.Row="1" Margin="0,0,0,16">
@@ -706,116 +831,303 @@
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
 
-                <!-- Left: Search + Devices List -->
+                <!-- Left: Search + Date Filter + Grouped Devices List (Month -> Day) -->
                 <Border Grid.Column="0" Style="{StaticResource StatCard}" Padding="12">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
 
-                        <Grid Grid.Row="0" Margin="0,0,0,10">
-                            <TextBox Text="{Binding DeviceSearchQuery, UpdateSourceTrigger=PropertyChanged}"
-                                     Height="34" Padding="30,6,28,6" FontSize="12"
-                                     VerticalContentAlignment="Center"
-                                     Background="{DynamicResource Brush.Background}"
-                                     Foreground="{DynamicResource Brush.Text}"
-                                     BorderBrush="{DynamicResource Brush.Border}"
-                                     BorderThickness="1" />
-                            <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="12"
-                                       Foreground="{DynamicResource Brush.TextMuted}"
-                                       HorizontalAlignment="Left" VerticalAlignment="Center"
-                                       Margin="10,0,0,0" IsHitTestVisible="False" />
-                            <TextBlock Text="{DynamicResource L.Stats.Devices.SearchHint}"
-                                       FontSize="11.5" Foreground="{DynamicResource Brush.TextMuted}"
-                                       HorizontalAlignment="Left" VerticalAlignment="Center"
-                                       Margin="31,0,28,0" TextTrimming="CharacterEllipsis" IsHitTestVisible="False"
-                                       Visibility="{Binding DeviceSearchQuery, Converter={StaticResource NullToCollapsed}, ConverterParameter=invert}" />
+                        <!-- Search + Date Filter Toggle Button -->
+                        <Grid Grid.Row="0" Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <Grid Grid.Column="0">
+                                <TextBox Text="{Binding DeviceSearchQuery, UpdateSourceTrigger=PropertyChanged}"
+                                         Height="34" Padding="30,6,10,6" FontSize="12"
+                                         VerticalContentAlignment="Center"
+                                         Background="{DynamicResource Brush.Background}"
+                                         Foreground="{DynamicResource Brush.Text}"
+                                         BorderBrush="{DynamicResource Brush.Border}"
+                                         BorderThickness="1" />
+                                <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="12"
+                                           Foreground="{DynamicResource Brush.TextMuted}"
+                                           HorizontalAlignment="Left" VerticalAlignment="Center"
+                                           Margin="10,0,0,0" IsHitTestVisible="False" />
+                                <TextBlock Text="{DynamicResource L.Stats.Devices.SearchHint}"
+                                           FontSize="11.5" Foreground="{DynamicResource Brush.TextMuted}"
+                                           HorizontalAlignment="Left" VerticalAlignment="Center"
+                                           Margin="31,0,10,0" TextTrimming="CharacterEllipsis" IsHitTestVisible="False"
+                                           Visibility="{Binding DeviceSearchQuery, Converter={StaticResource NullToCollapsed}, ConverterParameter=invert}" />
+                            </Grid>
+
+                            <Button Grid.Column="1" Width="34" Height="34" Margin="6,0,0,0"
+                                    Command="{Binding ToggleDeviceDateFilterCommand}"
+                                    ToolTip="{DynamicResource L.Stats.Devices.FilterTooltip}"
+                                    Cursor="Hand" FocusVisualStyle="{x:Null}">
+                                <Button.Template>
+                                    <ControlTemplate TargetType="Button">
+                                        <Border x:Name="FBd" CornerRadius="8"
+                                                Background="{DynamicResource Brush.Background}"
+                                                BorderBrush="{DynamicResource Brush.Border}"
+                                                BorderThickness="1">
+                                            <TextBlock x:Name="FGlyph" Text="&#xE787;" FontFamily="Segoe MDL2 Assets"
+                                                       FontSize="13" Foreground="{DynamicResource Brush.TextMuted}"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="FBd" Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+                                                <Setter TargetName="FGlyph" Property="Foreground" Value="{DynamicResource Brush.Text}" />
+                                            </Trigger>
+                                            <DataTrigger Binding="{Binding HasActiveDeviceDateFilter}" Value="True">
+                                                <Setter TargetName="FBd" Property="Background" Value="{DynamicResource Brush.Accent}" />
+                                                <Setter TargetName="FBd" Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+                                                <Setter TargetName="FGlyph" Property="Foreground" Value="White" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsDeviceDateFilterOpen}" Value="True">
+                                                <Setter TargetName="FBd" Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+                                            </DataTrigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Button.Template>
+                            </Button>
                         </Grid>
 
-                        <TextBlock Grid.Row="1" Text="{DynamicResource L.Stats.Devices.NoMatches}"
+                        <!-- Active Date Filter Chip -->
+                        <Border Grid.Row="1" Margin="0,0,0,8" HorizontalAlignment="Left"
+                                Background="{DynamicResource Brush.AccentSoft}" CornerRadius="8" Padding="9,4"
+                                Visibility="{Binding HasActiveDeviceDateFilter, Converter={StaticResource BoolToVis}}">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="&#xE787;" FontFamily="Segoe MDL2 Assets" FontSize="11"
+                                           Foreground="{DynamicResource Brush.Accent}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                <TextBlock Text="{Binding ActiveDeviceDateFilterText}" FontSize="11.5" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource Brush.Accent}" VerticalAlignment="Center" />
+                                <Button Command="{Binding ClearDeviceDateFilterCommand}"
+                                        Style="{StaticResource Button.Ghost}" Width="20" Height="20" Padding="0" Margin="6,0,-4,0">
+                                    <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="9.5"
+                                               Foreground="{DynamicResource Brush.Accent}" />
+                                </Button>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Animated Slide-Down Day / Month Filter Panel -->
+                        <Border x:Name="DeviceDateFilterPanel" Grid.Row="2" Margin="0,0,0,10"
+                                Background="{DynamicResource Brush.Background}"
+                                BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1"
+                                CornerRadius="10" Padding="10"
+                                Visibility="{Binding IsDeviceDateFilterOpen, Converter={StaticResource BoolToVis}}">
+                            <Border.RenderTransform>
+                                <TranslateTransform x:Name="DeviceDateFilterSlide" Y="0" />
+                            </Border.RenderTransform>
+                            <StackPanel>
+                                <UniformGrid Columns="3" Margin="0,0,0,8">
+                                    <Button Content="{DynamicResource L.Stats.Devices.FilterAll}"
+                                            Command="{Binding SetDeviceDateFilterModeCommand}" CommandParameter="All"
+                                            Style="{StaticResource Button.Secondary}" Height="26" Padding="4,0" FontSize="11" Margin="0,0,4,0" />
+                                    <Button Content="{DynamicResource L.Stats.Devices.FilterByDay}"
+                                            Command="{Binding SetDeviceDateFilterModeCommand}" CommandParameter="Day"
+                                            Style="{StaticResource Button.Secondary}" Height="26" Padding="4,0" FontSize="11" Margin="2,0" />
+                                    <Button Content="{DynamicResource L.Stats.Devices.FilterByMonth}"
+                                            Command="{Binding SetDeviceDateFilterModeCommand}" CommandParameter="Month"
+                                            Style="{StaticResource Button.Secondary}" Height="26" Padding="4,0" FontSize="11" Margin="4,0,0,0" />
+                                </UniformGrid>
+
+                                <!-- Days Picker List -->
+                                <ScrollViewer MaxHeight="140" VerticalScrollBarVisibility="Auto"
+                                              Visibility="{Binding IsDeviceFilterDay, Converter={StaticResource BoolToVis}}">
+                                    <ItemsControl ItemsSource="{Binding AvailableDeviceDays}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Button Command="{Binding DataContext.SelectDeviceFilterDayCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                        CommandParameter="{Binding}"
+                                                        Cursor="Hand" FocusVisualStyle="{x:Null}" Margin="0,0,0,4"
+                                                        HorizontalContentAlignment="Stretch">
+                                                    <Button.Template>
+                                                        <ControlTemplate TargetType="Button">
+                                                            <Border x:Name="OBd" CornerRadius="7" Padding="8,5"
+                                                                    Background="{DynamicResource Brush.Surface}"
+                                                                    BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1">
+                                                                <Grid>
+                                                                    <TextBlock x:Name="OLbl" Text="{Binding Label}" FontSize="11.5" FontWeight="Medium"
+                                                                               Foreground="{DynamicResource Brush.Text}" />
+                                                                    <TextBlock x:Name="OCnt" Text="{Binding Count}" FontSize="11" FontWeight="SemiBold"
+                                                                               Foreground="{DynamicResource Brush.TextMuted}" HorizontalAlignment="Right" />
+                                                                </Grid>
+                                                            </Border>
+                                                            <ControlTemplate.Triggers>
+                                                                <Trigger Property="IsMouseOver" Value="True">
+                                                                    <Setter TargetName="OBd" Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+                                                                </Trigger>
+                                                                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                                    <Setter TargetName="OBd" Property="Background" Value="{DynamicResource Brush.Accent}" />
+                                                                    <Setter TargetName="OLbl" Property="Foreground" Value="White" />
+                                                                    <Setter TargetName="OCnt" Property="Foreground" Value="White" />
+                                                                </DataTrigger>
+                                                            </ControlTemplate.Triggers>
+                                                        </ControlTemplate>
+                                                    </Button.Template>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+
+                                <!-- Months Picker List -->
+                                <ScrollViewer MaxHeight="140" VerticalScrollBarVisibility="Auto"
+                                              Visibility="{Binding IsDeviceFilterMonth, Converter={StaticResource BoolToVis}}">
+                                    <ItemsControl ItemsSource="{Binding AvailableDeviceMonths}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Button Command="{Binding DataContext.SelectDeviceFilterMonthCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                        CommandParameter="{Binding}"
+                                                        Cursor="Hand" FocusVisualStyle="{x:Null}" Margin="0,0,0,4"
+                                                        HorizontalContentAlignment="Stretch">
+                                                    <Button.Template>
+                                                        <ControlTemplate TargetType="Button">
+                                                            <Border x:Name="OBd" CornerRadius="7" Padding="8,5"
+                                                                    Background="{DynamicResource Brush.Surface}"
+                                                                    BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1">
+                                                                <Grid>
+                                                                    <TextBlock x:Name="OLbl" Text="{Binding Label}" FontSize="11.5" FontWeight="Medium"
+                                                                               Foreground="{DynamicResource Brush.Text}" />
+                                                                    <TextBlock x:Name="OCnt" Text="{Binding Count}" FontSize="11" FontWeight="SemiBold"
+                                                                               Foreground="{DynamicResource Brush.TextMuted}" HorizontalAlignment="Right" />
+                                                                </Grid>
+                                                            </Border>
+                                                            <ControlTemplate.Triggers>
+                                                                <Trigger Property="IsMouseOver" Value="True">
+                                                                    <Setter TargetName="OBd" Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+                                                                </Trigger>
+                                                                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                                    <Setter TargetName="OBd" Property="Background" Value="{DynamicResource Brush.Accent}" />
+                                                                    <Setter TargetName="OLbl" Property="Foreground" Value="White" />
+                                                                    <Setter TargetName="OCnt" Property="Foreground" Value="White" />
+                                                                </DataTrigger>
+                                                            </ControlTemplate.Triggers>
+                                                        </ControlTemplate>
+                                                    </Button.Template>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock Grid.Row="3" Text="{DynamicResource L.Stats.Devices.NoMatches}"
                                    Style="{StaticResource Text.Caption}" TextAlignment="Center"
                                    HorizontalAlignment="Center" VerticalAlignment="Center"
                                    Margin="12" TextWrapping="Wrap"
                                    Visibility="{Binding HasFilteredDevices, Converter={StaticResource BoolToVis}, ConverterParameter=invert}" />
 
-                        <ListBox Grid.Row="1"
-                                 ItemsSource="{Binding FilteredDevices}"
-                                 SelectedItem="{Binding SelectedDevice, Mode=TwoWay}"
-                                 Background="Transparent" BorderThickness="0"
-                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                            <ListBox.ItemContainerStyle>
-                                <Style TargetType="ListBoxItem">
-                                    <Setter Property="Padding" Value="0" />
-                                    <Setter Property="Margin" Value="0,0,0,6" />
-                                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                                    <Setter Property="Cursor" Value="Hand" />
-                                    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-                                    <Setter Property="Template">
-                                        <Setter.Value>
-                                            <ControlTemplate TargetType="ListBoxItem">
-                                                <Border x:Name="Card" CornerRadius="10" Padding="12,10"
-                                                        Background="{DynamicResource Brush.Background}"
-                                                        BorderBrush="{DynamicResource Brush.Border}"
-                                                        BorderThickness="1">
-                                                    <ContentPresenter />
+                        <!-- Month -> Day Grouped Devices List -->
+                        <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto"
+                                      Visibility="{Binding HasFilteredDevices, Converter={StaticResource BoolToVis}}">
+                            <ItemsControl ItemsSource="{Binding GroupedDevices}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Margin="0,0,0,10">
+                                            <!-- Month Header -->
+                                            <Grid Margin="2,2,2,6">
+                                                <TextBlock Text="{Binding MonthTitle}" FontSize="11.5" FontWeight="Bold"
+                                                           Foreground="{DynamicResource Brush.Text}" />
+                                                <Border Background="{DynamicResource Brush.SurfaceHover}" CornerRadius="999"
+                                                        Padding="7,1" HorizontalAlignment="Right">
+                                                    <TextBlock Text="{Binding DeviceCount}" FontSize="10" FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource Brush.TextMuted}" />
                                                 </Border>
-                                                <ControlTemplate.Triggers>
-                                                    <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter TargetName="Card" Property="Background" Value="{DynamicResource Brush.SurfaceHover}" />
-                                                    </Trigger>
-                                                    <Trigger Property="IsSelected" Value="True">
-                                                        <Setter TargetName="Card" Property="Background" Value="{DynamicResource Brush.AccentSoft}" />
-                                                        <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
-                                                    </Trigger>
-                                                </ControlTemplate.Triggers>
-                                            </ControlTemplate>
-                                        </Setter.Value>
-                                    </Setter>
-                                </Style>
-                            </ListBox.ItemContainerStyle>
-                            <ListBox.ItemTemplate>
-                                <DataTemplate>
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
+                                            </Grid>
 
-                                        <Grid Grid.Column="0" Margin="0,0,10,0" VerticalAlignment="Center">
-                                            <Border Width="34" Height="34" CornerRadius="9" Background="{DynamicResource Brush.SurfaceHover}">
-                                                <TextBlock Text="&#xE8EA;" FontFamily="Segoe MDL2 Assets" FontSize="15"
-                                                           Foreground="{DynamicResource Brush.Accent}"
-                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                            </Border>
-                                            <Ellipse Width="9" Height="9" Fill="{DynamicResource Brush.Success}"
-                                                     Stroke="{DynamicResource Brush.Surface}" StrokeThickness="1.5"
-                                                     HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-2,-2,0"
-                                                     Visibility="{Binding IsOnline, Converter={StaticResource BoolToVis}}" />
-                                        </Grid>
+                                            <!-- Day Sub-Groups -->
+                                            <ItemsControl ItemsSource="{Binding DayGroups}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <StackPanel Margin="0,0,0,6">
+                                                            <TextBlock Text="{Binding DayTitle}" FontSize="10.5" FontWeight="SemiBold"
+                                                                       Foreground="{DynamicResource Brush.TextMuted}"
+                                                                       Margin="4,0,0,5" />
+                                                            <ItemsControl ItemsSource="{Binding Devices}">
+                                                                <ItemsControl.ItemTemplate>
+                                                                    <DataTemplate>
+                                                                        <Button Command="{Binding DataContext.SelectDeviceCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                                                CommandParameter="{Binding}"
+                                                                                Margin="0,0,0,6" Cursor="Hand" FocusVisualStyle="{x:Null}"
+                                                                                HorizontalContentAlignment="Stretch">
+                                                                            <Button.Template>
+                                                                                <ControlTemplate TargetType="Button">
+                                                                                    <Border x:Name="Card" CornerRadius="10" Padding="12,10"
+                                                                                            Background="{DynamicResource Brush.Background}"
+                                                                                            BorderBrush="{DynamicResource Brush.Border}"
+                                                                                            BorderThickness="1">
+                                                                                        <Grid>
+                                                                                            <Grid.ColumnDefinitions>
+                                                                                                <ColumnDefinition Width="Auto" />
+                                                                                                <ColumnDefinition Width="*" />
+                                                                                                <ColumnDefinition Width="Auto" />
+                                                                                            </Grid.ColumnDefinitions>
 
-                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold"
-                                                       Foreground="{DynamicResource Brush.Text}" TextTrimming="CharacterEllipsis" />
-                                            <TextBlock Text="{Binding Subtitle}" Style="{StaticResource Text.Caption}"
-                                                       FontSize="11" TextTrimming="CharacterEllipsis" Margin="0,1,0,0" />
-                                            <TextBlock Text="{Binding LastSeenText}" Style="{StaticResource Text.Caption}"
-                                                       FontSize="10" Opacity="0.8" Margin="0,3,0,0" />
+                                                                                            <Grid Grid.Column="0" Margin="0,0,10,0" VerticalAlignment="Center">
+                                                                                                <Border Width="34" Height="34" CornerRadius="9" Background="{DynamicResource Brush.SurfaceHover}">
+                                                                                                    <TextBlock Text="&#xE8EA;" FontFamily="Segoe MDL2 Assets" FontSize="15"
+                                                                                                               Foreground="{DynamicResource Brush.Accent}"
+                                                                                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                                                                </Border>
+                                                                                                <Ellipse Width="9" Height="9" Fill="{DynamicResource Brush.Success}"
+                                                                                                         Stroke="{DynamicResource Brush.Surface}" StrokeThickness="1.5"
+                                                                                                         HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-2,-2,0"
+                                                                                                         Visibility="{Binding IsOnline, Converter={StaticResource BoolToVis}}" />
+                                                                                            </Grid>
+
+                                                                                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                                                                <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold"
+                                                                                                           Foreground="{DynamicResource Brush.Text}" TextTrimming="CharacterEllipsis" />
+                                                                                                <TextBlock Text="{Binding Subtitle}" Style="{StaticResource Text.Caption}"
+                                                                                                           FontSize="11" TextTrimming="CharacterEllipsis" Margin="0,1,0,0" />
+                                                                                                <TextBlock Text="{Binding LastSeenText}" Style="{StaticResource Text.Caption}"
+                                                                                                           FontSize="10" Opacity="0.8" Margin="0,3,0,0" />
+                                                                                            </StackPanel>
+
+                                                                                            <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="8,0,0,0">
+                                                                                                <Border CornerRadius="6" Padding="6,2" Background="{DynamicResource Brush.SurfaceHover}" HorizontalAlignment="Right">
+                                                                                                    <TextBlock Text="{Binding LastConnectionType}" FontSize="10" FontWeight="SemiBold"
+                                                                                                               Foreground="{DynamicResource Brush.TextMuted}" />
+                                                                                                </Border>
+                                                                                                <TextBlock Text="{Binding ActionCount}" FontSize="10.5" FontWeight="SemiBold"
+                                                                                                           Foreground="{DynamicResource Brush.Accent}" HorizontalAlignment="Right" Margin="0,4,2,0" />
+                                                                                            </StackPanel>
+                                                                                        </Grid>
+                                                                                    </Border>
+                                                                                    <ControlTemplate.Triggers>
+                                                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                                                            <Setter TargetName="Card" Property="Background" Value="{DynamicResource Brush.SurfaceHover}" />
+                                                                                        </Trigger>
+                                                                                        <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                                                            <Setter TargetName="Card" Property="Background" Value="{DynamicResource Brush.AccentSoft}" />
+                                                                                            <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+                                                                                        </DataTrigger>
+                                                                                    </ControlTemplate.Triggers>
+                                                                                </ControlTemplate>
+                                                                            </Button.Template>
+                                                                        </Button>
+                                                                    </DataTemplate>
+                                                                </ItemsControl.ItemTemplate>
+                                                            </ItemsControl>
+                                                        </StackPanel>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
                                         </StackPanel>
-
-                                        <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="8,0,0,0">
-                                            <Border CornerRadius="6" Padding="6,2" Background="{DynamicResource Brush.SurfaceHover}" HorizontalAlignment="Right">
-                                                <TextBlock Text="{Binding LastConnectionType}" FontSize="10" FontWeight="SemiBold"
-                                                           Foreground="{DynamicResource Brush.TextMuted}" />
-                                            </Border>
-                                            <TextBlock Text="{Binding ActionCount}" FontSize="10.5" FontWeight="SemiBold"
-                                                       Foreground="{DynamicResource Brush.Accent}" HorizontalAlignment="Right" Margin="0,4,2,0" />
-                                        </StackPanel>
-                                    </Grid>
-                                </DataTemplate>
-                            </ListBox.ItemTemplate>
-                        </ListBox>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
                     </Grid>
                 </Border>
 

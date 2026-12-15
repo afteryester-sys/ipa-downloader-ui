@@ -56,6 +56,28 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.134",
+                    date: "16.12.2026",
+                    title: "Адресная передача в локальной сети, автоочистка транзита и календарная статистика",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Feature,
+                            "ПЕРЕДАЧА",
+                            "Подключённые устройства, цвета, иконки и адресная отправка",
+                            "В локальном сервере отображаются все подключённые клиенты с иконками телефона/ПК и индивидуальным цветом; можно выбрать конкретного получателя, быстро открыть папку сохранения, а у веб-клиентов обновился выбор устройств."),
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "ПЕРЕДАЧА",
+                            "Автоочистка транзитных файлов (клиент → клиент)",
+                            "Временные файлы, проходящие через ПК-сервер между двумя другими устройствами, автоматически удаляются после скачивания получателем (настраивается в «Настройках»)."),
+                        new ReleaseItem(
+                            ReleaseCategory.Feature,
+                            "СТАТИСТИКА",
+                            "Календарный месяц, выбор месяца/года (⋯) и группировка устройств",
+                            "Вкладка «Месяц» теперь считает строго текущий календарный месяц; добавлено выдвижное меню «⋯» для выбора любого месяца и года, а в «Устройствах» появились разделение и фильтр по дням и месяцам + выравнивание шапки."),
+                    }),
+                new ReleaseNote(
                     version: "1.8.133",
                     date: "16.12.2026",
                     title: "Надёжная догрузка прошивок, сортировка очереди, кнопка + и точное расписание",
@@ -1651,6 +1673,28 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.134",
+                date: "12/16/2026",
+                title: "Targeted LAN transfer, relay auto-cleanup & calendar-based statistics",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Feature,
+                        "TRANSFER",
+                        "Connected LAN devices with colors, Phone/PC icons & recipient picker",
+                        "See every connected LAN client with its Phone/PC icon and unique color, choose a specific recipient on both desktop and web clients, and open the save folder in one click."),
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "TRANSFER",
+                        "Auto-cleanup for relayed client-to-client files",
+                        "Temporary files relayed through this PC between two external devices are automatically deleted after recipient download (configurable in Settings)."),
+                    new ReleaseItem(
+                        ReleaseCategory.Feature,
+                        "STATISTICS",
+                        "Calendar month fix, animated month/year picker & device date grouping",
+                        "Month view now strictly tracks the current calendar month; added an animated '⋯' month/year picker in Overview, Month/Day grouping & date filter in Devices, and pixel-aligned header controls."),
+                }),
             new ReleaseNote(
                 version: "1.8.133",
                 date: "12/16/2026",

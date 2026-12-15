@@ -184,23 +184,58 @@ public sealed class StatisticsService
         Save();
     }
 
-    public StatisticsSummary GetSummary(StatisticsPeriod period)
+    public IReadOnlyList<(int Year, int Month)> GetAvailableYearMonths()
+    {
+        lock (_lock)
+        {
+            var set = new HashSet<(int, int)>();
+            foreach (var i in _store.Installs) set.Add((i.Timestamp.Year, i.Timestamp.Month));
+            foreach (var d in _store.Downloads) set.Add((d.Timestamp.Year, d.Timestamp.Month));
+            foreach (var c in _store.Connections) set.Add((c.Timestamp.Year, c.Timestamp.Month));
+            return set.OrderByDescending(x => x.Item1).ThenByDescending(x => x.Item2).ToList();
+        }
+    }
+
+    public StatisticsSummary GetSummary(StatisticsPeriod period, int? customYear = null, int? customMonth = null)
     {
         lock (_lock)
         {
             var now = DateTime.Now;
-            DateTime fromDate = period switch
-            {
-                StatisticsPeriod.Today => now.Date,
-                StatisticsPeriod.Week => now.Date.AddDays(-6),
-                StatisticsPeriod.Month => now.Date.AddDays(-29),
-                StatisticsPeriod.Year => now.Date.AddDays(-364),
-                _ => DateTime.MinValue
-            };
+            var isCustomMonth = customYear.HasValue && customMonth.HasValue
+                && customYear.Value is >= 2000 and <= 2100
+                && customMonth.Value is >= 1 and <= 12;
 
-            var filteredInstalls = _store.Installs.Where(i => i.Timestamp >= fromDate).ToList();
-            var filteredDownloads = _store.Downloads.Where(d => d.Timestamp >= fromDate).ToList();
-            var filteredConnections = _store.Connections.Where(c => c.Timestamp >= fromDate).ToList();
+            DateTime fromDate;
+            DateTime toDate;
+
+            if (isCustomMonth)
+            {
+                fromDate = new DateTime(customYear!.Value, customMonth!.Value, 1);
+                toDate = fromDate.AddMonths(1);
+            }
+            else
+            {
+                fromDate = period switch
+                {
+                    StatisticsPeriod.Today => now.Date,
+                    StatisticsPeriod.Week => now.Date.AddDays(-6),
+                    StatisticsPeriod.Month => new DateTime(now.Year, now.Month, 1),
+                    StatisticsPeriod.Year => new DateTime(now.Year, 1, 1),
+                    _ => DateTime.MinValue
+                };
+                toDate = period switch
+                {
+                    StatisticsPeriod.Today => now.Date.AddDays(1),
+                    StatisticsPeriod.Week => now.Date.AddDays(1),
+                    StatisticsPeriod.Month => new DateTime(now.Year, now.Month, 1).AddMonths(1),
+                    StatisticsPeriod.Year => new DateTime(now.Year, 1, 1).AddYears(1),
+                    _ => DateTime.MaxValue
+                };
+            }
+
+            var filteredInstalls = _store.Installs.Where(i => i.Timestamp >= fromDate && i.Timestamp < toDate).ToList();
+            var filteredDownloads = _store.Downloads.Where(d => d.Timestamp >= fromDate && d.Timestamp < toDate).ToList();
+            var filteredConnections = _store.Connections.Where(c => c.Timestamp >= fromDate && c.Timestamp < toDate).ToList();
 
             var todayInstalls = _store.Installs.Count(i => i.Timestamp >= now.Date);
             var uniqueDevices = filteredInstalls.Select(i => i.DeviceId).Where(id => !string.IsNullOrEmpty(id))
@@ -313,7 +348,7 @@ public sealed class StatisticsService
             };
 
             var timelineList = new List<TimelinePointStat>();
-            if (period == StatisticsPeriod.Today)
+            if (!isCustomMonth && period == StatisticsPeriod.Today)
             {
                 for (var h = 0; h < 24; h += 2)
                 {
@@ -328,11 +363,9 @@ public sealed class StatisticsService
                     });
                 }
             }
-            else if (period is StatisticsPeriod.Week or StatisticsPeriod.Month)
+            else if (!isCustomMonth && period == StatisticsPeriod.Week)
             {
-                var days = period == StatisticsPeriod.Week ? 7 : 30;
-                var step = period == StatisticsPeriod.Week ? 1 : 3;
-                for (var d = days - 1; d >= 0; d -= step)
+                for (var d = 6; d >= 0; d--)
                 {
                     var dayDate = now.Date.AddDays(-d);
                     var count = filteredInstalls.Count(i => i.Timestamp.Date == dayDate);
@@ -346,7 +379,47 @@ public sealed class StatisticsService
                     });
                 }
             }
-            else // Year or AllTime (by month)
+            else if (isCustomMonth || period == StatisticsPeriod.Month)
+            {
+                var targetYear = isCustomMonth ? customYear!.Value : now.Year;
+                var targetMonth = isCustomMonth ? customMonth!.Value : now.Month;
+                var daysInMonth = DateTime.DaysInMonth(targetYear, targetMonth);
+                var lastDay = (!isCustomMonth && targetYear == now.Year && targetMonth == now.Month)
+                    ? Math.Max(1, now.Day)
+                    : daysInMonth;
+                var step = lastDay <= 12 ? 1 : 3;
+                for (var day = 1; day <= lastDay; day += step)
+                {
+                    var bucketStart = new DateTime(targetYear, targetMonth, day);
+                    var bucketEnd = bucketStart.AddDays(step);
+                    var count = filteredInstalls.Count(i => i.Timestamp >= bucketStart && i.Timestamp < bucketEnd);
+                    var dlCount = filteredDownloads.Count(d => d.Timestamp >= bucketStart && d.Timestamp < bucketEnd);
+                    timelineList.Add(new TimelinePointStat
+                    {
+                        Label = bucketStart.ToString("dd.MM"),
+                        Installs = count,
+                        Downloads = dlCount,
+                        BarHeight = Math.Max(4, Math.Min(120, count * 12))
+                    });
+                }
+            }
+            else if (period == StatisticsPeriod.Year)
+            {
+                for (var m = 1; m <= 12; m++)
+                {
+                    var monthDate = new DateTime(now.Year, m, 1);
+                    var count = filteredInstalls.Count(i => i.Timestamp.Year == monthDate.Year && i.Timestamp.Month == monthDate.Month);
+                    var dlCount = filteredDownloads.Count(d => d.Timestamp.Year == monthDate.Year && d.Timestamp.Month == monthDate.Month);
+                    timelineList.Add(new TimelinePointStat
+                    {
+                        Label = monthDate.ToString("MMM"),
+                        Installs = count,
+                        Downloads = dlCount,
+                        BarHeight = Math.Max(4, Math.Min(120, count * 8))
+                    });
+                }
+            }
+            else // AllTime (last 12 months)
             {
                 for (var m = 11; m >= 0; m--)
                 {

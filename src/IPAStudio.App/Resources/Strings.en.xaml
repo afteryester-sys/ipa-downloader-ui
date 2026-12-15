@@ -1395,6 +1395,11 @@
     <sys:String x:Key="L.Stats.Devices.EmptySubtitle">Connect an iPhone or iPad to start saving its full info passport and action history.</sys:String>
     <sys:String x:Key="L.Stats.Devices.Online">Connected</sys:String>
     <sys:String x:Key="L.Stats.Devices.Yesterday">Yesterday</sys:String>
+    <sys:String x:Key="L.Stats.Period.MoreTooltip">Pick a specific month and year</sys:String>
+    <sys:String x:Key="L.Stats.Devices.FilterTooltip">Filter devices by day or month</sys:String>
+    <sys:String x:Key="L.Stats.Devices.FilterAll">All</sys:String>
+    <sys:String x:Key="L.Stats.Devices.FilterByDay">By day</sys:String>
+    <sys:String x:Key="L.Stats.Devices.FilterByMonth">By month</sys:String>
     <sys:String x:Key="L.Stats.Devices.PassportTitle">Saved Device Info</sys:String>
     <sys:String x:Key="L.Stats.Devices.TimelineTitle">Device Action History</sys:String>
     <sys:String x:Key="L.Stats.Devices.NoActions">No actions recorded for this device yet.</sys:String>
@@ -1643,6 +1648,12 @@
     <sys:String x:Key="L.DataTransfer.Lan.PickFilesTitle">Select files to share on local network</sys:String>
     <sys:String x:Key="L.DataTransfer.Lan.FilesAdded">Added {0} file(s)</sys:String>
     <sys:String x:Key="L.DataTransfer.Lan.PeersCount">Devices online: {0}</sys:String>
+    <sys:String x:Key="L.DataTransfer.Lan.TargetLabel">Send to:</sys:String>
+    <sys:String x:Key="L.DataTransfer.Lan.TargetAll">All devices</sys:String>
+    <sys:String x:Key="L.DataTransfer.Lan.NoClientsHint">No connected clients yet — open the URL above or scan the QR code</sys:String>
+    <sys:String x:Key="L.Settings.DataTransferTitle">Data Transfer (Local Server)</sys:String>
+    <sys:String x:Key="L.Settings.AutoCleanupRelayedFiles">Auto-delete relayed files after transfer (client → client)</sys:String>
+    <sys:String x:Key="L.Settings.AutoCleanupRelayedFiles.Hint">When files are relayed between two other devices through this PC, temporary files are automatically removed from the server once the recipient finishes downloading.</sys:String>
 
     <sys:String x:Key="L.DataTransfer.Peer.SetupNameTitle">Set this PC's name</sys:String>
     <sys:String x:Key="L.DataTransfer.Peer.SetupNameHint">The other PC will see this name when connecting so they can verify it is your computer.</sys:String>

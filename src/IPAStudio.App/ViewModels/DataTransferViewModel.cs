@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -117,6 +118,48 @@ public sealed partial class TransferRowViewModel : ObservableObject
     }
 }
 
+public sealed partial class LanPeerItemViewModel : ObservableObject
+{
+    public string ClientId { get; }
+    public string Name { get; }
+    public string Platform { get; }
+    public string ColorHex { get; }
+    public bool IsMobile { get; }
+    public bool IsAll { get; }
+    public Brush AccentBrush { get; }
+    public Brush SoftBrush { get; }
+
+    public string DeviceGlyph =>
+        IsAll ? "\uE774"
+        : IsMobile ? "\uE8EA"
+        : "\uE7F4";
+
+    [ObservableProperty] private bool _isSelected;
+
+    public LanPeerItemViewModel(string clientId, string name, string platform, string colorHex, bool isMobile, bool isAll, bool isSelected)
+    {
+        ClientId = clientId;
+        Name = name;
+        Platform = platform;
+        ColorHex = colorHex;
+        IsMobile = isMobile;
+        IsAll = isAll;
+        _isSelected = isSelected;
+
+        Color parsed;
+        try { parsed = (Color)ColorConverter.ConvertFromString(colorHex); }
+        catch { parsed = Color.FromRgb(0, 122, 255); }
+
+        var accent = new SolidColorBrush(parsed);
+        accent.Freeze();
+        AccentBrush = accent;
+
+        var soft = new SolidColorBrush(Color.FromArgb(34, parsed.R, parsed.G, parsed.B));
+        soft.Freeze();
+        SoftBrush = soft;
+    }
+}
+
 public sealed partial class DataTransferViewModel : ObservableObject, IPageAware
 {
     private readonly LocalWebTransferService _lanService;
@@ -175,9 +218,13 @@ public sealed partial class DataTransferViewModel : ObservableObject, IPageAware
         : Loc.Get("L.DataTransfer.Lan.StatusStopped");
 
     public ObservableCollection<SharedLocalFile> SharedFiles { get; } = new();
+    public ObservableCollection<LanPeerItemViewModel> ConnectedLanPeers { get; } = new();
     public ObservableCollection<TransferRowViewModel> LanTransfers { get; } = new();
     public bool HasSharedFiles => SharedFiles.Count > 0;
     public bool HasLanTransfers => LanTransfers.Count > 0;
+    public bool HasIndividualLanPeers => ConnectedLanPeers.Count > 1;
+    [ObservableProperty] private string _selectedLanTargetId = "all";
+    [ObservableProperty] private string _selectedLanTargetName = string.Empty;
 
     // ===== Tab 2: Internet PC-to-PC =====
     [ObservableProperty]
@@ -307,6 +354,7 @@ public sealed partial class DataTransferViewModel : ObservableObject, IPageAware
         }
 
         _lanService.DeviceName = DeviceName;
+        _lanService.AutoCleanupRelayedFiles = _settings.Current.AutoCleanupRelayedTransferFiles;
         _peerService.DeviceName = DeviceName;
         OwnCode = _peerService.FormattedOwnCode;
 
@@ -326,6 +374,7 @@ public sealed partial class DataTransferViewModel : ObservableObject, IPageAware
         _peerService.PauseStateChanged += OnPeerPauseStateChanged;
 
         RefreshSharedFiles();
+        RefreshLanPeers();
     }
 
     public void OnNavigatedTo(INavigator navigator) => Attach(navigator);
@@ -333,6 +382,8 @@ public sealed partial class DataTransferViewModel : ObservableObject, IPageAware
     public void Attach(INavigator navigator)
     {
         _navigator = navigator;
+        _lanService.AutoCleanupRelayedFiles = _settings.Current.AutoCleanupRelayedTransferFiles;
+        RefreshLanPeers();
         if (IsInternetTab && !NeedsDeviceNameSetup && _peerService.State == PeerConnectionState.Offline)
             _peerService.StartListening();
     }
@@ -437,12 +488,27 @@ public sealed partial class DataTransferViewModel : ObservableObject, IPageAware
         }
     }
 
+    [RelayCommand]
+    private void SelectLanTarget(LanPeerItemViewModel? peer)
+    {
+        if (peer is null) return;
+        SelectedLanTargetId = peer.ClientId;
+        SelectedLanTargetName = peer.Name;
+        foreach (var item in ConnectedLanPeers)
+            item.IsSelected = string.Equals(item.ClientId, SelectedLanTargetId, StringComparison.Ordinal);
+    }
+
     private void AddFilesFromPaths(IEnumerable<string> paths)
     {
+        var targetId = string.IsNullOrWhiteSpace(SelectedLanTargetId) ? "all" : SelectedLanTargetId;
+        var targetName = string.IsNullOrWhiteSpace(SelectedLanTargetName)
+            ? Loc.Get("L.DataTransfer.Lan.TargetAll")
+            : SelectedLanTargetName;
+
         var added = 0;
         foreach (var path in paths)
         {
-            if (File.Exists(path) && _lanService.AddSharedFile(path) is not null)
+            if (File.Exists(path) && _lanService.AddSharedFile(path, targetId, targetName) is not null)
                 added++;
         }
         if (added > 0)
@@ -553,7 +619,11 @@ public sealed partial class DataTransferViewModel : ObservableObject, IPageAware
             ShowTemporaryToast(Loc.Get("L.DataTransfer.Lan.StatusStopped"));
             return;
         }
-        _lanService.SendHostText(text);
+        var targetId = string.IsNullOrWhiteSpace(SelectedLanTargetId) ? "all" : SelectedLanTargetId;
+        var targetName = targetId == "all" || string.IsNullOrWhiteSpace(SelectedLanTargetName)
+            ? Loc.Get("L.DataTransfer.Lan.TargetAll")
+            : SelectedLanTargetName;
+        _lanService.SendHostText(text, targetId, targetName);
         LanTextInput = string.Empty;
     }
 
@@ -854,12 +924,54 @@ public sealed partial class DataTransferViewModel : ObservableObject, IPageAware
 
     private void OnLanPeersChanged()
     {
-        Application.Current?.Dispatcher.InvokeAsync(() =>
+        Application.Current?.Dispatcher.InvokeAsync(RefreshLanPeers);
+    }
+
+    private void RefreshLanPeers()
+    {
+        var active = _lanService.GetActivePeers();
+        ConnectedLanPeersCount = active.Count;
+
+        if (!string.Equals(SelectedLanTargetId, "all", StringComparison.Ordinal) &&
+            !active.Any(p => string.Equals(p.ClientId, SelectedLanTargetId, StringComparison.Ordinal)))
         {
-            ConnectedLanPeersCount = _lanService.ConnectedPeerCount;
-            OnPropertyChanged(nameof(HasConnectedLanPeers));
-            OnPropertyChanged(nameof(ConnectedLanPeersBadge));
-        });
+            SelectedLanTargetId = "all";
+        }
+
+        var allLabel = Loc.Get("L.DataTransfer.Lan.TargetAll");
+        if (string.Equals(SelectedLanTargetId, "all", StringComparison.Ordinal))
+            SelectedLanTargetName = allLabel;
+
+        ConnectedLanPeers.Clear();
+        ConnectedLanPeers.Add(new LanPeerItemViewModel(
+            "all", allLabel, string.Empty, "#007AFF",
+            isMobile: false, isAll: true,
+            isSelected: string.Equals(SelectedLanTargetId, "all", StringComparison.Ordinal)));
+
+        var nameCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var p in active)
+        {
+            nameCounts.TryGetValue(p.Name, out var seen);
+            seen++;
+            nameCounts[p.Name] = seen;
+            var displayName = seen > 1 ? $"{p.Name} #{seen}" : p.Name;
+            var isSelected = string.Equals(p.ClientId, SelectedLanTargetId, StringComparison.Ordinal);
+            if (isSelected)
+                SelectedLanTargetName = displayName;
+
+            ConnectedLanPeers.Add(new LanPeerItemViewModel(
+                p.ClientId,
+                displayName,
+                p.Platform,
+                p.ColorHex,
+                LocalWebTransferService.IsMobilePlatform(p.Platform),
+                isAll: false,
+                isSelected: isSelected));
+        }
+
+        OnPropertyChanged(nameof(HasConnectedLanPeers));
+        OnPropertyChanged(nameof(ConnectedLanPeersBadge));
+        OnPropertyChanged(nameof(HasIndividualLanPeers));
     }
 
     private void RefreshSharedFiles()

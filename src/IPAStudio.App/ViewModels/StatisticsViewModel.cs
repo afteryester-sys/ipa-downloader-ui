@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Linq;
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -32,8 +33,42 @@ public sealed class DeviceActionGroupViewModel
     public ObservableCollection<DeviceActionViewModel> Actions { get; } = new();
 }
 
-public sealed class DevicePassportViewModel
+public sealed partial class MonthPickerItem : ObservableObject
 {
+    public int Year { get; init; }
+    public int Month { get; init; }
+    public string ShortName { get; init; } = "";
+    public bool HasData { get; init; }
+    [ObservableProperty] private bool _isSelected;
+}
+
+public sealed partial class DeviceDateOptionViewModel : ObservableObject
+{
+    public DateTime DateValue { get; init; }
+    public string Label { get; init; } = "";
+    public int Count { get; init; }
+    [ObservableProperty] private bool _isSelected;
+}
+
+public sealed class DeviceDayGroupViewModel
+{
+    public string DayTitle { get; init; } = "";
+    public DateTime DayDate { get; init; }
+    public ObservableCollection<DevicePassportViewModel> Devices { get; } = new();
+}
+
+public sealed class DeviceMonthGroupViewModel
+{
+    public string MonthTitle { get; init; } = "";
+    public int Year { get; init; }
+    public int Month { get; init; }
+    public int DeviceCount { get; set; }
+    public ObservableCollection<DeviceDayGroupViewModel> DayGroups { get; } = new();
+}
+
+public sealed partial class DevicePassportViewModel : ObservableObject
+{
+    [ObservableProperty] private bool _isSelected;
     public DevicePassportRecord Record { get; }
     public string Udid => Record.Udid;
     public string Name => string.IsNullOrWhiteSpace(Record.Name) ? Model : Record.Name;
@@ -235,17 +270,87 @@ public sealed partial class StatisticsViewModel : ObservableObject, IPageAware
     private readonly List<DevicePassportViewModel> _allDevices = new();
 
     public ObservableCollection<DevicePassportViewModel> FilteredDevices { get; } = new();
+    public ObservableCollection<DeviceMonthGroupViewModel> GroupedDevices { get; } = new();
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelectedDevice))]
     private DevicePassportViewModel? _selectedDevice;
 
+    partial void OnSelectedDeviceChanged(DevicePassportViewModel? value)
+    {
+        foreach (var d in _allDevices)
+            d.IsSelected = ReferenceEquals(d, value);
+    }
+
     public bool HasSelectedDevice => SelectedDevice is not null;
     public bool HasAnyDevices => _allDevices.Count > 0;
     public bool HasFilteredDevices => FilteredDevices.Count > 0;
 
+    // ===== Overview Custom Month Picker =====
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SelectedPeriodIndex))]
     private StatisticsPeriod _selectedPeriod = StatisticsPeriod.Month;
+
+    [ObservableProperty]
+    private bool _isMonthPickerOpen;
+
+    [ObservableProperty]
+    private int _pickerYear = DateTime.Now.Year;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsCustomMonthSelected))]
+    [NotifyPropertyChangedFor(nameof(CustomMonthBadgeText))]
+    [NotifyPropertyChangedFor(nameof(SelectedPeriodIndex))]
+    private int? _customYear;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsCustomMonthSelected))]
+    [NotifyPropertyChangedFor(nameof(CustomMonthBadgeText))]
+    [NotifyPropertyChangedFor(nameof(SelectedPeriodIndex))]
+    private int? _customMonth;
+
+    public bool IsCustomMonthSelected => CustomYear.HasValue && CustomMonth.HasValue;
+    public int SelectedPeriodIndex => IsCustomMonthSelected ? -1 : (int)SelectedPeriod;
+    public string CustomMonthBadgeText => IsCustomMonthSelected
+        ? FormatMonthYear(CustomYear!.Value, CustomMonth!.Value)
+        : "";
+
+    public ObservableCollection<MonthPickerItem> PickerMonths { get; } = new();
+
+    // ===== Devices Tab Date Filter (All / By Day / By Month) =====
+    [ObservableProperty]
+    private bool _isDeviceDateFilterOpen;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsDeviceFilterAll))]
+    [NotifyPropertyChangedFor(nameof(IsDeviceFilterDay))]
+    [NotifyPropertyChangedFor(nameof(IsDeviceFilterMonth))]
+    private string _deviceDateFilterMode = "All";
+
+    public bool IsDeviceFilterAll => DeviceDateFilterMode == "All";
+    public bool IsDeviceFilterDay => DeviceDateFilterMode == "Day";
+    public bool IsDeviceFilterMonth => DeviceDateFilterMode == "Month";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveDeviceDateFilter))]
+    [NotifyPropertyChangedFor(nameof(ActiveDeviceDateFilterText))]
+    private DateTime? _selectedDeviceFilterDay;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveDeviceDateFilter))]
+    [NotifyPropertyChangedFor(nameof(ActiveDeviceDateFilterText))]
+    private DateTime? _selectedDeviceFilterMonth;
+
+    public bool HasActiveDeviceDateFilter => SelectedDeviceFilterDay.HasValue || SelectedDeviceFilterMonth.HasValue;
+    public string ActiveDeviceDateFilterText =>
+        SelectedDeviceFilterDay.HasValue
+            ? SelectedDeviceFilterDay.Value.ToString("dd.MM.yyyy")
+            : SelectedDeviceFilterMonth.HasValue
+                ? FormatMonthYear(SelectedDeviceFilterMonth.Value.Year, SelectedDeviceFilterMonth.Value.Month)
+                : "";
+
+    public ObservableCollection<DeviceDateOptionViewModel> AvailableDeviceDays { get; } = new();
+    public ObservableCollection<DeviceDateOptionViewModel> AvailableDeviceMonths { get; } = new();
 
     [ObservableProperty]
     private string _periodTitle = "";
@@ -352,9 +457,147 @@ public sealed partial class StatisticsViewModel : ObservableObject, IPageAware
     {
         if (Enum.TryParse<StatisticsPeriod>(periodStr, true, out var period))
         {
+            CustomYear = null;
+            CustomMonth = null;
+            IsMonthPickerOpen = false;
             SelectedPeriod = period;
             RefreshData();
         }
+    }
+
+    [RelayCommand]
+    private void ToggleMonthPicker()
+    {
+        if (!IsMonthPickerOpen)
+        {
+            PickerYear = CustomYear ?? DateTime.Now.Year;
+            RebuildPickerMonths();
+        }
+        IsMonthPickerOpen = !IsMonthPickerOpen;
+    }
+
+    [RelayCommand]
+    private void CloseMonthPicker() => IsMonthPickerOpen = false;
+
+    [RelayCommand]
+    private void PrevPickerYear()
+    {
+        if (PickerYear > 2020)
+        {
+            PickerYear--;
+            RebuildPickerMonths();
+        }
+    }
+
+    [RelayCommand]
+    private void NextPickerYear()
+    {
+        if (PickerYear < DateTime.Now.Year + 1)
+        {
+            PickerYear++;
+            RebuildPickerMonths();
+        }
+    }
+
+    [RelayCommand]
+    private void SelectCustomMonth(MonthPickerItem? item)
+    {
+        if (item is null) return;
+        CustomYear = item.Year;
+        CustomMonth = item.Month;
+        IsMonthPickerOpen = false;
+        RebuildPickerMonths();
+        RefreshData();
+    }
+
+    [RelayCommand]
+    private void SelectDevice(DevicePassportViewModel? device)
+    {
+        if (device is not null)
+            SelectedDevice = device;
+    }
+
+    [RelayCommand]
+    private void ToggleDeviceDateFilter()
+    {
+        IsDeviceDateFilterOpen = !IsDeviceDateFilterOpen;
+    }
+
+    [RelayCommand]
+    private void SetDeviceDateFilterMode(string mode)
+    {
+        DeviceDateFilterMode = mode;
+        if (mode == "All")
+        {
+            SelectedDeviceFilterDay = null;
+            SelectedDeviceFilterMonth = null;
+            IsDeviceDateFilterOpen = false;
+            ApplyDeviceFilter();
+        }
+    }
+
+    [RelayCommand]
+    private void SelectDeviceFilterDay(DeviceDateOptionViewModel? option)
+    {
+        if (option is null) return;
+        SelectedDeviceFilterMonth = null;
+        SelectedDeviceFilterDay = option.DateValue.Date;
+        DeviceDateFilterMode = "Day";
+        IsDeviceDateFilterOpen = false;
+        UpdateDeviceDateOptionSelection();
+        ApplyDeviceFilter();
+    }
+
+    [RelayCommand]
+    private void SelectDeviceFilterMonth(DeviceDateOptionViewModel? option)
+    {
+        if (option is null) return;
+        SelectedDeviceFilterDay = null;
+        SelectedDeviceFilterMonth = new DateTime(option.DateValue.Year, option.DateValue.Month, 1);
+        DeviceDateFilterMode = "Month";
+        IsDeviceDateFilterOpen = false;
+        UpdateDeviceDateOptionSelection();
+        ApplyDeviceFilter();
+    }
+
+    [RelayCommand]
+    private void ClearDeviceDateFilter()
+    {
+        SelectedDeviceFilterDay = null;
+        SelectedDeviceFilterMonth = null;
+        DeviceDateFilterMode = "All";
+        IsDeviceDateFilterOpen = false;
+        UpdateDeviceDateOptionSelection();
+        ApplyDeviceFilter();
+    }
+
+    private void RebuildPickerMonths()
+    {
+        var available = new HashSet<(int, int)>(_stats.GetAvailableYearMonths());
+        var culture = CultureInfo.CurrentUICulture;
+        PickerMonths.Clear();
+        for (var m = 1; m <= 12; m++)
+        {
+            var raw = culture.DateTimeFormat.GetAbbreviatedMonthName(m).TrimEnd('.');
+            var shortName = raw.Length > 0 ? char.ToUpper(raw[0], culture) + raw[1..] : m.ToString();
+            PickerMonths.Add(new MonthPickerItem
+            {
+                Year = PickerYear,
+                Month = m,
+                ShortName = shortName,
+                HasData = available.Contains((PickerYear, m)),
+                IsSelected = CustomYear == PickerYear && CustomMonth == m
+            });
+        }
+    }
+
+    private static string FormatMonthYear(int year, int month)
+    {
+        var culture = CultureInfo.CurrentUICulture;
+        var name = culture.DateTimeFormat.GetMonthName(month);
+        if (!string.IsNullOrEmpty(name))
+            name = char.ToUpper(name[0], culture) + name[1..];
+        return $"{name} {year}";
     }
 
     [RelayCommand]
@@ -385,7 +628,7 @@ public sealed partial class StatisticsViewModel : ObservableObject, IPageAware
     {
         System.Windows.Application.Current?.Dispatcher?.InvokeAsync(() =>
         {
-            var summary = _stats.GetSummary(SelectedPeriod);
+            var summary = _stats.GetSummary(SelectedPeriod, CustomYear, CustomMonth);
 
             TotalInstalls = summary.TotalInstalls;
             TodayInstalls = summary.TodayInstalls;
@@ -396,14 +639,18 @@ public sealed partial class StatisticsViewModel : ObservableObject, IPageAware
             FirmwareVolumeText = summary.FirmwareVolumeText;
             TotalConnections = summary.TotalConnections;
 
-            PeriodTitle = SelectedPeriod switch
-            {
-                StatisticsPeriod.Today => Loc.Get("L.Stats.Period.Today"),
-                StatisticsPeriod.Week => Loc.Get("L.Stats.Period.Week"),
-                StatisticsPeriod.Month => Loc.Get("L.Stats.Period.Month"),
-                StatisticsPeriod.Year => Loc.Get("L.Stats.Period.Year"),
-                _ => Loc.Get("L.Stats.Period.AllTime")
-            };
+            PeriodTitle = IsCustomMonthSelected
+                ? FormatMonthYear(CustomYear!.Value, CustomMonth!.Value)
+                : SelectedPeriod switch
+                {
+                    StatisticsPeriod.Today => Loc.Get("L.Stats.Period.Today"),
+                    StatisticsPeriod.Week => Loc.Get("L.Stats.Period.Week"),
+                    StatisticsPeriod.Month => FormatMonthYear(DateTime.Now.Year, DateTime.Now.Month),
+                    StatisticsPeriod.Year => DateTime.Now.Year.ToString(),
+                    _ => Loc.Get("L.Stats.Period.AllTime")
+                };
+
+            RebuildPickerMonths();
 
             TopApps.Clear();
             foreach (var item in summary.TopApps) TopApps.Add(item);
@@ -439,7 +686,86 @@ public sealed partial class StatisticsViewModel : ObservableObject, IPageAware
         }
 
         OnPropertyChanged(nameof(HasAnyDevices));
+        RebuildDeviceDateOptions();
         ApplyDeviceFilter(previousUdid);
+    }
+
+    private void RebuildDeviceDateOptions()
+    {
+        var dayCounts = new Dictionary<DateTime, int>();
+        var monthCounts = new Dictionary<DateTime, int>();
+
+        foreach (var d in _allDevices)
+        {
+            var seenDays = new HashSet<DateTime> { d.Record.LastSeenAt.Date };
+            foreach (var a in d.Record.Actions)
+                seenDays.Add(a.Timestamp.Date);
+
+            foreach (var day in seenDays)
+                dayCounts[day] = dayCounts.GetValueOrDefault(day) + 1;
+
+            foreach (var month in seenDays.Select(x => new DateTime(x.Year, x.Month, 1)).Distinct())
+                monthCounts[month] = monthCounts.GetValueOrDefault(month) + 1;
+        }
+
+        var today = DateTime.Today;
+        var yesterday = today.AddDays(-1);
+
+        AvailableDeviceDays.Clear();
+        foreach (var kv in dayCounts.OrderByDescending(x => x.Key).Take(31))
+        {
+            var suffix = kv.Key == today
+                ? $" ({Loc.Get("L.Stats.Period.Today")})"
+                : kv.Key == yesterday
+                    ? $" ({Loc.Get("L.Stats.Devices.Yesterday")})"
+                    : "";
+            AvailableDeviceDays.Add(new DeviceDateOptionViewModel
+            {
+                DateValue = kv.Key,
+                Label = kv.Key.ToString("dd.MM.yyyy") + suffix,
+                Count = kv.Value,
+                IsSelected = SelectedDeviceFilterDay.HasValue && SelectedDeviceFilterDay.Value.Date == kv.Key
+            });
+        }
+
+        AvailableDeviceMonths.Clear();
+        foreach (var kv in monthCounts.OrderByDescending(x => x.Key).Take(24))
+        {
+            AvailableDeviceMonths.Add(new DeviceDateOptionViewModel
+            {
+                DateValue = kv.Key,
+                Label = FormatMonthYear(kv.Key.Year, kv.Key.Month),
+                Count = kv.Value,
+                IsSelected = SelectedDeviceFilterMonth.HasValue
+                    && SelectedDeviceFilterMonth.Value.Year == kv.Key.Year
+                    && SelectedDeviceFilterMonth.Value.Month == kv.Key.Month
+            });
+        }
+    }
+
+    private void UpdateDeviceDateOptionSelection()
+    {
+        foreach (var opt in AvailableDeviceDays)
+            opt.IsSelected = SelectedDeviceFilterDay.HasValue && SelectedDeviceFilterDay.Value.Date == opt.DateValue.Date;
+        foreach (var opt in AvailableDeviceMonths)
+            opt.IsSelected = SelectedDeviceFilterMonth.HasValue
+                && SelectedDeviceFilterMonth.Value.Year == opt.DateValue.Year
+                && SelectedDeviceFilterMonth.Value.Month == opt.DateValue.Month;
+    }
+
+    private static bool MatchesDeviceDay(DevicePassportViewModel d, DateTime day)
+    {
+        if (d.Record.LastSeenAt.Date == day || d.Record.FirstSeenAt.Date == day)
+            return true;
+        return d.Record.Actions.Any(a => a.Timestamp.Date == day);
+    }
+
+    private static bool MatchesDeviceMonth(DevicePassportViewModel d, int year, int month)
+    {
+        if ((d.Record.LastSeenAt.Year == year && d.Record.LastSeenAt.Month == month) ||
+            (d.Record.FirstSeenAt.Year == year && d.Record.FirstSeenAt.Month == month))
+            return true;
+        return d.Record.Actions.Any(a => a.Timestamp.Year == year && a.Timestamp.Month == month);
     }
 
     private void ApplyDeviceFilter(string? preferredUdid = null)
@@ -448,16 +774,66 @@ public sealed partial class StatisticsViewModel : ObservableObject, IPageAware
         var query = DeviceSearchQuery?.Trim() ?? "";
 
         FilteredDevices.Clear();
+        GroupedDevices.Clear();
+
         IEnumerable<DevicePassportViewModel> items = _allDevices;
+        if (SelectedDeviceFilterDay.HasValue)
+        {
+            var day = SelectedDeviceFilterDay.Value.Date;
+            items = items.Where(d => MatchesDeviceDay(d, day));
+        }
+        else if (SelectedDeviceFilterMonth.HasValue)
+        {
+            var ym = SelectedDeviceFilterMonth.Value;
+            items = items.Where(d => MatchesDeviceMonth(d, ym.Year, ym.Month));
+        }
+
         if (!string.IsNullOrEmpty(query))
         {
             var digitsQuery = DevicePassportViewModel.ExtractDigits(query);
             items = items.Where(d => d.MatchesQuery(query, digitsQuery));
         }
 
-        foreach (var item in items)
-        {
+        var ordered = items.OrderByDescending(d => d.Record.LastSeenAt).ToList();
+        foreach (var item in ordered)
             FilteredDevices.Add(item);
+
+        var today = DateTime.Today;
+        var yesterday = today.AddDays(-1);
+        var culture = CultureInfo.CurrentUICulture;
+
+        foreach (var monthGroup in ordered.GroupBy(d => (d.Record.LastSeenAt.Year, d.Record.LastSeenAt.Month)))
+        {
+            var mgVm = new DeviceMonthGroupViewModel
+            {
+                Year = monthGroup.Key.Year,
+                Month = monthGroup.Key.Month,
+                MonthTitle = FormatMonthYear(monthGroup.Key.Year, monthGroup.Key.Month),
+                DeviceCount = monthGroup.Count()
+            };
+
+            foreach (var dayGroup in monthGroup.GroupBy(d => d.Record.LastSeenAt.Date))
+            {
+                string dayTitle;
+                if (dayGroup.Key == today)
+                    dayTitle = $"{dayGroup.Key.ToString("d MMMM", culture)} · {Loc.Get("L.Stats.Period.Today")}";
+                else if (dayGroup.Key == yesterday)
+                    dayTitle = $"{dayGroup.Key.ToString("d MMMM", culture)} · {Loc.Get("L.Stats.Devices.Yesterday")}";
+                else
+                    dayTitle = dayGroup.Key.ToString("d MMMM", culture);
+
+                var dgVm = new DeviceDayGroupViewModel
+                {
+                    DayDate = dayGroup.Key,
+                    DayTitle = dayTitle
+                };
+                foreach (var dev in dayGroup)
+                    dgVm.Devices.Add(dev);
+
+                mgVm.DayGroups.Add(dgVm);
+            }
+
+            GroupedDevices.Add(mgVm);
         }
 
         OnPropertyChanged(nameof(HasFilteredDevices));

@@ -1393,6 +1393,11 @@
     <sys:String x:Key="L.Stats.Devices.EmptySubtitle">Подключите iPhone или iPad — программа сохранит его полный паспорт и журнал всех действий.</sys:String>
     <sys:String x:Key="L.Stats.Devices.Online">Подключён</sys:String>
     <sys:String x:Key="L.Stats.Devices.Yesterday">Вчера</sys:String>
+    <sys:String x:Key="L.Stats.Period.MoreTooltip">Выбрать конкретный месяц и год</sys:String>
+    <sys:String x:Key="L.Stats.Devices.FilterTooltip">Фильтр устройств по дням или месяцам</sys:String>
+    <sys:String x:Key="L.Stats.Devices.FilterAll">Все</sys:String>
+    <sys:String x:Key="L.Stats.Devices.FilterByDay">По дням</sys:String>
+    <sys:String x:Key="L.Stats.Devices.FilterByMonth">По месяцам</sys:String>
     <sys:String x:Key="L.Stats.Devices.PassportTitle">Сохранённая информация об устройстве</sys:String>
     <sys:String x:Key="L.Stats.Devices.TimelineTitle">Журнал действий с устройством</sys:String>
     <sys:String x:Key="L.Stats.Devices.NoActions">Для этого устройства ещё не зафиксировано действий.</sys:String>
@@ -1641,6 +1646,12 @@
     <sys:String x:Key="L.DataTransfer.Lan.PickFilesTitle">Выберите файлы для раздачи в локальной сети</sys:String>
     <sys:String x:Key="L.DataTransfer.Lan.FilesAdded">Добавлено файлов: {0}</sys:String>
     <sys:String x:Key="L.DataTransfer.Lan.PeersCount">Устройств в сети: {0}</sys:String>
+    <sys:String x:Key="L.DataTransfer.Lan.TargetLabel">Кому отправить:</sys:String>
+    <sys:String x:Key="L.DataTransfer.Lan.TargetAll">Все устройства</sys:String>
+    <sys:String x:Key="L.DataTransfer.Lan.NoClientsHint">Пока нет подключённых клиентов — откройте ссылку выше или отсканируйте QR</sys:String>
+    <sys:String x:Key="L.Settings.DataTransferTitle">Передача данных (локальный сервер)</sys:String>
+    <sys:String x:Key="L.Settings.AutoCleanupRelayedFiles">Удалять транзитные файлы после передачи (клиент → клиент)</sys:String>
+    <sys:String x:Key="L.Settings.AutoCleanupRelayedFiles.Hint">При пересылке файлов между двумя другими устройствами через этот ПК временные файлы автоматически удаляются с сервера после успешного скачивания получателем.</sys:String>
 
     <sys:String x:Key="L.DataTransfer.Peer.SetupNameTitle">Задайте имя этого компьютера</sys:String>
     <sys:String x:Key="L.DataTransfer.Peer.SetupNameHint">Это имя увидит второй компьютер при подключении, чтобы подтвердить, что подключается именно ваш ПК.</sys:String>

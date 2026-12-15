@@ -50,6 +50,14 @@ public partial class StatisticsView : UserControl
         {
             AnimateEntrance(DeviceDetailPanel, DeviceDetailSlide, 12, 220);
         }
+        else if (e.PropertyName == nameof(StatisticsViewModel.IsMonthPickerOpen) && _vm.IsMonthPickerOpen)
+        {
+            AnimateEntrance(MonthPickerPanel, MonthPickerSlide, -10, 210);
+        }
+        else if (e.PropertyName == nameof(StatisticsViewModel.IsDeviceDateFilterOpen) && _vm.IsDeviceDateFilterOpen)
+        {
+            AnimateEntrance(DeviceDateFilterPanel, DeviceDateFilterSlide, -8, 190);
+        }
     }
 
     private static void AnimateEntrance(UIElement target, TranslateTransform slide, double fromY, int durationMs)

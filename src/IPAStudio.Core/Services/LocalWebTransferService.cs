@@ -28,12 +28,15 @@ public sealed record SharedLocalFile(
     string Id,
     string FilePath,
     string FileName,
-    long SizeBytes);
+    long SizeBytes,
+    string TargetClientId = "all",
+    string TargetName = "Все устройства");
 
 public sealed record LanClientPeer(
     string ClientId,
     string Name,
     string Platform,
+    string ColorHex,
     DateTime LastSeenUtc);
 
 public sealed record DataTransferProgressEvent(
@@ -62,12 +65,26 @@ public sealed class LocalWebTransferService : IDisposable
     private const int MaxHeaderBytes = 64 * 1024;
     private static readonly TimeSpan PeerTimeout = TimeSpan.FromSeconds(45);
 
+    private static readonly string[] PeerColorPalette =
+    [
+        "#007AFF", // Blue
+        "#8B5CF6", // Violet
+        "#10B981", // Emerald
+        "#F59E0B", // Amber
+        "#EC4899", // Pink
+        "#06B6D4", // Cyan
+        "#F97316", // Orange
+        "#6366F1", // Indigo
+    ];
+
     private readonly object _lifecycleLock = new();
     private readonly ConcurrentDictionary<string, SharedLocalFile> _sharedFiles = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, LanClientPeer> _connectedPeers = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, string> _peerColors = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, RelayedLanFile> _relayFiles = new(StringComparer.Ordinal);
     private readonly ConcurrentQueue<LanTextMessage> _textMessages = new();
     private readonly string _relayDirectory;
+    private int _nextColorIndex;
 
     private TcpListener? _listener;
     private CancellationTokenSource? _cts;
@@ -106,6 +123,31 @@ public sealed class LocalWebTransferService : IDisposable
         }
     }
 
+    /// <summary>
+    /// When true, temporary relayed files (client -> client via this PC) are deleted from disk
+    /// once the recipient completes downloading them.
+    /// </summary>
+    public bool AutoCleanupRelayedFiles { get; set; } = true;
+
+    public static bool IsMobilePlatform(string? platform)
+    {
+        if (string.IsNullOrWhiteSpace(platform)) return false;
+        return platform.Contains("iPhone", StringComparison.OrdinalIgnoreCase)
+            || platform.Contains("iPad", StringComparison.OrdinalIgnoreCase)
+            || platform.Contains("Android", StringComparison.OrdinalIgnoreCase)
+            || platform.Contains("Телефон", StringComparison.OrdinalIgnoreCase)
+            || platform.Contains("Планшет", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private string GetOrAssignPeerColor(string clientId)
+    {
+        return _peerColors.GetOrAdd(clientId, _ =>
+        {
+            var idx = Math.Abs(Interlocked.Increment(ref _nextColorIndex) - 1);
+            return PeerColorPalette[idx % PeerColorPalette.Length];
+        });
+    }
+
     public event Action<DataTransferProgressEvent>? TransferUpdated;
     public event Action? SharedFilesChanged;
     public event Action? PeersChanged;
@@ -136,14 +178,20 @@ public sealed class LocalWebTransferService : IDisposable
             .ToList();
     }
 
-    public SharedLocalFile? AddSharedFile(string filePath)
+    public SharedLocalFile? AddSharedFile(string filePath, string? targetClientId = null, string? targetName = null)
     {
         if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
             return null;
 
+        var targetId = string.IsNullOrWhiteSpace(targetClientId) ? "all" : targetClientId.Trim();
+        var resolvedTargetName = string.IsNullOrWhiteSpace(targetName)
+            ? (targetId == "all" ? "Все устройства" : targetId)
+            : targetName.Trim();
+
         var full = Path.GetFullPath(filePath);
         var existing = _sharedFiles.Values.FirstOrDefault(f =>
-            string.Equals(f.FilePath, full, StringComparison.OrdinalIgnoreCase));
+            string.Equals(f.FilePath, full, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(f.TargetClientId, targetId, StringComparison.Ordinal));
         if (existing is not null)
             return existing;
 
@@ -152,7 +200,9 @@ public sealed class LocalWebTransferService : IDisposable
             Id: Guid.NewGuid().ToString("N")[..12],
             FilePath: full,
             FileName: info.Name,
-            SizeBytes: info.Length);
+            SizeBytes: info.Length,
+            TargetClientId: targetId,
+            TargetName: resolvedTargetName);
 
         _sharedFiles[item.Id] = item;
         SharedFilesChanged?.Invoke();
@@ -173,23 +223,28 @@ public sealed class LocalWebTransferService : IDisposable
     }
 
     /// <summary>
-    /// Publishes a text snippet / URL / log from the Host PC to all connected LAN devices.
+    /// Publishes a text snippet / URL / log from the Host PC to all or a specific LAN device.
     /// </summary>
-    public void SendHostText(string text)
+    public void SendHostText(string text, string? targetClientId = null, string? targetName = null)
     {
         var trimmed = (text ?? string.Empty).Trim();
         if (string.IsNullOrEmpty(trimmed)) return;
         if (trimmed.Length > 200_000) trimmed = trimmed[..200_000];
 
+        var targetId = string.IsNullOrWhiteSpace(targetClientId) ? "all" : targetClientId.Trim();
+        var resolvedTargetName = string.IsNullOrWhiteSpace(targetName)
+            ? (targetId == "all" ? "Локальная сеть" : targetId)
+            : targetName.Trim();
+
         var id = Guid.NewGuid().ToString("N")[..12];
-        var msg = new LanTextMessage(id, trimmed, _deviceName, TargetClientId: "all", TargetName: "Локальная сеть", DateTime.UtcNow);
+        var msg = new LanTextMessage(id, trimmed, _deviceName, TargetClientId: targetId, TargetName: resolvedTargetName, DateTime.UtcNow);
         EnqueueTextMessage(msg);
 
         var bytes = Encoding.UTF8.GetByteCount(trimmed);
         TransferUpdated?.Invoke(new DataTransferProgressEvent(
             id, BuildTextTitle(trimmed), DataTransferDirection.Outgoing,
             bytes, bytes, bytes, DataTransferState.Completed,
-            SavedPath: null, ErrorMessage: null, SourceDevice: _deviceName, TargetDevice: "Локальная сеть", TextContent: trimmed));
+            SavedPath: null, ErrorMessage: null, SourceDevice: _deviceName, TargetDevice: resolvedTargetName, TextContent: trimmed));
     }
 
     private void EnqueueTextMessage(LanTextMessage msg)
@@ -350,7 +405,7 @@ public sealed class LocalWebTransferService : IDisposable
 
                     var peerList = new List<object>
                     {
-                        new { id = "host", name = _deviceName, platform = "Windows", isHost = true },
+                        new { id = "host", name = _deviceName, platform = "Windows", isHost = true, isMobile = false, color = "#007AFF" },
                     };
                     var nameCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
                     foreach (var p in activePeers)
@@ -361,8 +416,20 @@ public sealed class LocalWebTransferService : IDisposable
                         seen++;
                         nameCounts[p.Name] = seen;
                         var displayName = seen > 1 ? $"{p.Name} #{seen}" : p.Name;
-                        peerList.Add(new { id = p.ClientId, name = displayName, platform = p.Platform, isHost = false });
+                        peerList.Add(new
+                        {
+                            id = p.ClientId,
+                            name = displayName,
+                            platform = p.Platform,
+                            isHost = false,
+                            isMobile = IsMobilePlatform(p.Platform),
+                            color = p.ColorHex,
+                        });
                     }
+
+                    var selfColor = !string.IsNullOrWhiteSpace(clientId)
+                        ? GetOrAssignPeerColor(clientId)
+                        : "#16A34A";
 
                     var inbox = string.IsNullOrWhiteSpace(clientId)
                         ? Array.Empty<object>()
@@ -392,17 +459,24 @@ public sealed class LocalWebTransferService : IDisposable
                         })
                         .ToArray();
 
-                    var payload = JsonSerializer.SerializeToUtf8Bytes(new
-                    {
-                        deviceName = _deviceName,
-                        totalDevices = activePeers.Count + 1,
-                        peers = peerList,
-                        files = GetSharedFiles().Select(f => new
+                    var visibleFiles = GetSharedFiles()
+                        .Where(f =>
+                            string.Equals(f.TargetClientId, "all", StringComparison.Ordinal) ||
+                            (!string.IsNullOrWhiteSpace(clientId) && string.Equals(f.TargetClientId, clientId, StringComparison.Ordinal)))
+                        .Select(f => new
                         {
                             id = f.Id,
                             name = f.FileName,
                             size = f.SizeBytes,
-                        }),
+                        });
+
+                    var payload = JsonSerializer.SerializeToUtf8Bytes(new
+                    {
+                        deviceName = _deviceName,
+                        totalDevices = activePeers.Count + 1,
+                        selfColor,
+                        peers = peerList,
+                        files = visibleFiles,
                         inbox,
                         texts = textInbox,
                     });
@@ -467,7 +541,8 @@ public sealed class LocalWebTransferService : IDisposable
                 var finalName = string.IsNullOrWhiteSpace(name) ? inferred : name[..Math.Min(name.Length, 32)];
                 var finalPlatform = string.IsNullOrWhiteSpace(platform) ? inferred : platform[..Math.Min(platform.Length, 20)];
                 var isNew = !_connectedPeers.ContainsKey(id);
-                _connectedPeers[id] = new LanClientPeer(id, finalName, finalPlatform, DateTime.UtcNow);
+                var color = GetOrAssignPeerColor(id);
+                _connectedPeers[id] = new LanClientPeer(id, finalName, finalPlatform, color, DateTime.UtcNow);
                 if (isNew)
                     PeersChanged?.Invoke();
             }
@@ -559,12 +634,30 @@ public sealed class LocalWebTransferService : IDisposable
             return;
         }
 
-        await StreamFileDownloadAsync(
+        var completedToEnd = await StreamFileDownloadAsync(
             stream, relayed.FilePath, relayed.FileName, headers,
             sourceDevice: relayed.SenderName, targetDevice: relayed.TargetName, reportTransfer: false, ct).ConfigureAwait(false);
+
+        if (completedToEnd && AutoCleanupRelayedFiles)
+            ScheduleRelayedFileCleanup(relayId, relayed.FilePath);
     }
 
-    private async Task StreamFileDownloadAsync(
+    private void ScheduleRelayedFileCleanup(string relayId, string filePath)
+    {
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(3000).ConfigureAwait(false);
+                _relayFiles.TryRemove(relayId, out _);
+                if (File.Exists(filePath))
+                    File.Delete(filePath);
+            }
+            catch { }
+        });
+    }
+
+    private async Task<bool> StreamFileDownloadAsync(
         NetworkStream stream,
         string filePath,
         string fileName,
@@ -667,6 +760,7 @@ public sealed class LocalWebTransferService : IDisposable
                     transferId, fileName, DataTransferDirection.Outgoing,
                     sent, contentLength, finalBps, DataTransferState.Completed, filePath, null, sourceDevice, targetDevice));
             }
+            return sent == contentLength && (totalLength == 0 || rangeEnd == totalLength - 1);
         }
         catch (Exception ex)
         {
@@ -1081,15 +1175,25 @@ public sealed class LocalWebTransferService : IDisposable
   }
   .card-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; gap: 8px; }
   .card h2 { margin: 0; font-size: 14.5px; font-weight: 600; }
-  .peers-wrap { margin-bottom: 14px; display: none; }
-  .peers-label { font-size: 12px; color: var(--muted); margin-bottom: 8px; font-weight: 500; }
-  .peers { display: flex; flex-wrap: wrap; gap: 8px; }
+  .peers-wrap { margin-bottom: 14px; }
+  .peers-label { font-size: 12px; color: var(--muted); margin-bottom: 8px; font-weight: 500; display: flex; align-items: center; justify-content: space-between; }
+  .peers { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
   .peer {
-    border: 1px solid var(--border); background: var(--surface2); color: var(--text);
-    border-radius: 10px; padding: 8px 13px; font-size: 13px; font-weight: 600;
-    cursor: pointer; transition: all .15s;
+    display: flex; align-items: center; gap: 9px; text-align: left;
+    border: 1.5px solid var(--border); background: var(--surface2); color: var(--text);
+    border-radius: 12px; padding: 9px 11px; font-size: 13px; font-weight: 600;
+    cursor: pointer; transition: border-color .15s, background .15s, transform .12s;
   }
-  .peer.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .peer:active { transform: scale(0.97); }
+  .peer-ico {
+    width: 30px; height: 30px; border-radius: 9px; flex-shrink: 0;
+    display: grid; place-items: center; color: #fff;
+  }
+  .peer-meta { min-width: 0; flex: 1; }
+  .peer-name { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .peer-role { font-size: 11px; color: var(--muted); font-weight: 500; margin-top: 1px; }
+  .peer.active { border-color: var(--peer-color, var(--accent)); background: var(--surface); box-shadow: 0 0 0 2px color-mix(in srgb, var(--peer-color, var(--accent)) 20%, transparent); }
+  .peer.active .peer-role { color: var(--peer-color, var(--accent)); font-weight: 600; }
   .drop {
     border: 1.5px dashed var(--border); border-radius: 12px; padding: 26px 14px;
     text-align: center; cursor: pointer; transition: border-color .15s, background .15s;
@@ -1141,7 +1245,7 @@ public sealed class LocalWebTransferService : IDisposable
       <div class="sub" id="netSub">Хост: {{escapedName}} · Локальная сеть</div>
     </div>
     <button type="button" class="me-chip" id="meChip" title="Нажмите, чтобы изменить имя">
-      <span class="dot"></span><span id="meName">Устройство</span>
+      <span class="dot" id="meDot"></span><span id="meName">Устройство</span>
     </button>
   </div>
 
@@ -1346,12 +1450,13 @@ async function refreshState() {
     const r = await fetch('/api/info?clientId=' + encodeURIComponent(clientId), { cache: 'no-store' });
     const data = await r.json();
 
-    // Multi-device selector: shown automatically when 3+ devices are connected (peers.length >= 2)
     const peers = data.peers || [];
     const peersWrap = document.getElementById('peersWrap');
     const peersList = document.getElementById('peersList');
     const sendHeading = document.getElementById('sendHeading');
     const netSub = document.getElementById('netSub');
+    const meDot = document.getElementById('meDot');
+    if (meDot && data.selfColor) meDot.style.background = data.selfColor;
 
     netSub.textContent = `Хост: ${data.deviceName} · Устройств в сети: ${data.totalDevices || 1}`;
 
@@ -1363,26 +1468,44 @@ async function refreshState() {
       if (cur) selectedTargetName = cur.name;
     }
 
-    if (peers.length >= 2) {
-      peersWrap.style.display = 'block';
-      peersList.innerHTML = '';
-      for (const p of peers) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'peer' + (p.id === selectedTargetId ? ' active' : '');
-        btn.textContent = p.isHost ? `ПК · ${p.name}` : p.name;
-        btn.onclick = () => {
-          selectedTargetId = p.id;
-          selectedTargetName = p.name;
-          refreshState();
-        };
-        peersList.appendChild(btn);
-      }
-      sendHeading.textContent = `Отправить на «${selectedTargetName}»`;
-    } else {
-      peersWrap.style.display = 'none';
-      sendHeading.textContent = `Отправить на ${data.deviceName}`;
+    const phoneSvg = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2.5"/><line x1="12" y1="18" x2="12" y2="18.01"/></svg>';
+    const pcSvg = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>';
+
+    peersWrap.style.display = 'block';
+    peersList.innerHTML = '';
+    for (const p of peers) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      const clr = p.color || '#007AFF';
+      btn.className = 'peer' + (p.id === selectedTargetId ? ' active' : '');
+      btn.style.setProperty('--peer-color', clr);
+
+      const ico = document.createElement('span');
+      ico.className = 'peer-ico';
+      ico.style.background = clr;
+      ico.innerHTML = p.isMobile ? phoneSvg : pcSvg;
+
+      const meta = document.createElement('div');
+      meta.className = 'peer-meta';
+      const nm = document.createElement('div');
+      nm.className = 'peer-name';
+      nm.textContent = p.name;
+      const role = document.createElement('div');
+      role.className = 'peer-role';
+      role.textContent = p.isHost ? 'Хост ПК' : (p.isMobile ? (p.platform || 'Телефон') : (p.platform || 'ПК'));
+
+      meta.appendChild(nm);
+      meta.appendChild(role);
+      btn.appendChild(ico);
+      btn.appendChild(meta);
+      btn.onclick = () => {
+        selectedTargetId = p.id;
+        selectedTargetName = p.name;
+        refreshState();
+      };
+      peersList.appendChild(btn);
     }
+    sendHeading.textContent = `Отправить на «${selectedTargetName}»`;
 
     // Inbox from other devices (files + texts/links)
     const inbox = data.inbox || [];

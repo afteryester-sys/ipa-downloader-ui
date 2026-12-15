@@ -329,6 +329,9 @@ public sealed class AppSettings
     /// <summary>Destination folder for files received via the Data Transfer tool.</summary>
     public string TransferDownloadFolder { get; set; } = string.Empty;
 
+    /// <summary>When true, temporary relayed client-to-client files are deleted after recipient download.</summary>
+    public bool AutoCleanupRelayedTransferFiles { get; set; } = true;
+
     /// <summary>
     /// Visual style of the quick radial tool switcher:
     /// "liquid" (default, compact wheel flowing out of the top-right tools button)
