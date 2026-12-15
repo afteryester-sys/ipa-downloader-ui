@@ -9,6 +9,14 @@ public partial class LoginView : UserControl
     public LoginView()
     {
         InitializeComponent();
+        Loaded += (_, _) => SyncPasswordCleared();
+        DataContextChanged += (_, _) => SyncPasswordCleared();
+    }
+
+    private void SyncPasswordCleared()
+    {
+        if (DataContext is LoginViewModel vm && string.IsNullOrEmpty(vm.Password) && PasswordInput.Password.Length > 0)
+            PasswordInput.Password = "";
     }
 
     // PasswordBox does not support data binding for security reasons;

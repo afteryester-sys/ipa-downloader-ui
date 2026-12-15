@@ -468,39 +468,66 @@ public sealed class UpdateService
         catch (Exception ex) { AppLog.Warn($"Could not delete '{path}': {ex.Message}"); }
     }
 
-    /// <summary>
-    /// Launches the downloaded installer and requests the app to exit so the
-    /// files can be replaced. Returns false if nothing has been downloaded.
-    /// </summary>
-    public bool LaunchInstaller()
+    internal static string BuildInstallerArguments(bool silent)
+        => silent
+            ? "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /CLOSEAPPLICATIONS"
+            : string.Empty;
+
+    internal static bool IsValidInstallerFile(string? path)
     {
-        if (string.IsNullOrWhiteSpace(_downloadedInstallerPath) ||
-            !File.Exists(_downloadedInstallerPath))
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
             return false;
 
         try
         {
-            var isExe = _downloadedInstallerPath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
-            if (isExe)
-            {
-                Process.Start(new ProcessStartInfo(_downloadedInstallerPath)
-                {
-                    UseShellExecute = true,
-                });
-            }
-            else
-            {
-                // Portable ZIP: reveal it in Explorer for a manual replace.
-                Process.Start(new ProcessStartInfo("explorer.exe",
-                    $"/select,\"{_downloadedInstallerPath}\"")
-                {
-                    UseShellExecute = true,
-                });
-            }
-            return true;
+            return new FileInfo(path).Length >= 64 * 1024;
         }
         catch
         {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Launches the downloaded installer and requests the app to exit so the
+    /// files can be replaced. Returns false if nothing has been downloaded or launch fails.
+    /// </summary>
+    public bool LaunchInstaller(bool silent = false)
+    {
+        if (!IsValidInstallerFile(_downloadedInstallerPath))
+            return false;
+
+        try
+        {
+            var isExe = _downloadedInstallerPath!.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
+            if (isExe)
+            {
+                var startInfo = new ProcessStartInfo(_downloadedInstallerPath)
+                {
+                    UseShellExecute = true,
+                };
+                var args = BuildInstallerArguments(silent);
+                if (!string.IsNullOrEmpty(args))
+                    startInfo.Arguments = args;
+
+                Process.Start(startInfo);
+                return true;
+            }
+
+            if (silent)
+                return false;
+
+            // Portable ZIP: reveal it in Explorer for a manual replace.
+            Process.Start(new ProcessStartInfo("explorer.exe",
+                $"/select,\"{_downloadedInstallerPath}\"")
+            {
+                UseShellExecute = true,
+            });
+            return true;
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn($"LaunchInstaller(silent={silent}) failed: {ex.Message}");
             return false;
         }
     }

@@ -1525,6 +1525,11 @@
     <sys:String x:Key="L.Devices.WifiScanNone">No Wi-Fi devices found</sys:String>
     <sys:String x:Key="L.Settings.Updates.AutoDownload">Automatically download updates</sys:String>
     <sys:String x:Key="L.Settings.Updates.AutoDownloadHint">Download the installer in the background when a new version is found. Installation still requires your click.</sys:String>
+    <sys:String x:Key="L.Settings.Updates.AutoInstall">Automatically download and install updates</sys:String>
+    <sys:String x:Key="L.Settings.Updates.AutoInstallHint">When a new version is released, the app downloads it in the background and installs it automatically with a restart once active tasks finish.</sys:String>
+    <sys:String x:Key="L.Menu.AutoInstallUpdates">Auto-download &amp; install</sys:String>
+    <sys:String x:Key="L.Update.AutoInstallingSoon">Update downloaded — installing automatically in 5s…</sys:String>
+    <sys:String x:Key="L.Update.WaitingForIdle">Update downloaded — will install automatically once active tasks finish</sys:String>
 
     <!-- App uninstall and cache cleanup on device -->
     <sys:String x:Key="L.OnDevice.Uninstall">Uninstall from device</sys:String>
@@ -1681,4 +1686,44 @@
     <sys:String x:Key="L.DataTransfer.Peer.SendFiles">Send files</sys:String>
     <sys:String x:Key="L.DataTransfer.Peer.PickFilesTitle">Select files to send to the connected PC</sys:String>
     <sys:String x:Key="L.DataTransfer.Peer.TransfersEmpty">Once connected, drop files into this window or click Send files to transfer directly</sys:String>
+
+    <!-- On-device Cloud Apps recovery -->
+    <sys:String x:Key="L.OnDevice.Tab.Installed">Installed</sys:String>
+    <sys:String x:Key="L.OnDevice.Tab.Cloud">Cloud Apps</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.OpTitle">Restore cloud apps</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.StageDevice">Scanning device for cloud/offloaded apps…</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.StageStoreCheck">Checking App Store availability…</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.StoreCheckOffline">Could not reach the App Store — showing all detected cloud apps.</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.TagUnavailable">Not in App Store</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.TagAvailable">In App Store</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.TagCheckFailed">Unchecked</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.StateDemoted">Offloaded</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.StatePlaceholder">Cloud icon</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.Summary">Total cloud apps: {0} · Unavailable in App Store: {1}</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.DismissedCount">Restore hidden ({0})</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.RestoreHiddenHint">Restore apps removed from the recovery list</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.ShowAllToggle">Show all cloud apps</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.ShowAllHint">Include cloud apps that are still available in the App Store</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.OwnerFound">Device owner Apple ID: {0}</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.OwnerUnknown">Sign in to the device owner's Apple ID</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.OwnerFoundHint">Sign in with this account using the main login screen, and downloading &amp; installing will start automatically.</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.OwnerUnknownHint">The device did not disclose an Apple ID — sign in to the owner's account to start downloading and installing.</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.OwnerMismatchHint">Currently signed in as {0}. Sign in to the device owner's Apple ID so Apple allows downloading these apps.</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.ReadySignedIn">Owner account: {0}</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.Ready">Ready to restore</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.ReadyHint">Originals will be requested from Apple first; if the server refuses an app, you can pick a replacement from the Catalog manually.</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.SignInAndInstall">Sign in &amp; install</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.SignInAndInstallCount">Sign in &amp; install ({0})</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.InstallAllCount">Install all ({0})</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.InstallSelectedCount">Install selected ({0})</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.Empty">No cloud or offloaded apps found on this device.</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.AllInStore">All detected cloud apps are currently available in the App Store.</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.RemoveFromListHint">Remove from restore list (keep on iPhone)</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.DeleteFromPhoneHint">Delete from iPhone</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.RemoveShort">Remove</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.DeleteShort">Delete from iPhone</sys:String>
+    <sys:String x:Key="L.Queue.CatalogSuggestions">Similar apps in Catalog (pick replacement):</sys:String>
+    <sys:String x:Key="L.Queue.PickCatalogReplacement">Replace from Catalog…</sys:String>
+    <sys:String x:Key="L.Queue.CatalogSearchPlaceholder">Search by name, Apple ID, or Bundle ID…</sys:String>
+    <sys:String x:Key="L.Queue.CatalogNoResults">No matching apps found in Catalog.</sys:String>
 </ResourceDictionary>

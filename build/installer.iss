@@ -61,11 +61,17 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Flags: nowait skipifnotsilent; Check: ShouldAutoRelaunch
 
 [Code]
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+function ShouldAutoRelaunch(): Boolean;
+begin
+  Result := ExpandConstant('{param:NORELAUNCH|0}') <> '1';
+end;
 
 function IsAppleMobileDeviceSupportInstalled(): Boolean;
 begin
@@ -95,9 +101,21 @@ var
   AppDir:   String;
   FindRec:  TFindRec;
   FilePath: String;
+  Retry:    Integer;
 begin
   AppDir := ExpandConstant('{app}');
   if not DirExists(AppDir) then Exit;  // fresh install — nothing to clean
+
+  // Give the shutting-down app instance up to ~5s to release file handles during auto-update.
+  if FileExists(AppDir + '\{#MyAppExeName}') then
+  begin
+    for Retry := 1 to 20 do
+    begin
+      if DeleteFile(AppDir + '\{#MyAppExeName}') or (not FileExists(AppDir + '\{#MyAppExeName}')) then
+        Break;
+      Sleep(250);
+    end;
+  end;
 
   // --- root-level program files -------------------------------------------
   if FindFirst(AppDir + '\*', FindRec) then
@@ -141,7 +159,7 @@ begin
 
   if CurStep = ssPostInstall then
   begin
-    if not IsAppleMobileDeviceSupportInstalled() then
+    if (not WizardSilent()) and (not IsAppleMobileDeviceSupportInstalled()) then
     begin
       if ActiveLanguage() = 'russian' then
         MsgBox(

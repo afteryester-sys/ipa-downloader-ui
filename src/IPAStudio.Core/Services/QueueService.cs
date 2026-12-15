@@ -320,7 +320,8 @@ public sealed class QueueService
                 if (ReferenceEquals(_retryCts, standalone)) _retryCts = null;
                 standalone.Dispose();
             }
-            QueueCompleted?.Invoke(this, EventArgs.Empty);
+            if (!IsRunning)
+                QueueCompleted?.Invoke(this, EventArgs.Empty);
         }
     }
 

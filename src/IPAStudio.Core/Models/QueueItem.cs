@@ -6,7 +6,7 @@ namespace IPAStudio.Core.Models;
 /// </summary>
 public sealed class QueueItem
 {
-    public required AppEntry App { get; init; }
+    public required AppEntry App { get; set; }
     public required Device TargetDevice { get; init; }
 
     public QueueStage Stage { get; set; } = QueueStage.Pending;

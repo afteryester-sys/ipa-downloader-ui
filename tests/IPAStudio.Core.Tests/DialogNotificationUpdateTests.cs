@@ -1,6 +1,7 @@
 namespace IPAStudio.Core.Tests;
 
 using System;
+using System.IO;
 using IPAStudio.Core.Services;
 
 /// <summary>
@@ -14,6 +15,8 @@ public static class DialogNotificationUpdateTests
         TestVersionNormalization();
         TestVersionParsing();
         TestVersionComparison();
+        TestAutoInstallDefaultsAndHelpers();
+        TestInstallerScriptSilentRelaunch();
     }
 
     public static void TestVersionNormalization()
@@ -56,6 +59,61 @@ public static class DialogNotificationUpdateTests
         AssertEqual(UpdateService.NormalizeVersion(newer!) > UpdateService.NormalizeVersion(current), true, "1.8.77 is newer than 1.8.76.0");
         AssertEqual(UpdateService.NormalizeVersion(same!) > UpdateService.NormalizeVersion(current), false, "1.8.76 is not newer than 1.8.76.0");
         AssertEqual(UpdateService.NormalizeVersion(older!) > UpdateService.NormalizeVersion(current), false, "1.8.75 is not newer than 1.8.76.0");
+    }
+
+    public static void TestAutoInstallDefaultsAndHelpers()
+    {
+        var defaults = new AppSettings();
+        AssertEqual(defaults.AutoInstallUpdates, true, "AppSettings.AutoInstallUpdates defaults to true");
+
+        var silentArgs = UpdateService.BuildInstallerArguments(silent: true);
+        AssertEqual(silentArgs.Contains("/VERYSILENT", StringComparison.Ordinal), true, "Silent args contain /VERYSILENT");
+        AssertEqual(silentArgs.Contains("/SUPPRESSMSGBOXES", StringComparison.Ordinal), true, "Silent args contain /SUPPRESSMSGBOXES");
+        AssertEqual(silentArgs.Contains("/NORESTART", StringComparison.Ordinal), true, "Silent args contain /NORESTART");
+        AssertEqual(silentArgs.Contains("/CLOSEAPPLICATIONS", StringComparison.Ordinal), true, "Silent args contain /CLOSEAPPLICATIONS");
+        AssertEqual(UpdateService.BuildInstallerArguments(silent: false), string.Empty, "Interactive args are empty");
+
+        AssertEqual(UpdateService.IsValidInstallerFile(null), false, "Null installer path rejected");
+        AssertEqual(UpdateService.IsValidInstallerFile(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".exe")), false, "Missing installer file rejected");
+
+        var tempDir = Path.Combine(Path.GetTempPath(), "IPAStudio-UpdateTest-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var tinyExe = Path.Combine(tempDir, "tiny.exe");
+            File.WriteAllBytes(tinyExe, new byte[1024]);
+            AssertEqual(UpdateService.IsValidInstallerFile(tinyExe), false, "Tiny <64KB installer file rejected");
+
+            var validExe = Path.Combine(tempDir, "valid.exe");
+            File.WriteAllBytes(validExe, new byte[64 * 1024]);
+            AssertEqual(UpdateService.IsValidInstallerFile(validExe), true, "Valid >=64KB installer file accepted");
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    public static void TestInstallerScriptSilentRelaunch()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        string? issPath = null;
+        while (dir is not null)
+        {
+            var candidate = Path.Combine(dir.FullName, "build", "installer.iss");
+            if (File.Exists(candidate))
+            {
+                issPath = candidate;
+                break;
+            }
+            dir = dir.Parent;
+        }
+
+        AssertEqual(issPath is not null, true, "build/installer.iss located from test base dir");
+        var iss = File.ReadAllText(issPath!);
+        AssertEqual(iss.Contains("skipifnotsilent", StringComparison.Ordinal), true, "installer.iss has skipifnotsilent relaunch entry");
+        AssertEqual(iss.Contains("ShouldAutoRelaunch", StringComparison.Ordinal), true, "installer.iss checks ShouldAutoRelaunch");
+        AssertEqual(iss.Contains("not WizardSilent()", StringComparison.Ordinal), true, "installer.iss suppresses MsgBox when WizardSilent()");
     }
 
     private static void AssertEqual<T>(T actual, T expected, string testName)

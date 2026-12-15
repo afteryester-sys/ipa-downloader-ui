@@ -1523,6 +1523,11 @@
     <sys:String x:Key="L.Devices.WifiScanNone">Устройства по Wi-Fi не найдены</sys:String>
     <sys:String x:Key="L.Settings.Updates.AutoDownload">Автоматически скачивать обновления</sys:String>
     <sys:String x:Key="L.Settings.Updates.AutoDownloadHint">Скачивать установщик в фоне при выходе новой версии. Установка по-прежнему запускается вручную.</sys:String>
+    <sys:String x:Key="L.Settings.Updates.AutoInstall">Автоматическое скачивание и установка обновлений</sys:String>
+    <sys:String x:Key="L.Settings.Updates.AutoInstallHint">При выходе новой версии программа сама скачает обновление в фоне и автоматически установит его с перезапуском (дождавшись завершения активных операций).</sys:String>
+    <sys:String x:Key="L.Menu.AutoInstallUpdates">Автоскачивание и установка</sys:String>
+    <sys:String x:Key="L.Update.AutoInstallingSoon">Обновление загружено — автоматическая установка через 5 сек…</sys:String>
+    <sys:String x:Key="L.Update.WaitingForIdle">Обновление загружено — установится автоматически после завершения задач</sys:String>
 
     <!-- Удаление приложений и очистка кэша на устройстве -->
     <sys:String x:Key="L.OnDevice.Uninstall">Удалить с устройства</sys:String>
@@ -1679,4 +1684,44 @@
     <sys:String x:Key="L.DataTransfer.Peer.SendFiles">Отправить файлы</sys:String>
     <sys:String x:Key="L.DataTransfer.Peer.PickFilesTitle">Выберите файлы для отправки на второй ПК</sys:String>
     <sys:String x:Key="L.DataTransfer.Peer.TransfersEmpty">После подключения перетащите файлы в окно или нажмите «Отправить файлы» — они передадутся напрямую</sys:String>
+
+    <!-- On-device Cloud Apps recovery -->
+    <sys:String x:Key="L.OnDevice.Tab.Installed">Установленные</sys:String>
+    <sys:String x:Key="L.OnDevice.Tab.Cloud">С облачком</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.OpTitle">Восстановление приложений</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.StageDevice">Сканируем устройство на приложения с облачком…</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.StageStoreCheck">Проверяем доступность в App Store…</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.StoreCheckOffline">Не удалось связаться с App Store — показаны все найденные приложения с облачком.</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.TagUnavailable">Нет в App Store</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.TagAvailable">Есть в App Store</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.TagCheckFailed">Не проверено</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.StateDemoted">Сгружено</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.StatePlaceholder">С облачком</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.Summary">Всего с облачком: {0} · Недоступны в App Store: {1}</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.DismissedCount">Вернуть убранные ({0})</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.RestoreHiddenHint">Вернуть приложения, убранные из списка восстановления</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.ShowAllToggle">Показать все с облачком</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.ShowAllHint">Показывать не только удалённые из App Store, но и все остальные сгруженные приложения</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.OwnerFound">Найден Apple ID владельца: {0}</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.OwnerUnknown">Войдите в Apple ID владельца устройства</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.OwnerFoundHint">Войдите в этот аккаунт через основное окно входа, и сразу начнётся скачивание и установка выбранных приложений.</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.OwnerUnknownHint">Устройство не раскрыло Apple ID — войдите вручную в учётную запись владельца, после входа сразу запустится установка.</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.OwnerMismatchHint">Сейчас выполнен вход в {0}. Рекомендуется войти в учётку владельца устройства, чтобы Apple разрешила загрузку.</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.ReadySignedIn">Аккаунт владельца: {0}</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.Ready">Готово к восстановлению</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.ReadyHint">Сначала программа попробует скачать оригинал с серверов Apple; при отказе сервера можно выбрать замену из Каталога вручную.</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.SignInAndInstall">Войти и установить</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.SignInAndInstallCount">Войти и установить ({0})</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.InstallAllCount">Установить все ({0})</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.InstallSelectedCount">Установить выбранные ({0})</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.Empty">Приложений с облачком на устройстве не найдено.</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.AllInStore">Все найденные приложения с облачком доступны в App Store.</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.RemoveFromListHint">Убрать из списка восстановления (не трогая телефон)</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.DeleteFromPhoneHint">Удалить с iPhone</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.RemoveShort">Убрать</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.DeleteShort">Удалить с iPhone</sys:String>
+    <sys:String x:Key="L.Queue.CatalogSuggestions">Похожие приложения в Каталоге (выберите замену):</sys:String>
+    <sys:String x:Key="L.Queue.PickCatalogReplacement">Замена из Каталога…</sys:String>
+    <sys:String x:Key="L.Queue.CatalogSearchPlaceholder">Поиск по названию, Apple ID или Bundle ID…</sys:String>
+    <sys:String x:Key="L.Queue.CatalogNoResults">Ничего не найдено в Каталоге.</sys:String>
 </ResourceDictionary>

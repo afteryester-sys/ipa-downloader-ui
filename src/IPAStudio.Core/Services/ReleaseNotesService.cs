@@ -56,6 +56,23 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.135",
+                    date: "16.12.2026",
+                    title: "Восстановление приложений «с облачком» и автоматическая установка обновлений",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Feature,
+                            "УСТРОЙСТВО",
+                            "Сканер приложений «с облачком» и недоступных в App Store",
+                            "В меню «На устройстве» добавлен переключатель «С облачком»: автоматически находит выгруженные/облачные приложения после переноса, отбирает недоступные в App Store (с тумблером «Показать все»), позволяет убрать лишние или удалить с iPhone, войти в Apple ID владельца через «Войти и установить», скачать оригинал либо выбрать замену из Каталога и отслеживать в кружке действий."),
+                        new ReleaseItem(
+                            ReleaseCategory.Feature,
+                            "ОБНОВЛЕНИЯ",
+                            "Автоматическое скачивание и тихая установка обновлений",
+                            "В общих настройках и меню ⚙ добавлен переключатель автообновления (включён по умолчанию): будущие версии сами скачиваются в фоне, ждут завершения активных задач и устанавливаются с автоматическим перезапуском."),
+                    }),
+                new ReleaseNote(
                     version: "1.8.134",
                     date: "16.12.2026",
                     title: "Адресная передача в локальной сети, автоочистка транзита и календарная статистика",
@@ -1673,6 +1690,23 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.135",
+                date: "12/16/2026",
+                title: "Cloud / delisted apps recovery on device & silent automatic updates",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Feature,
+                        "ON DEVICE",
+                        "Offloaded & delisted cloud apps scanner and restore",
+                        "Added a 'Cloud' slider in On Device to scan offloaded/cloud placeholders after phone migration, filter App Store-unavailable apps (with a 'Show all cloud' toggle), remove or uninstall unwanted stubs, sign into the device owner's Apple ID, attempt original re-download with manual Catalog replacement, and track progress in the corner activity circle."),
+                    new ReleaseItem(
+                        ReleaseCategory.Feature,
+                        "UPDATES",
+                        "Automatic background download and silent installation",
+                        "Added an 'Auto-download & install' toggle in General Settings and the corner ⚙ menu (enabled by default): future releases download automatically, wait for running operations to finish, and silently install with automatic relaunch."),
+                }),
             new ReleaseNote(
                 version: "1.8.134",
                 date: "12/16/2026",

@@ -699,6 +699,15 @@
 
                                 <Border Style="{StaticResource MenuHairline}" />
 
+                                <Border Padding="12,9">
+                                    <CheckBox Style="{StaticResource Check.Base}"
+                                              Content="{DynamicResource L.Menu.AutoInstallUpdates}"
+                                              ToolTip="{DynamicResource L.Settings.Updates.AutoInstallHint}"
+                                              IsChecked="{Binding AutoInstallUpdates}" />
+                                </Border>
+
+                                <Border Style="{StaticResource MenuHairline}" />
+
                                 <Button Style="{StaticResource MenuRowButton}" Click="OpenWhatsNew_Click">
                                     <Grid>
                                         <Grid.ColumnDefinitions>

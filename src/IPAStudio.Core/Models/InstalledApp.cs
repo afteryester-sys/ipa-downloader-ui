@@ -29,4 +29,16 @@ public sealed class InstalledApp
 
     /// <summary>True when the device reported store metadata, i.e. not a sideloaded build.</summary>
     public bool IsFromStore => StoreItemId is > 0 || StoreAccount is not null;
+
+    /// <summary>True when iOS marked the app as offloaded (<c>IsDemotedApp</c>).</summary>
+    public bool IsDemoted { get; init; }
+
+    /// <summary>True when iOS marked the app as a restore/cloud placeholder (<c>IsPlaceholder</c>).</summary>
+    public bool IsPlaceholder { get; init; }
+
+    /// <summary>True when the app has a cloud icon on the device (offloaded or pending restore placeholder).</summary>
+    public bool IsCloudPlaceholder { get; init; }
+
+    /// <summary>Optional failure reason reported by iOS for a stalled restore placeholder.</summary>
+    public string? PlaceholderFailureReason { get; init; }
 }

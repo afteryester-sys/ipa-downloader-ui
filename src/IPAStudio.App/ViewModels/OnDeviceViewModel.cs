@@ -339,6 +339,73 @@ public sealed partial class CacheGroupItemViewModel : ObservableObject
 }
 
 /// <summary>
+/// UI row wrapper for one offloaded / cloud-placeholder app found on the device.
+/// </summary>
+public sealed partial class CloudAppViewModel : ObservableObject
+{
+    public CloudAppItem Item { get; }
+    public InstalledApp App => Item.DeviceApp;
+
+    public CloudAppViewModel(CloudAppItem item)
+    {
+        Item = item;
+        _isSelected = item.IsUnavailableInAppStore || item.Availability == CloudAppAvailability.CheckFailed;
+    }
+
+    public string Name => App.Name;
+    public string BundleId => App.BundleId;
+    public string? Version => App.Version;
+    public string? StoreAccount => App.StoreAccount;
+    public long? StoreItemId => App.StoreItemId;
+
+    public bool IsUnavailableInAppStore => Item.IsUnavailableInAppStore;
+    public bool IsAvailableInAppStore => Item.Availability == CloudAppAvailability.AvailableInAppStore;
+    public bool IsCheckFailed => Item.Availability == CloudAppAvailability.CheckFailed;
+
+    public string AvailabilityTagText => Item.Availability switch
+    {
+        CloudAppAvailability.UnavailableInAppStore => Loc.Get("L.OnDevice.Cloud.TagUnavailable"),
+        CloudAppAvailability.AvailableInAppStore => Loc.Get("L.OnDevice.Cloud.TagAvailable"),
+        CloudAppAvailability.CheckFailed => Loc.Get("L.OnDevice.Cloud.TagCheckFailed"),
+        _ => "",
+    };
+
+    public string StateTagText => App.IsDemoted
+        ? Loc.Get("L.OnDevice.Cloud.StateDemoted")
+        : Loc.Get("L.OnDevice.Cloud.StatePlaceholder");
+
+    public string Details
+    {
+        get
+        {
+            var parts = new List<string>(4);
+            if (!string.IsNullOrWhiteSpace(Version)) parts.Add(Version!);
+            parts.Add(BundleId);
+            if (StoreItemId is > 0) parts.Add($"ID {StoreItemId}");
+            if (!string.IsNullOrWhiteSpace(StoreAccount)) parts.Add(StoreAccount!);
+            return string.Join(" · ", parts);
+        }
+    }
+
+    [ObservableProperty]
+    private ImageSource? _icon;
+
+    [ObservableProperty]
+    private bool _isSelected;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanUninstall))]
+    private bool _isUninstalling;
+
+    [ObservableProperty]
+    private string? _errorText;
+
+    public bool CanUninstall => !IsUninstalling;
+
+    public AppEntry ToRestoreEntry() => CloudAppService.BuildRestoreEntry(Item);
+}
+
+/// <summary>
 /// "On the device": lists the apps actually installed on the connected device and lets an
 /// app owned by the signed-in Apple ID be saved as an IPA.
 ///
@@ -374,6 +441,7 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
     private readonly OperationService _operations;
 
     private readonly DeviceCacheService _deviceCache;
+    private readonly CloudAppService _cloudAppsService;
 
     private INavigator? _navigator;
 
@@ -442,7 +510,8 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
         DeviceService devices,
         OperationService operations,
         DownloadThrottle throttle,
-        DeviceCacheService deviceCache)
+        DeviceCacheService deviceCache,
+        CloudAppService cloudAppsService)
     {
         _install = install;
         _download = download;
@@ -453,6 +522,7 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
         _operations = operations;
         _throttle = throttle;
         _deviceCache = deviceCache;
+        _cloudAppsService = cloudAppsService;
 
         DestinationFolder = settings.Current.LastOnDeviceFolder
                             ?? settings.Current.LastDirectDownloadFolder
@@ -473,7 +543,53 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
     [ObservableProperty]
     private string _deviceName = "";
 
+    // ─────────────────────── mode switcher (Installed vs Cloud Apps) ───────────────────────
+
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsInstalledTab))]
+    [NotifyPropertyChangedFor(nameof(IsCloudTab))]
+    [NotifyPropertyChangedFor(nameof(IsActiveTabBusy))]
+    private int _activeTabIndex;
+
+    public bool IsInstalledTab => ActiveTabIndex == 0;
+    public bool IsCloudTab => ActiveTabIndex == 1;
+    public bool IsActiveTabBusy => IsCloudTab ? IsScanningCloud : IsLoading;
+
+    [RelayCommand]
+    private void SetTab(object? parameter)
+    {
+        var idx = 0;
+        if (parameter is not null)
+        {
+            try { idx = Convert.ToInt32(parameter); }
+            catch { idx = 0; }
+        }
+        ActiveTabIndex = idx == 1 ? 1 : 0;
+    }
+
+    partial void OnActiveTabIndexChanged(int value)
+    {
+        if (TargetDevice is null) return;
+
+        if (value == 1)
+        {
+            if (!string.Equals(TargetDevice.Udid, _cloudLoadedForUdid, StringComparison.OrdinalIgnoreCase) && !IsScanningCloud)
+                _ = ScanCloudAppsAsync();
+        }
+        else
+        {
+            var sameDevice = string.Equals(TargetDevice.Udid, _loadedForUdid, StringComparison.OrdinalIgnoreCase);
+            if (!sameDevice && !IsLoading)
+                _ = LoadAsync();
+        }
+    }
+
+    [RelayCommand]
+    private Task RefreshCurrentTabAsync()
+        => IsCloudTab ? ScanCloudAppsAsync() : LoadAsync();
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsActiveTabBusy))]
     private bool _isLoading;
 
     [ObservableProperty]
@@ -859,6 +975,8 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
             CacheResultText = null;
             CacheProgress = 0;
             RefreshCacheSelectionSummary();
+
+            ResetCloudState();
         }
     }
 
@@ -868,6 +986,19 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
         OnPropertyChanged(nameof(IsSignedIn));
         OnPropertyChanged(nameof(AccountEmail));
         OnPropertyChanged(nameof(CanMinimize));
+        RefreshCloudBannerState();
+
+        if (IsCloudTab)
+        {
+            PruneCompletedCloudRestoreApps();
+
+            var sameCloudDevice = TargetDevice is not null
+                && string.Equals(TargetDevice.Udid, _cloudLoadedForUdid, StringComparison.OrdinalIgnoreCase);
+
+            if (!sameCloudDevice && !IsScanningCloud)
+                _ = ScanCloudAppsAsync();
+            return;
+        }
 
         // Coming back to a run that is still going must not re-read the device: LoadAsync
         // replaces every row, which would drop the progress bars and the cancel buttons of
@@ -1945,6 +2076,555 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
             row.OnSignInStateChanged(null);
 
         RefreshSelectionState();
+        RefreshCloudBannerState();
+    }
+
+    // ─────────────────────────── cloud / offloaded apps tab ───────────────────────────
+
+    private CancellationTokenSource? _cloudScanCts;
+    private string? _cloudLoadedForUdid;
+    private Operation? _lastCloudRestoreOperation;
+    private string? _lastCloudRestoreDeviceUdid;
+    private readonly List<CloudAppViewModel> _dismissedCloudItems = new();
+
+    public ObservableCollection<CloudAppViewModel> CloudApps { get; } = new();
+    public ObservableCollection<CloudAppViewModel> VisibleCloudApps { get; } = new();
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsActiveTabBusy))]
+    [NotifyPropertyChangedFor(nameof(IsCloudEmpty))]
+    [NotifyPropertyChangedFor(nameof(ShowCloudAllAvailableEmptyHint))]
+    [NotifyPropertyChangedFor(nameof(ShowCloudNoAppsEmptyHint))]
+    [NotifyPropertyChangedFor(nameof(ShowCloudSignInBanner))]
+    [NotifyPropertyChangedFor(nameof(ShowCloudReadyBanner))]
+    [NotifyPropertyChangedFor(nameof(CanSignInAndInstallCloud))]
+    [NotifyPropertyChangedFor(nameof(CloudNonBusyStatusText))]
+    [NotifyCanExecuteChangedFor(nameof(SignInAndInstallCloudCommand))]
+    private bool _isScanningCloud;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CloudNonBusyStatusText))]
+    private string _cloudScanStatusText = "";
+
+    public string? CloudNonBusyStatusText => IsScanningCloud ? null : CloudScanStatusText;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsCloudEmpty))]
+    [NotifyPropertyChangedFor(nameof(ShowCloudAllAvailableEmptyHint))]
+    [NotifyPropertyChangedFor(nameof(ShowCloudNoAppsEmptyHint))]
+    [NotifyPropertyChangedFor(nameof(ShowCloudSignInBanner))]
+    [NotifyPropertyChangedFor(nameof(ShowCloudReadyBanner))]
+    private string? _cloudErrorText;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasOwnerAppleId))]
+    [NotifyPropertyChangedFor(nameof(IsCloudOwnerMismatch))]
+    [NotifyPropertyChangedFor(nameof(ShowCloudSignInBanner))]
+    [NotifyPropertyChangedFor(nameof(ShowCloudReadyBanner))]
+    [NotifyPropertyChangedFor(nameof(CloudOwnerHeadline))]
+    [NotifyPropertyChangedFor(nameof(CloudOwnerHint))]
+    private string? _detectedOwnerAppleId;
+
+    [ObservableProperty]
+    private bool _showAllCloudApps;
+
+    [ObservableProperty]
+    private string _cloudSearchText = "";
+
+    partial void OnShowAllCloudAppsChanged(bool value)
+    {
+        if (!value)
+        {
+            foreach (var row in CloudApps)
+            {
+                if (row.IsAvailableInAppStore)
+                    row.IsSelected = false;
+            }
+        }
+        ApplyCloudFilter();
+    }
+
+    partial void OnCloudSearchTextChanged(string value) => ApplyCloudFilter();
+
+    public int TotalCloudCount => CloudApps.Count;
+    public int UnavailableCloudCount => CloudApps.Count(a => a.IsUnavailableInAppStore);
+    public int DismissedCloudCount => _dismissedCloudItems.Count;
+    public bool HasDismissedCloudApps => DismissedCloudCount > 0;
+
+    public int CloudSelectedCount => VisibleCloudApps.Count(a => a.IsSelected);
+    public bool HasVisibleCloudApps => VisibleCloudApps.Count > 0;
+    public bool CanSignInAndInstallCloud => HasVisibleCloudApps && !IsScanningCloud;
+    public bool HasCloudSelection => CloudSelectedCount > 0;
+    public bool AreAllCloudSelected => VisibleCloudApps.Count > 0 && VisibleCloudApps.All(a => a.IsSelected);
+
+    public string SelectAllCloudLabel =>
+        AreAllCloudSelected ? Loc.Get("L.OnDevice.ClearSelection") : Loc.Get("L.OnDevice.SelectAll");
+
+    public string CloudSummaryText =>
+        Loc.Format("L.OnDevice.Cloud.Summary", TotalCloudCount, UnavailableCloudCount);
+
+    public string CloudDismissedText =>
+        Loc.Format("L.OnDevice.Cloud.DismissedCount", DismissedCloudCount);
+
+    public bool IsCloudEmpty => !IsScanningCloud && VisibleCloudApps.Count == 0 && CloudErrorText is null;
+    public bool ShowCloudAllAvailableEmptyHint => IsCloudEmpty && TotalCloudCount > 0 && !ShowAllCloudApps && UnavailableCloudCount == 0;
+    public bool ShowCloudNoAppsEmptyHint => IsCloudEmpty && TotalCloudCount == 0;
+
+    public bool HasOwnerAppleId => !string.IsNullOrWhiteSpace(DetectedOwnerAppleId);
+
+    public bool IsCloudOwnerMismatch =>
+        IsSignedIn
+        && HasOwnerAppleId
+        && !string.Equals(AccountEmail?.Trim(), DetectedOwnerAppleId?.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    public bool ShowCloudSignInBanner =>
+        !IsScanningCloud
+        && CloudErrorText is null
+        && TotalCloudCount > 0
+        && !ShowCloudAllAvailableEmptyHint
+        && (!IsSignedIn || IsCloudOwnerMismatch);
+
+    public bool ShowCloudReadyBanner =>
+        !IsScanningCloud
+        && CloudErrorText is null
+        && TotalCloudCount > 0
+        && !ShowCloudAllAvailableEmptyHint
+        && IsSignedIn
+        && !IsCloudOwnerMismatch;
+
+    public string CloudOwnerHeadline => HasOwnerAppleId
+        ? Loc.Format("L.OnDevice.Cloud.OwnerFound", DetectedOwnerAppleId!)
+        : Loc.Get("L.OnDevice.Cloud.OwnerUnknown");
+
+    public string CloudOwnerHint =>
+        !IsSignedIn && HasOwnerAppleId ? Loc.Get("L.OnDevice.Cloud.OwnerFoundHint")
+        : !IsSignedIn ? Loc.Get("L.OnDevice.Cloud.OwnerUnknownHint")
+        : Loc.Format("L.OnDevice.Cloud.OwnerMismatchHint", AccountEmail ?? "");
+
+    public string CloudReadyHeadline => !string.IsNullOrWhiteSpace(AccountEmail)
+        ? Loc.Format("L.OnDevice.Cloud.ReadySignedIn", AccountEmail!)
+        : Loc.Get("L.OnDevice.Cloud.Ready");
+
+    public string CloudSignInButtonLabel => CloudSelectedCount > 0
+        ? Loc.Format("L.OnDevice.Cloud.SignInAndInstallCount", CloudSelectedCount)
+        : Loc.Get("L.OnDevice.Cloud.SignInAndInstall");
+
+    public string CloudInstallSelectedLabel => AreAllCloudSelected
+        ? Loc.Format("L.OnDevice.Cloud.InstallAllCount", CloudSelectedCount)
+        : Loc.Format("L.OnDevice.Cloud.InstallSelectedCount", CloudSelectedCount);
+
+    private void ResetCloudState()
+    {
+        _cloudScanCts?.Cancel();
+        _cloudScanCts?.Dispose();
+        _cloudScanCts = null;
+        _cloudLoadedForUdid = null;
+        _dismissedCloudItems.Clear();
+
+        foreach (var stale in CloudApps) stale.PropertyChanged -= OnCloudRowPropertyChanged;
+        CloudApps.Clear();
+        VisibleCloudApps.Clear();
+
+        DetectedOwnerAppleId = null;
+        CloudErrorText = null;
+        CloudScanStatusText = "";
+        CloudSearchText = "";
+        RefreshCloudStateProperties();
+    }
+
+    private void RefreshCloudBannerState()
+    {
+        OnPropertyChanged(nameof(HasOwnerAppleId));
+        OnPropertyChanged(nameof(IsCloudOwnerMismatch));
+        OnPropertyChanged(nameof(ShowCloudSignInBanner));
+        OnPropertyChanged(nameof(ShowCloudReadyBanner));
+        OnPropertyChanged(nameof(CloudOwnerHeadline));
+        OnPropertyChanged(nameof(CloudOwnerHint));
+        OnPropertyChanged(nameof(CloudReadyHeadline));
+        OnPropertyChanged(nameof(CloudSignInButtonLabel));
+        OnPropertyChanged(nameof(CloudInstallSelectedLabel));
+    }
+
+    private void RefreshCloudStateProperties()
+    {
+        OnPropertyChanged(nameof(TotalCloudCount));
+        OnPropertyChanged(nameof(UnavailableCloudCount));
+        OnPropertyChanged(nameof(DismissedCloudCount));
+        OnPropertyChanged(nameof(HasDismissedCloudApps));
+        OnPropertyChanged(nameof(HasVisibleCloudApps));
+        OnPropertyChanged(nameof(CanSignInAndInstallCloud));
+        OnPropertyChanged(nameof(CloudSelectedCount));
+        OnPropertyChanged(nameof(HasCloudSelection));
+        OnPropertyChanged(nameof(AreAllCloudSelected));
+        OnPropertyChanged(nameof(SelectAllCloudLabel));
+        OnPropertyChanged(nameof(CloudSummaryText));
+        OnPropertyChanged(nameof(CloudDismissedText));
+        OnPropertyChanged(nameof(IsCloudEmpty));
+        OnPropertyChanged(nameof(ShowCloudAllAvailableEmptyHint));
+        OnPropertyChanged(nameof(ShowCloudNoAppsEmptyHint));
+        SignInAndInstallCloudCommand.NotifyCanExecuteChanged();
+        InstallSelectedCloudCommand.NotifyCanExecuteChanged();
+        RefreshCloudBannerState();
+    }
+
+    [RelayCommand]
+    private async Task ScanCloudAppsAsync()
+    {
+        if (TargetDevice is null) return;
+
+        _cloudScanCts?.Cancel();
+        _cloudScanCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        _cloudScanCts = cts;
+        var ct = cts.Token;
+
+        IsScanningCloud = true;
+        CloudErrorText = null;
+        CloudScanStatusText = Loc.Get("L.OnDevice.Cloud.StageDevice");
+        _dismissedCloudItems.Clear();
+
+        foreach (var stale in CloudApps) stale.PropertyChanged -= OnCloudRowPropertyChanged;
+        CloudApps.Clear();
+        VisibleCloudApps.Clear();
+        RefreshCloudStateProperties();
+
+        var udid = TargetDevice.Udid;
+        var deviceAppleId = TargetDevice.AppleId;
+        _cloudLoadedForUdid = udid;
+
+        try
+        {
+            var stageProgress = new Progress<string>(key =>
+            {
+                if (!ReferenceEquals(_cloudScanCts, cts)) return;
+                CloudScanStatusText = string.IsNullOrWhiteSpace(key) ? "" : Loc.Get(key);
+            });
+
+            var result = await _cloudAppsService
+                .ScanAsync(udid, deviceAppleId, stageProgress, ct)
+                .ConfigureAwait(true);
+
+            if (ct.IsCancellationRequested || !ReferenceEquals(_cloudScanCts, cts)) return;
+
+            DetectedOwnerAppleId = result.DetectedOwnerAppleId;
+            if (!string.IsNullOrWhiteSpace(result.DetectedOwnerAppleId))
+                _devices.RememberAppleId(udid, result.DetectedOwnerAppleId!);
+
+            foreach (var item in result.CloudApps)
+            {
+                var row = new CloudAppViewModel(item);
+                row.PropertyChanged += OnCloudRowPropertyChanged;
+                CloudApps.Add(row);
+            }
+
+            ApplyCloudFilter();
+
+            if (!result.StoreCheckSucceeded && result.TotalCloudCount > 0)
+            {
+                CloudScanStatusText = Loc.Get("L.OnDevice.Cloud.StoreCheckOffline");
+            }
+            else
+            {
+                CloudScanStatusText = "";
+            }
+
+            await LoadCloudIconsAsync(udid, ct).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            // Superseded by another scan or device switch.
+        }
+        catch (Exception ex)
+        {
+            if (ReferenceEquals(_cloudScanCts, cts))
+            {
+                CloudErrorText = Loc.Get("L.OnDevice.LoadFailed");
+                CloudScanStatusText = "";
+                AppLog.Warn($"Cloud scan failed for {udid}: {ex.Message}");
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(_cloudScanCts, cts))
+            {
+                IsScanningCloud = false;
+                RefreshCloudStateProperties();
+            }
+        }
+    }
+
+    private void OnCloudRowPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(CloudAppViewModel.IsSelected)) return;
+        RefreshCloudStateProperties();
+    }
+
+    private void ApplyCloudFilter()
+    {
+        VisibleCloudApps.Clear();
+        var filtered = CloudAppService.FilterCloudApps(
+            CloudApps.Select(r => r.Item),
+            ShowAllCloudApps,
+            CloudSearchText);
+
+        var byItem = CloudApps.ToDictionary(r => r.Item);
+        foreach (var item in filtered)
+        {
+            if (byItem.TryGetValue(item, out var row))
+                VisibleCloudApps.Add(row);
+        }
+
+        RefreshCloudStateProperties();
+    }
+
+    [RelayCommand]
+    private void ShowAllCloudAppsMode() => ShowAllCloudApps = true;
+
+    [RelayCommand]
+    private void ToggleSelectAllCloud()
+    {
+        var select = !AreAllCloudSelected;
+        foreach (var app in VisibleCloudApps.ToList())
+            app.IsSelected = select;
+
+        RefreshCloudStateProperties();
+    }
+
+    [RelayCommand]
+    private void RemoveFromCloudList(CloudAppViewModel? item)
+    {
+        if (item is null) return;
+
+        item.PropertyChanged -= OnCloudRowPropertyChanged;
+        _dismissedCloudItems.Add(item);
+        CloudApps.Remove(item);
+        VisibleCloudApps.Remove(item);
+        RefreshCloudStateProperties();
+    }
+
+    [RelayCommand]
+    private void RestoreDismissedCloud()
+    {
+        if (_dismissedCloudItems.Count == 0) return;
+
+        foreach (var item in _dismissedCloudItems)
+        {
+            item.PropertyChanged -= OnCloudRowPropertyChanged;
+            item.PropertyChanged += OnCloudRowPropertyChanged;
+            if (!CloudApps.Contains(item))
+                CloudApps.Add(item);
+        }
+        _dismissedCloudItems.Clear();
+        ApplyCloudFilter();
+    }
+
+    [RelayCommand]
+    private async Task UninstallCloudAppAsync(CloudAppViewModel? item)
+    {
+        if (item is null || TargetDevice is null || !item.CanUninstall) return;
+
+        var confirmed = ModernDialog.Confirm(
+            Loc.Format("L.OnDevice.UninstallConfirmBody", item.Name, item.BundleId, DeviceName),
+            Loc.Get("L.OnDevice.UninstallConfirmTitle"),
+            ModernDialogType.Danger,
+            isDestructive: true);
+        if (!confirmed) return;
+
+        item.IsUninstalling = true;
+        item.ErrorText = null;
+
+        try
+        {
+            var result = await _install.UninstallAsync(TargetDevice.Udid, item.BundleId).ConfigureAwait(true);
+            if (result.Success)
+            {
+                item.PropertyChanged -= OnCloudRowPropertyChanged;
+                CloudApps.Remove(item);
+                VisibleCloudApps.Remove(item);
+
+                if (string.Equals(TargetDevice.Udid, _loadedForUdid, StringComparison.OrdinalIgnoreCase))
+                {
+                    var installedMatch = Apps.FirstOrDefault(a =>
+                        string.Equals(a.BundleId, item.BundleId, StringComparison.OrdinalIgnoreCase));
+                    if (installedMatch is not null)
+                    {
+                        installedMatch.PropertyChanged -= OnRowPropertyChanged;
+                        Apps.Remove(installedMatch);
+                        ApplyFilter();
+                        RefreshSelectionState();
+                        OnPropertyChanged(nameof(IsEmpty));
+                    }
+                }
+
+                RefreshCloudStateProperties();
+                var msg = Loc.Format("L.OnDevice.Uninstalled", item.Name);
+                NotifyToast(Loc.Get("L.OnDevice.Title"), msg, "✓");
+
+                if (App.Services?.GetService(typeof(StatisticsService)) is StatisticsService stats)
+                {
+                    stats.RecordDeviceAction(
+                        TargetDevice.Udid,
+                        TargetDevice.Model,
+                        "Uninstall",
+                        $"Удалено приложение: {item.Name}",
+                        item.BundleId,
+                        new[] { item.Name },
+                        succeeded: true);
+                }
+            }
+            else
+            {
+                item.ErrorText = result.Error ?? Loc.Get("L.OnDevice.UninstallFailed");
+                NotifyToast(Loc.Get("L.OnDevice.Title"), item.ErrorText, "✕");
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn($"Cloud uninstall '{item.BundleId}' failed: {ex.Message}");
+            item.ErrorText = Loc.Get("L.OnDevice.UninstallFailed");
+            NotifyToast(Loc.Get("L.OnDevice.Title"), item.ErrorText, "✕");
+        }
+        finally
+        {
+            item.IsUninstalling = false;
+        }
+    }
+
+    private List<AppEntry> BuildCloudRestoreEntries()
+    {
+        var chosen = VisibleCloudApps.Where(a => a.IsSelected).ToList();
+        if (chosen.Count == 0)
+            chosen = VisibleCloudApps.ToList();
+
+        var udid = TargetDevice?.Udid;
+        var entries = new List<AppEntry>(chosen.Count);
+        foreach (var row in chosen)
+        {
+            var entry = row.ToRestoreEntry();
+            if (entry.CachedIconPath is null && !string.IsNullOrWhiteSpace(udid))
+                entry.CachedIconPath = _install.GetCachedDeviceIconPath(udid, row.BundleId);
+            entries.Add(entry);
+        }
+        return entries;
+    }
+
+    [RelayCommand(CanExecute = nameof(CanSignInAndInstallCloud))]
+    private void SignInAndInstallCloud()
+    {
+        if (TargetDevice is null) return;
+
+        var entries = BuildCloudRestoreEntries();
+        if (entries.Count == 0) return;
+
+        _navigator?.GoToLoginForCloudRestore(
+            new CloudRestoreRequest(TargetDevice, DetectedOwnerAppleId, entries));
+    }
+
+    [RelayCommand(CanExecute = nameof(HasCloudSelection))]
+    private void InstallSelectedCloud()
+    {
+        if (TargetDevice is null) return;
+
+        var entries = BuildCloudRestoreEntries();
+        if (entries.Count == 0) return;
+
+        if (!_auth.IsAuthenticated)
+        {
+            SignInAndInstallCloud();
+            return;
+        }
+
+        StartCloudRestoreOperation(TargetDevice, entries);
+    }
+
+    /// <summary>
+    /// Starts a standard install queue operation for the given cloud apps on
+    /// <paramref name="device"/> so progress, cancellation, minimizing, and the
+    /// corner operations circle behave identically to every other install run.
+    /// </summary>
+    public void StartCloudRestoreOperation(Device device, IReadOnlyList<AppEntry> entries)
+    {
+        if (entries.Count == 0) return;
+
+        AppLog.Info($"Cloud restore: queuing {entries.Count} app(s) for {device.Name}");
+
+        var operation = _operations.StartQueueOperation(
+            OperationKind.Install,
+            Page.OnDevice,
+            Loc.Get("L.OnDevice.Cloud.OpTitle"),
+            device.Name,
+            device,
+            q => q.Build(entries, device));
+
+        _lastCloudRestoreOperation = operation;
+        _lastCloudRestoreDeviceUdid = device.Udid;
+
+        _navigator?.GoToOperation(operation);
+    }
+
+    private void PruneCompletedCloudRestoreApps()
+    {
+        if (_lastCloudRestoreOperation?.Queue is not { } queue ||
+            TargetDevice is null ||
+            !string.Equals(TargetDevice.Udid, _lastCloudRestoreDeviceUdid, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        var doneBundles = queue.Items
+            .Where(i => i.Stage == QueueStage.Done && !string.IsNullOrWhiteSpace(i.App.BundleId))
+            .Select(i => i.App.BundleId!)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        if (doneBundles.Count == 0) return;
+
+        var removed = false;
+        foreach (var row in CloudApps.Where(r => doneBundles.Contains(r.BundleId)).ToList())
+        {
+            row.PropertyChanged -= OnCloudRowPropertyChanged;
+            CloudApps.Remove(row);
+            VisibleCloudApps.Remove(row);
+            removed = true;
+        }
+
+        if (removed)
+            RefreshCloudStateProperties();
+    }
+
+    private async Task LoadCloudIconsAsync(string udid, CancellationToken ct)
+    {
+        var rows = CloudApps.ToList();
+        if (rows.Count == 0) return;
+
+        Dictionary<string, byte[]> icons;
+        try
+        {
+            icons = await _install
+                .GetAppIconsAsync(udid, rows.Select(r => r.BundleId).ToList(), ct)
+                .ConfigureAwait(true);
+        }
+        catch (OperationCanceledException) { throw; }
+        catch { return; }
+
+        foreach (var row in rows)
+        {
+            if (ct.IsCancellationRequested) return;
+            if (!icons.TryGetValue(row.BundleId, out var png)) continue;
+
+            try
+            {
+                var image = new BitmapImage();
+                using (var stream = new MemoryStream(png))
+                {
+                    image.BeginInit();
+                    image.CacheOption = BitmapCacheOption.OnLoad;
+                    image.DecodePixelWidth = 80;
+                    image.StreamSource = stream;
+                    image.EndInit();
+                }
+                image.Freeze();
+                row.Icon = image;
+            }
+            catch { /* keep letter tile fallback */ }
+        }
     }
 
     /// <summary>

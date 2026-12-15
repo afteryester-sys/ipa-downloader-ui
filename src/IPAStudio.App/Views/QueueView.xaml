@@ -212,15 +212,104 @@
                                                    Foreground="{StaticResource Brush.Danger}" TextWrapping="Wrap"
                                                    Margin="0,4,0,0"
                                                    Visibility="{Binding ErrorMessage, Converter={StaticResource NullToCollapsed}}" />
+
+                                        <!-- Suggested catalog replacements when Apple refuses the original -->
+                                        <StackPanel Margin="0,8,0,0"
+                                                    Visibility="{Binding HasCatalogSuggestions, Converter={StaticResource BoolToVis}}">
+                                            <TextBlock Text="{DynamicResource L.Queue.CatalogSuggestions}"
+                                                       Style="{StaticResource Text.Caption}" FontSize="11.5"
+                                                       Margin="0,0,0,4" />
+                                            <ItemsControl ItemsSource="{Binding CatalogSuggestions}">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <WrapPanel Orientation="Horizontal" />
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Button Style="{StaticResource Button.Secondary}"
+                                                                Padding="9,4" Margin="0,0,6,4" FontSize="11.5"
+                                                                Command="{Binding PickCommand}">
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                                                                <TextBlock Text="{Binding Details}"
+                                                                           Foreground="{DynamicResource Brush.TextMuted}"
+                                                                           FontSize="10.5" Margin="6,0,0,0"
+                                                                           VerticalAlignment="Center" />
+                                                            </StackPanel>
+                                                        </Button>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+
+                                        <!-- Manual full catalog replacement picker -->
+                                        <Border Margin="0,8,0,0" Padding="10" CornerRadius="8"
+                                                Background="{DynamicResource Brush.Surface}"
+                                                BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1"
+                                                Visibility="{Binding IsCatalogPickerOpen, Converter={StaticResource BoolToVis}}">
+                                            <StackPanel>
+                                                <Grid Margin="0,0,0,6">
+                                                    <TextBox Style="{StaticResource Input.TextBox}" Padding="10,7" FontSize="12.5"
+                                                             Text="{Binding CatalogSearchText, UpdateSourceTrigger=PropertyChanged}" />
+                                                    <TextBlock Text="{DynamicResource L.Queue.CatalogSearchPlaceholder}"
+                                                               IsHitTestVisible="False"
+                                                               Foreground="{DynamicResource Brush.TextMuted}"
+                                                               FontSize="12.5" Margin="12,0,0,0" VerticalAlignment="Center">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding CatalogSearchText}" Value="">
+                                                                        <Setter Property="Visibility" Value="Visible" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                </Grid>
+                                                <TextBlock Text="{DynamicResource L.Queue.CatalogNoResults}"
+                                                           Style="{StaticResource Text.Caption}" FontSize="11.5"
+                                                           Margin="4,4,4,2"
+                                                           Visibility="{Binding HasNoCatalogSearchResults, Converter={StaticResource BoolToVis}}" />
+                                                <ScrollViewer MaxHeight="160" VerticalScrollBarVisibility="Auto">
+                                                    <ItemsControl ItemsSource="{Binding CatalogSearchResults}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <Button Style="{StaticResource Button.Ghost}"
+                                                                        HorizontalContentAlignment="Left"
+                                                                        Padding="8,5" Margin="0,1"
+                                                                        Command="{Binding PickCommand}">
+                                                                    <StackPanel Orientation="Horizontal">
+                                                                        <TextBlock Text="{Binding Name}" Style="{StaticResource Text.Body}"
+                                                                                   FontSize="12.5" />
+                                                                        <TextBlock Text="{Binding Details}" Style="{StaticResource Text.Caption}"
+                                                                                   FontSize="11" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                                                    </StackPanel>
+                                                                </Button>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </ScrollViewer>
+                                            </StackPanel>
+                                        </Border>
                                     </StackPanel>
 
-                                    <!-- Retry button for failed items -->
-                                    <Button Grid.Column="2" Content="{DynamicResource L.Retry}"
-                                            Style="{StaticResource Button.Secondary}" VerticalAlignment="Center"
-                                            Margin="12,0,0,0"
-                                            Visibility="{Binding IsFailed, Converter={StaticResource BoolToVis}}"
-                                            Command="{Binding DataContext.RetryItemCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                            CommandParameter="{Binding}" />
+                                    <!-- Actions for failed items: Pick replacement from Catalog + Retry -->
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center"
+                                                Margin="12,0,0,0">
+                                        <Button Content="{DynamicResource L.Queue.PickCatalogReplacement}"
+                                                Style="{StaticResource Button.Secondary}"
+                                                Margin="0,0,8,0"
+                                                Visibility="{Binding CanOfferCatalogReplacement, Converter={StaticResource BoolToVis}}"
+                                                Command="{Binding DataContext.ToggleCatalogPickerCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}" />
+                                        <Button Content="{DynamicResource L.Retry}"
+                                                Style="{StaticResource Button.Secondary}"
+                                                Visibility="{Binding IsFailed, Converter={StaticResource BoolToVis}}"
+                                                Command="{Binding DataContext.RetryItemCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}" />
+                                    </StackPanel>
                                 </Grid>
                             </Border>
                         </DataTemplate>

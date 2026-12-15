@@ -11,9 +11,32 @@ using IPAStudio.Core.Services;
 
 namespace IPAStudio.App.ViewModels;
 
+/// <summary>
+/// One catalog app offered as a manual replacement for a queue item that Apple's
+/// server refused to download.
+/// </summary>
+public sealed class QueueCatalogOptionViewModel
+{
+    public QueueCatalogOptionViewModel(AppEntry entry, IRelayCommand pickCommand)
+    {
+        Entry = entry;
+        PickCommand = pickCommand;
+    }
+
+    public AppEntry Entry { get; }
+    public IRelayCommand PickCommand { get; }
+    public string Name => Entry.Name;
+    public string Details => Entry.AppStoreId.ToString();
+}
+
 /// <summary>Observable wrapper around a <see cref="QueueItem"/> for the queue page.</summary>
 public sealed partial class QueueItemViewModel : ObservableObject
 {
+    private readonly CatalogService? _catalog;
+    private readonly Func<QueueItemViewModel, AppEntry, Task>? _onPickReplacement;
+    private IReadOnlyList<AppEntry>? _allCatalogEntries;
+    private bool _suggestionsLoaded;
+
     public QueueItem Item { get; }
 
     [ObservableProperty]
@@ -30,6 +53,16 @@ public sealed partial class QueueItemViewModel : ObservableObject
 
     [ObservableProperty]
     private string _speedText = "";
+
+    [ObservableProperty]
+    private bool _isCatalogPickerOpen;
+
+    [ObservableProperty]
+    private string _catalogSearchText = "";
+
+    public ObservableCollection<QueueCatalogOptionViewModel> CatalogSuggestions { get; } = new();
+    public ObservableCollection<QueueCatalogOptionViewModel> CatalogSearchResults { get; } = new();
+    public bool HasNoCatalogSearchResults => IsCatalogPickerOpen && CatalogSearchResults.Count == 0;
 
     public string Name => Item.App.Name;
     public string? CachedIconPath => Item.App.CachedIconPath;
@@ -67,10 +100,17 @@ public sealed partial class QueueItemViewModel : ObservableObject
     public bool IsDone => Stage == QueueStage.Done;
     public bool IsFailed => Stage is QueueStage.Failed or QueueStage.Cancelled;
     public bool IsPending => Stage == QueueStage.Pending;
+    public bool CanOfferCatalogReplacement => Stage == QueueStage.Failed && !Item.IsDirectIpaInstall && _catalog is not null;
+    public bool HasCatalogSuggestions => CanOfferCatalogReplacement && CatalogSuggestions.Count > 0;
 
-    public QueueItemViewModel(QueueItem item)
+    public QueueItemViewModel(
+        QueueItem item,
+        CatalogService? catalog = null,
+        Func<QueueItemViewModel, AppEntry, Task>? onPickReplacement = null)
     {
         Item = item;
+        _catalog = catalog;
+        _onPickReplacement = onPickReplacement;
         Sync();
     }
 
@@ -91,11 +131,96 @@ public sealed partial class QueueItemViewModel : ObservableObject
             ? FormatSpeed(Item.DownloadSpeedBps)
             : "";
 
+        if (Stage != QueueStage.Failed)
+        {
+            _suggestionsLoaded = false;
+            IsCatalogPickerOpen = false;
+            if (CatalogSuggestions.Count > 0) CatalogSuggestions.Clear();
+        }
+        else if (CanOfferCatalogReplacement && !_suggestionsLoaded)
+        {
+            _suggestionsLoaded = true;
+            PopulateCatalogSuggestions();
+        }
+
+        OnPropertyChanged(nameof(Name));
+        OnPropertyChanged(nameof(CachedIconPath));
         OnPropertyChanged(nameof(IsActive));
         OnPropertyChanged(nameof(IsIndeterminate));
         OnPropertyChanged(nameof(IsDone));
         OnPropertyChanged(nameof(IsFailed));
         OnPropertyChanged(nameof(IsPending));
+        OnPropertyChanged(nameof(CanOfferCatalogReplacement));
+        OnPropertyChanged(nameof(HasCatalogSuggestions));
+    }
+
+    private void PopulateCatalogSuggestions()
+    {
+        CatalogSuggestions.Clear();
+        if (_catalog is null || _onPickReplacement is null) return;
+
+        var candidates = _catalog.FindLocalCandidatesByName(Item.App.Name, limit: 6);
+        foreach (var entry in candidates)
+        {
+            var captured = entry;
+            CatalogSuggestions.Add(new QueueCatalogOptionViewModel(
+                captured,
+                new AsyncRelayCommand(() => _onPickReplacement(this, captured))));
+        }
+        OnPropertyChanged(nameof(HasCatalogSuggestions));
+    }
+
+    public void ToggleCatalogPicker()
+    {
+        IsCatalogPickerOpen = !IsCatalogPickerOpen;
+        if (IsCatalogPickerOpen)
+        {
+            if (string.IsNullOrWhiteSpace(CatalogSearchText))
+                CatalogSearchText = "";
+            RefreshCatalogSearch();
+        }
+        OnPropertyChanged(nameof(HasNoCatalogSearchResults));
+    }
+
+    partial void OnCatalogSearchTextChanged(string value) => RefreshCatalogSearch();
+
+    private void RefreshCatalogSearch()
+    {
+        CatalogSearchResults.Clear();
+        if (_catalog is null || _onPickReplacement is null || !IsCatalogPickerOpen)
+        {
+            OnPropertyChanged(nameof(HasNoCatalogSearchResults));
+            return;
+        }
+
+        if (_allCatalogEntries is null)
+        {
+            _allCatalogEntries = _catalog.LoadCatalog();
+            _catalog.AttachCachedIcons(_allCatalogEntries);
+            _ = _catalog.ApplyCachedMetadataAsync(_allCatalogEntries);
+        }
+
+        var needle = CatalogSearchText.Trim();
+
+        var matches = needle.Length == 0
+            ? _allCatalogEntries.Take(25)
+            : _allCatalogEntries
+                .Where(e =>
+                    e.Name.Contains(needle, StringComparison.CurrentCultureIgnoreCase) ||
+                    e.AppStoreId.ToString().Contains(needle, StringComparison.OrdinalIgnoreCase) ||
+                    (!string.IsNullOrWhiteSpace(e.BundleId) &&
+                     e.BundleId.Contains(needle, StringComparison.OrdinalIgnoreCase)))
+                .Take(30);
+
+        foreach (var entry in matches)
+        {
+            var captured = entry;
+            CatalogSearchResults.Add(new QueueCatalogOptionViewModel(
+                captured,
+                new AsyncRelayCommand(() => _onPickReplacement(this, captured))));
+        }
+
+        OnPropertyChanged(nameof(HasNoCatalogSearchResults));
     }
 
     private static string FormatSpeed(double bps)
@@ -120,6 +245,7 @@ public sealed partial class QueueViewModel : ObservableObject, IPageAware
     private readonly AuthService _auth;
     private readonly OperationService _operations;
     private readonly StatisticsService _stats;
+    private readonly CatalogService _catalog;
     private INavigator? _navigator;
 
     /// <summary>
@@ -167,11 +293,16 @@ public sealed partial class QueueViewModel : ObservableObject, IPageAware
     public bool HasCounter => Items.Count > 0;
     public string ProgressCounterText => $"{DoneCount}/{Items.Count}";
 
-    public QueueViewModel(AuthService auth, OperationService operations, StatisticsService stats)
+    public QueueViewModel(
+        AuthService auth,
+        OperationService operations,
+        StatisticsService stats,
+        CatalogService catalog)
     {
         _auth = auth;
         _operations = operations;
         _stats = stats;
+        _catalog = catalog;
     }
 
     /// <summary>
@@ -228,7 +359,7 @@ public sealed partial class QueueViewModel : ObservableObject, IPageAware
 
         foreach (var item in _queue.Items)
         {
-            var row = new QueueItemViewModel(item);
+            var row = new QueueItemViewModel(item, _catalog, PickCatalogReplacementAsync);
             Items.Add(row);
             _rows[item] = row;
         }
@@ -352,30 +483,7 @@ public sealed partial class QueueViewModel : ObservableObject, IPageAware
                 }
             }
 
-            string finishText;
-            var singleApp = queue.Items.FirstOrDefault(a => a.Stage is QueueStage.Done);
-            var singleName = singleApp?.App.Name;
-
-            if (operation?.Kind == OperationKind.Transfer)
-            {
-                finishText = failed > 0
-                    ? string.Format(Loc.Get("L.Ops.Detail.TransferFailedCount"), succeeded, failed)
-                    : succeeded == 1
-                        ? (!string.IsNullOrWhiteSpace(singleName)
-                            ? string.Format(Loc.Get("L.Ops.Detail.TransferFinishedNamed"), singleName)
-                            : Loc.Get("L.Ops.Detail.TransferFinishedSingle"))
-                        : string.Format(Loc.Get("L.Ops.Detail.TransferFinishedCount"), succeeded);
-            }
-            else
-            {
-                finishText = failed > 0
-                    ? string.Format(Loc.Get("L.Ops.Detail.InstallFailedCount"), succeeded, failed)
-                    : succeeded == 1
-                        ? (!string.IsNullOrWhiteSpace(singleName)
-                            ? string.Format(Loc.Get("L.Ops.Detail.InstallFinishedNamed"), singleName)
-                            : Loc.Get("L.Ops.Detail.InstallFinishedSingle"))
-                        : string.Format(Loc.Get("L.Ops.Detail.InstallFinishedCount"), succeeded);
-            }
+            var finishText = BuildFinishText(queue, operation, succeeded, failed);
 
             operation?.Finish(
                 failed > 0 ? OperationState.Failed : OperationState.Done,
@@ -531,13 +639,113 @@ public sealed partial class QueueViewModel : ObservableObject, IPageAware
     private void Cancel() => _queue?.Cancel();
 
     [RelayCommand]
-    private async Task RetryItemAsync(QueueItemViewModel item)
+    private void ToggleCatalogPicker(QueueItemViewModel? item)
+    {
+        item?.ToggleCatalogPicker();
+    }
+
+    private async Task PickCatalogReplacementAsync(QueueItemViewModel item, AppEntry chosen)
     {
         if (_queue is null) return;
 
+        var replacement = new AppEntry
+        {
+            Name = chosen.Name,
+            AppStoreId = chosen.AppStoreId,
+            BundleId = chosen.BundleId,
+            LatestVersion = chosen.LatestVersion,
+            IconUrl = chosen.IconUrl,
+            IconUrlLarge = chosen.IconUrlLarge,
+            CachedIconPath = chosen.CachedIconPath,
+            Developer = chosen.Developer,
+            Category = chosen.Category,
+            FileSizeBytes = chosen.FileSizeBytes,
+            MinimumOsVersion = chosen.MinimumOsVersion,
+        };
+        _catalog.AttachCachedIcons(new[] { replacement });
+
+        item.Item.App = replacement;
+        item.IsCatalogPickerOpen = false;
+        item.CatalogSuggestions.Clear();
+        item.Sync();
+
+        await RetryItemAsync(item);
+    }
+
+    private static string BuildFinishText(QueueService queue, Operation? operation, int succeeded, int failed)
+    {
+        var singleApp = queue.Items.FirstOrDefault(a => a.Stage is QueueStage.Done);
+        var singleName = singleApp?.App.Name;
+
+        if (operation?.Kind == OperationKind.Transfer)
+        {
+            return failed > 0
+                ? string.Format(Loc.Get("L.Ops.Detail.TransferFailedCount"), succeeded, failed)
+                : succeeded == 1
+                    ? (!string.IsNullOrWhiteSpace(singleName)
+                        ? string.Format(Loc.Get("L.Ops.Detail.TransferFinishedNamed"), singleName)
+                        : Loc.Get("L.Ops.Detail.TransferFinishedSingle"))
+                    : string.Format(Loc.Get("L.Ops.Detail.TransferFinishedCount"), succeeded);
+        }
+
+        return failed > 0
+            ? string.Format(Loc.Get("L.Ops.Detail.InstallFailedCount"), succeeded, failed)
+            : succeeded == 1
+                ? (!string.IsNullOrWhiteSpace(singleName)
+                    ? string.Format(Loc.Get("L.Ops.Detail.InstallFinishedNamed"), singleName)
+                    : Loc.Get("L.Ops.Detail.InstallFinishedSingle"))
+                : string.Format(Loc.Get("L.Ops.Detail.InstallFinishedCount"), succeeded);
+    }
+
+    [RelayCommand]
+    private async Task RetryItemAsync(QueueItemViewModel item)
+    {
+        var queue = _queue;
+        var operation = _operation;
+        if (queue is null) return;
+
+        var queueAlreadyIdle = !queue.IsRunning;
+        if (queueAlreadyIdle)
+            operation?.Reopen();
+
         IsRunning = true;
         StartFlushing();
-        await _queue.RetryAsync(item.Item);
+        await queue.RetryAsync(item.Item);
+
+        if (queueAlreadyIdle && item.Item.Stage is QueueStage.Done or QueueStage.Failed)
+        {
+            var succeeded = item.Item.Stage == QueueStage.Done;
+            var method = operation?.Kind == OperationKind.Transfer
+                ? "Transfer"
+                : (item.Item.IsDirectIpaInstall ? "File" : "Catalog");
+            _stats.RecordAppInstall(
+                item.Item.App.Name,
+                item.Item.App.BundleId ?? "",
+                item.Item.App.LatestVersion ?? "",
+                item.Item.TargetDevice.Name,
+                item.Item.TargetDevice.Udid,
+                method,
+                succeeded: succeeded);
+        }
+
+        if (!queue.IsRunning && operation is { IsRunning: true })
+        {
+            var totalSucceeded = queue.Items.Count(i => i.Stage == QueueStage.Done);
+            var totalFailed = queue.Items.Count(i => i.Stage == QueueStage.Failed);
+            var anyCancelled = item.Item.Stage == QueueStage.Cancelled;
+
+            if (anyCancelled && totalSucceeded == 0 && totalFailed == 0)
+            {
+                operation.Finish(OperationState.Cancelled);
+            }
+            else
+            {
+                var detail = BuildFinishText(queue, operation, totalSucceeded, totalFailed);
+                operation.Finish(
+                    totalFailed > 0 ? OperationState.Failed : OperationState.Done,
+                    detail);
+            }
+        }
     }
 
     /// <summary>Whether the page can be left with the work still going.</summary>
@@ -558,7 +766,15 @@ public sealed partial class QueueViewModel : ObservableObject, IPageAware
     private bool CanGoBack() => !IsRunning;
 
     [RelayCommand(CanExecute = nameof(CanGoBack))]
-    private void BackToApps() => _navigator?.GoTo(Page.AppPicker);
+    private void BackToApps()
+    {
+        if (_operation?.ReturnPage == Page.OnDevice && _operation.ReturnDevice is not null)
+        {
+            _navigator?.GoToOnDevice(_operation.ReturnDevice);
+            return;
+        }
+        _navigator?.GoTo(Page.AppPicker);
+    }
 
     [RelayCommand(CanExecute = nameof(CanGoBack))]
     private void BackToDevices() => _navigator?.GoTo(Page.Devices);

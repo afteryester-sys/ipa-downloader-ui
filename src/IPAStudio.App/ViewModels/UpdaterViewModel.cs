@@ -31,6 +31,9 @@ public sealed partial class UpdaterViewModel : ObservableObject
     /// <summary>Raised whenever an update finishes downloading and is ready to install.</summary>
     public event Action? UpdateDownloaded;
 
+    /// <summary>Raised when automatic installation is scheduled or deferred until active tasks finish.</summary>
+    public event Action<string>? AutoInstallNotice;
+
     /// <summary>
     /// Last measurement. Reused by "Clear cache" so the amount shown in the
     /// confirmation is exactly what gets deleted, and dropped afterwards.
@@ -145,6 +148,20 @@ public sealed partial class UpdaterViewModel : ObservableObject
         var v = _updates.CurrentVersion;
         VersionText = $"{v.Major}.{v.Minor}.{v.Build}";
 
+        _settings.Changed += (_, _) =>
+        {
+            OnPropertyChanged(nameof(AutoInstallUpdates));
+            if (_settings.Current.AutoInstallUpdates)
+            {
+                if (UpdateReady) ScheduleAutoInstallIfEnabled();
+                else if (UpdateAvailable && !IsBusy) _ = DownloadAsync();
+            }
+            else
+            {
+                CancelScheduledAutoInstall();
+            }
+        };
+
         RollbackReleases.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasRollbackReleases));
         CacheGroups.CollectionChanged += (_, _) =>
         {
@@ -219,6 +236,31 @@ public sealed partial class UpdaterViewModel : ObservableObject
     // long as nobody thought to look. The timer runs the same check quietly instead.
 
     private System.Windows.Threading.DispatcherTimer? _autoCheckTimer;
+    private System.Windows.Threading.DispatcherTimer? _autoInstallCountdownTimer;
+    private System.Windows.Threading.DispatcherTimer? _autoInstallIdlePollTimer;
+    private bool _notifiedWaitingForIdle;
+
+    public bool AutoInstallUpdates
+    {
+        get => _settings.Current.AutoInstallUpdates;
+        set
+        {
+            if (_settings.Current.AutoInstallUpdates == value) return;
+            _settings.Current.AutoInstallUpdates = value;
+            if (value) _settings.Current.AutoDownloadUpdates = true;
+            _settings.Save();
+            OnPropertyChanged();
+            if (value)
+            {
+                if (UpdateReady) ScheduleAutoInstallIfEnabled();
+                else if (UpdateAvailable && !IsBusy) _ = DownloadAsync();
+            }
+            else
+            {
+                CancelScheduledAutoInstall();
+            }
+        }
+    }
 
     /// <summary>Every 15 minutes so newly published releases are discovered promptly.</summary>
     private static readonly TimeSpan AutoCheckInterval = TimeSpan.FromMinutes(15);
@@ -267,7 +309,14 @@ public sealed partial class UpdaterViewModel : ObservableObject
     {
         // Anything the user started owns the status text; an already-downloaded update is
         // waiting to be installed, and the dot has nothing left to say.
-        if (IsBusy || UpdateReady || UpdateAvailable) return true;
+        if (IsBusy || UpdateReady) return true;
+
+        if (UpdateAvailable)
+        {
+            if (_settings.Current.AutoInstallUpdates || _settings.Current.AutoDownloadUpdates)
+                _ = DownloadAsync();
+            return true;
+        }
 
         // Not while the menu is open: text changing under the pointer reads as a glitch,
         // and the Check button is right there for anyone who wants an answer now.
@@ -289,7 +338,7 @@ public sealed partial class UpdaterViewModel : ObservableObject
             AppLog.Info($"Automatic check found update {latest.Major}.{latest.Minor}.{latest.Build}.");
             UpdateFound?.Invoke(latest);
 
-            if (_settings.Current.AutoDownloadUpdates && !IsBusy && !UpdateReady)
+            if ((_settings.Current.AutoInstallUpdates || _settings.Current.AutoDownloadUpdates) && !IsBusy && !UpdateReady)
             {
                 _ = DownloadAsync();
             }
@@ -405,6 +454,8 @@ public sealed partial class UpdaterViewModel : ObservableObject
                 StatusText = string.Format(Str("L.Update.Available"),
                     $"{latest.Major}.{latest.Minor}.{latest.Build}");
                 UpdateFound?.Invoke(latest);
+                if (_settings.Current.AutoInstallUpdates && !UpdateReady)
+                    _ = DownloadAsync();
             }
             else if (_updates.State == UpdateState.UpToDate)
             {
@@ -453,7 +504,10 @@ public sealed partial class UpdaterViewModel : ObservableObject
                 UpdateReady = true;
                 UpdateAvailable = false;
                 StatusText = Str("L.Update.Ready");
-                UpdateDownloaded?.Invoke();
+                if (_settings.Current.AutoInstallUpdates)
+                    ScheduleAutoInstallIfEnabled();
+                else
+                    UpdateDownloaded?.Invoke();
             }
             else if (_updates.State == UpdateState.Failed)
             {
@@ -492,10 +546,107 @@ public sealed partial class UpdaterViewModel : ObservableObject
     [RelayCommand]
     private void Install()
     {
+        CancelScheduledAutoInstall();
         if (_updates.LaunchInstaller())
             Application.Current.Shutdown();
         else
             _updates.OpenReleasesPage();
+    }
+
+    private void ScheduleAutoInstallIfEnabled()
+    {
+        if (!_settings.Current.AutoInstallUpdates || !UpdateReady || _autoInstallCountdownTimer is not null)
+            return;
+
+        if (_operations.HasRunning)
+        {
+            StatusText = Str("L.Update.WaitingForIdle");
+            if (!_notifiedWaitingForIdle)
+            {
+                _notifiedWaitingForIdle = true;
+                AutoInstallNotice?.Invoke(StatusText);
+            }
+
+            if (_autoInstallIdlePollTimer is null)
+            {
+                _autoInstallIdlePollTimer = new System.Windows.Threading.DispatcherTimer(
+                    System.Windows.Threading.DispatcherPriority.Background)
+                {
+                    Interval = TimeSpan.FromSeconds(3),
+                };
+                _autoInstallIdlePollTimer.Tick += (_, _) =>
+                {
+                    if (!_settings.Current.AutoInstallUpdates || !UpdateReady)
+                    {
+                        CancelScheduledAutoInstall();
+                        return;
+                    }
+                    if (!_operations.HasRunning)
+                    {
+                        _autoInstallIdlePollTimer?.Stop();
+                        _autoInstallIdlePollTimer = null;
+                        ScheduleAutoInstallIfEnabled();
+                    }
+                };
+                _autoInstallIdlePollTimer.Start();
+            }
+            return;
+        }
+
+        _autoInstallIdlePollTimer?.Stop();
+        _autoInstallIdlePollTimer = null;
+        _notifiedWaitingForIdle = false;
+
+        StatusText = Str("L.Update.AutoInstallingSoon");
+        AutoInstallNotice?.Invoke(StatusText);
+
+        _autoInstallCountdownTimer = new System.Windows.Threading.DispatcherTimer(
+            System.Windows.Threading.DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromSeconds(5),
+        };
+        _autoInstallCountdownTimer.Tick += (_, _) =>
+        {
+            _autoInstallCountdownTimer?.Stop();
+            _autoInstallCountdownTimer = null;
+
+            if (!_settings.Current.AutoInstallUpdates || !UpdateReady)
+                return;
+
+            if (_operations.HasRunning)
+            {
+                ScheduleAutoInstallIfEnabled();
+                return;
+            }
+
+            InstallSilent();
+        };
+        _autoInstallCountdownTimer.Start();
+    }
+
+    private void CancelScheduledAutoInstall()
+    {
+        _autoInstallCountdownTimer?.Stop();
+        _autoInstallCountdownTimer = null;
+        _autoInstallIdlePollTimer?.Stop();
+        _autoInstallIdlePollTimer = null;
+        _notifiedWaitingForIdle = false;
+        if (UpdateReady)
+            StatusText = Str("L.Update.Ready");
+    }
+
+    private void InstallSilent()
+    {
+        if (_updates.LaunchInstaller(silent: true))
+        {
+            AppLog.Info("Auto-update: launched silent installer, shutting down app.");
+            Application.Current.Shutdown();
+        }
+        else
+        {
+            AppLog.Warn("Auto-update: silent installer launch declined or unsupported (falling back to manual Install button).");
+            StatusText = Str("L.Update.Ready");
+        }
     }
 
     /// <summary>

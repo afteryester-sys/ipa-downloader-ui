@@ -640,10 +640,13 @@
                                  Visibility="{Binding IsDownloadingUpdate, Converter={StaticResource BoolToVis}}" />
 
                     <CheckBox Style="{StaticResource Check.Base}"
-                              Content="{DynamicResource L.Settings.Updates.AutoDownload}"
-                              ToolTip="{DynamicResource L.Settings.Updates.AutoDownloadHint}"
-                              IsChecked="{Binding AutoDownloadUpdates}"
-                              Margin="0,0,0,12" />
+                              Content="{DynamicResource L.Settings.Updates.AutoInstall}"
+                              IsChecked="{Binding AutoInstallUpdates}"
+                              Margin="0,0,0,6" />
+                    <TextBlock Text="{DynamicResource L.Settings.Updates.AutoInstallHint}"
+                               Style="{StaticResource Text.Caption}"
+                               TextWrapping="Wrap"
+                               Margin="0,0,0,12" />
 
                     <StackPanel Orientation="Horizontal">
                         <Button Content="{DynamicResource L.Update.Check}" Style="{StaticResource Button.Secondary}"

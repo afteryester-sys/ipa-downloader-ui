@@ -2,6 +2,9 @@ using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using iMobileDevice;
 using iMobileDevice.iDevice;
+using iMobileDevice.InstallationProxy;
+using iMobileDevice.Lockdown;
+using iMobileDevice.Plist;
 using iMobileDevice.SpringBoardServices;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -1042,6 +1045,24 @@ public sealed partial class InstallService
             return icons;
         }, ct);
 
+    /// <summary>Returns the cached PNG icon file path for a device app if it exists and is valid, or null.</summary>
+    public string? GetCachedDeviceIconPath(string? udid, string? bundleId)
+    {
+        if (string.IsNullOrWhiteSpace(udid) || string.IsNullOrWhiteSpace(bundleId)) return null;
+        var path = Path.Combine(DeviceIconCacheFolder(udid), SanitizeCacheKey(bundleId) + ".png");
+        try
+        {
+            if (!File.Exists(path)) return null;
+            using var stream = File.OpenRead(path);
+            var header = new byte[9];
+            return stream.Read(header, 0, 9) == 9 && IsPng(header) ? path : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     /// <summary>Where this device's cached artwork lives. One folder per device.</summary>
     private string DeviceIconCacheFolder(string? udid)
         => Path.Combine(_tools.DeviceIconCacheFolder, SanitizeCacheKey(udid));
@@ -1187,6 +1208,369 @@ public sealed partial class InstallService
     }
 
     /// <summary>
+    /// Scans the connected device for offloaded / cloud-placeholder apps (apps showing a cloud
+    /// icon on the Home Screen) and extracts the device owner's Apple ID from store metadata
+    /// when available.
+    ///
+    /// Combines:
+    ///   1. Standard <c>ideviceinstaller -l -o list_user -o xml</c> output (which includes
+    ///      <c>IsDemotedApp</c> / <c>IsPlaceholder</c> entries on iOS 11+),
+    ///   2. Native <c>installation_proxy</c> browse with <c>ShowDemotedApps</c> enabled, and
+    ///   3. SpringBoard Home Screen icon layout (<c>sbservices_get_icon_state</c>) cross-checked
+    ///      against installed user and system bundles to catch stubborn restore placeholders.
+    /// </summary>
+    public async Task<CloudScanDeviceResult> ScanCloudAppsAsync(
+        string udid, CancellationToken ct = default)
+    {
+        var allByBundle = new Dictionary<string, InstalledApp>(StringComparer.OrdinalIgnoreCase);
+
+        var hasUserListing = false;
+
+        // 1. Standard ideviceinstaller XML listing (has full iTunesMetadata blobs).
+        var cliResult = await BrowseAsync(udid, ct).ConfigureAwait(false);
+        var cliXml = ExtractPlist(cliResult.StdOut);
+        if (cliXml is not null)
+        {
+            try
+            {
+                foreach (var app in ParseListing(cliXml))
+                    MergeScannedApp(allByBundle, app);
+                hasUserListing = true;
+            }
+            catch (Exception ex)
+            {
+                AppLog.Warn($"Cloud scan: failed parsing ideviceinstaller XML ({ex.Message})");
+            }
+        }
+        else
+        {
+            var plain = cliResult.StdOut.Length > 0
+                ? cliResult.StdOut
+                : await PlainListAsync(udid, ct).ConfigureAwait(false);
+            foreach (var app in ParsePlainListing(plain))
+                MergeScannedApp(allByBundle, app);
+            if (cliResult.Success || allByBundle.Count > 0)
+                hasUserListing = true;
+        }
+
+        // 2. Native installation_proxy browse with ShowDemotedApps=true (catches any demoted
+        // or placeholder apps that the CLI listing omitted).
+        var nativeXml = await TryBrowseNativePlistXmlAsync(udid, "User", showDemoted: true, ct)
+            .ConfigureAwait(false);
+        if (nativeXml is not null)
+        {
+            try
+            {
+                foreach (var app in ParseListing(nativeXml))
+                    MergeScannedApp(allByBundle, app);
+                hasUserListing = true;
+            }
+            catch (Exception ex)
+            {
+                AppLog.Warn($"Cloud scan: failed parsing native instproxy XML ({ex.Message})");
+            }
+        }
+
+        if (!hasUserListing)
+            throw new InvalidOperationException("Could not read installed app listing from the connected device.");
+
+        // 3. SpringBoard Home Screen icon layout fallback for restore placeholders that
+        // installation_proxy does not expose at all on some iOS versions. Only run when at
+        // least one user-app listing succeeded, otherwise installed apps would be misclassified.
+        var systemBundles = await TryReadSystemBundleIdsAsync(udid, ct).ConfigureAwait(false);
+        var sbXml = await TryReadSpringBoardIconStateXmlAsync(udid, ct).ConfigureAwait(false);
+        if (sbXml is not null)
+        {
+            try
+            {
+                foreach (var iconApp in ParseSpringBoardIconState(sbXml))
+                {
+                    if (systemBundles.Contains(iconApp.BundleId))
+                        continue;
+
+                    if (allByBundle.ContainsKey(iconApp.BundleId))
+                        continue;
+
+                    allByBundle[iconApp.BundleId] = iconApp;
+                }
+            }
+            catch (Exception ex)
+            {
+                AppLog.Warn($"Cloud scan: failed parsing SpringBoard icon state ({ex.Message})");
+            }
+        }
+
+        var allUserApps = allByBundle.Values
+            .OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+
+        var cloudApps = allUserApps
+            .Where(a => a.IsCloudPlaceholder)
+            .ToList();
+
+        var ownerAppleId = DetectOwnerAppleId(cloudApps, allUserApps);
+
+        AppLog.Info(
+            $"Cloud scan {udid}: {cloudApps.Count} cloud app(s) out of {allUserApps.Count} user app(s)" +
+            (ownerAppleId is not null ? $", owner Apple ID={ownerAppleId}" : ""));
+
+        return new CloudScanDeviceResult
+        {
+            CloudApps = cloudApps,
+            AllUserApps = allUserApps,
+            DetectedOwnerAppleId = ownerAppleId,
+        };
+    }
+
+    private static void MergeScannedApp(Dictionary<string, InstalledApp> map, InstalledApp candidate)
+    {
+        if (!map.TryGetValue(candidate.BundleId, out var existing))
+        {
+            map[candidate.BundleId] = candidate;
+            return;
+        }
+
+        var merged = new InstalledApp
+        {
+            BundleId = existing.BundleId,
+            Name = IsBetterName(candidate.Name, existing.BundleId, existing.Name) ? candidate.Name : existing.Name,
+            Version = existing.Version ?? candidate.Version,
+            StoreItemId = existing.StoreItemId is > 0 ? existing.StoreItemId : candidate.StoreItemId,
+            StoreAccount = existing.StoreAccount ?? candidate.StoreAccount,
+            IsDemoted = existing.IsDemoted || candidate.IsDemoted,
+            IsPlaceholder = existing.IsPlaceholder || candidate.IsPlaceholder,
+            IsCloudPlaceholder = existing.IsCloudPlaceholder || candidate.IsCloudPlaceholder,
+            PlaceholderFailureReason = existing.PlaceholderFailureReason ?? candidate.PlaceholderFailureReason,
+        };
+        map[candidate.BundleId] = merged;
+    }
+
+    private static bool IsBetterName(string candidateName, string bundleId, string existingName)
+    {
+        if (string.IsNullOrWhiteSpace(candidateName)) return false;
+        if (string.Equals(existingName, bundleId, StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(candidateName, bundleId, StringComparison.OrdinalIgnoreCase))
+            return true;
+        return false;
+    }
+
+    private Task<string?> TryBrowseNativePlistXmlAsync(
+        string udid, string applicationType, bool showDemoted, CancellationToken ct)
+        => Task.Run(() =>
+        {
+            try
+            {
+                NativeDevice.EnsureLoaded();
+                var api = LibiMobileDevice.Instance;
+
+                if (NativeDevice.Open(udid, out var device) != iDeviceError.Success)
+                    return null;
+
+                using (device)
+                {
+                    if (api.Lockdown.lockdownd_client_new_with_handshake(device, out var lockdown, "IPAStudio")
+                        != LockdownError.Success)
+                        return null;
+
+                    LockdownServiceDescriptorHandle service;
+                    using (lockdown)
+                    {
+                        if (api.Lockdown.lockdownd_start_service(
+                                lockdown, "com.apple.mobile.installation_proxy", out service)
+                            != LockdownError.Success)
+                            return null;
+                    }
+
+                    using (service)
+                    {
+                        if (api.InstallationProxy.instproxy_client_new(device, service, out var client)
+                            != InstallationProxyError.Success)
+                            return null;
+
+                        using (client)
+                        {
+                            var sb = new StringBuilder();
+                            sb.AppendLine("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
+                            sb.AppendLine("<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">");
+                            sb.AppendLine("<plist version=\"1.0\"><dict>");
+                            sb.Append("  <key>ApplicationType</key><string>")
+                              .Append(applicationType)
+                              .AppendLine("</string>");
+                            if (showDemoted)
+                                sb.AppendLine("  <key>ShowDemotedApps</key><true/>");
+                            sb.AppendLine("</dict></plist>");
+
+                            var optXml = sb.ToString();
+                            var optBytes = Encoding.UTF8.GetBytes(optXml);
+                            api.Plist.plist_from_xml(optXml, (uint)optBytes.Length, out var clientOptions);
+                            if (clientOptions.IsInvalid)
+                                return null;
+
+                            using (clientOptions)
+                            {
+                                ct.ThrowIfCancellationRequested();
+                                if (api.InstallationProxy.instproxy_browse(client, clientOptions, out var result)
+                                    != InstallationProxyError.Success || result.IsInvalid)
+                                    return null;
+
+                                using (result)
+                                {
+                                    return PlistHandleToUtf8Xml(result);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex)
+            {
+                AppLog.Debug(() => $"Native instproxy_browse ({applicationType}) skipped: {ex.Message}");
+                return null;
+            }
+        }, ct);
+
+    private async Task<HashSet<string>> TryReadSystemBundleIdsAsync(string udid, CancellationToken ct)
+    {
+        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var xml = await TryBrowseNativePlistXmlAsync(udid, "System", showDemoted: false, ct)
+            .ConfigureAwait(false);
+        if (xml is null) return ids;
+
+        try
+        {
+            var doc = XDocument.Parse(xml);
+            foreach (var dict in doc.Descendants("dict"))
+            {
+                var bundleId = PlistString(dict, "CFBundleIdentifier");
+                if (!string.IsNullOrWhiteSpace(bundleId))
+                    ids.Add(bundleId);
+            }
+        }
+        catch { /* ignore */ }
+        return ids;
+    }
+
+    private Task<string?> TryReadSpringBoardIconStateXmlAsync(string udid, CancellationToken ct)
+        => Task.Run(() =>
+        {
+            try
+            {
+                NativeDevice.EnsureLoaded();
+                var api = LibiMobileDevice.Instance;
+
+                if (NativeDevice.Open(udid, out var device) != iDeviceError.Success)
+                    return null;
+
+                using (device)
+                {
+                    if (api.SpringBoardServices.sbservices_client_start_service(device, out var client, "IPAStudio")
+                        != SpringBoardServicesError.Success)
+                        return null;
+
+                    using (client)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        if (api.SpringBoardServices.sbservices_get_icon_state(client, out var state, "2")
+                            != SpringBoardServicesError.Success || state.IsInvalid)
+                            return null;
+
+                        using (state)
+                        {
+                            return PlistHandleToUtf8Xml(state);
+                        }
+                    }
+                }
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex)
+            {
+                AppLog.Debug(() => $"SpringBoard icon state skipped: {ex.Message}");
+                return null;
+            }
+        }, ct);
+
+    private static string? PlistHandleToUtf8Xml(PlistHandle handle)
+    {
+        var ptr = IntPtr.Zero;
+        uint len = 0;
+        try
+        {
+            PlistNativeMethods.plist_to_xml(handle, out ptr, ref len);
+            if (ptr == IntPtr.Zero || len == 0) return null;
+            var bytes = new byte[len];
+            Marshal.Copy(ptr, bytes, 0, (int)len);
+            return Encoding.UTF8.GetString(bytes);
+        }
+        finally
+        {
+            if (ptr != IntPtr.Zero)
+                PlistNativeMethods.plist_to_xml_free(ptr);
+        }
+    }
+
+    /// <summary>
+    /// Extracts app icons from SpringBoard's <c>sbservices_get_icon_state</c> plist XML.
+    /// Filters out Apple system bundles (<c>com.apple.*</c>), web clips, bookmarks, and widgets.
+    /// </summary>
+    internal static IReadOnlyList<InstalledApp> ParseSpringBoardIconState(string xml)
+    {
+        var result = new List<InstalledApp>();
+        if (string.IsNullOrWhiteSpace(xml)) return result;
+
+        var doc = XDocument.Parse(xml);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var dict in doc.Descendants("dict"))
+        {
+            var bundleId = PlistString(dict, "displayIdentifier") ?? PlistString(dict, "bundleIdentifier");
+            if (string.IsNullOrWhiteSpace(bundleId) || !bundleId.Contains('.')) continue;
+            if (bundleId.StartsWith("com.apple.", StringComparison.OrdinalIgnoreCase)) continue;
+
+            var iconType = PlistString(dict, "iconType");
+            if (!string.IsNullOrWhiteSpace(iconType) &&
+                !string.Equals(iconType, "app", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            if (PlistString(dict, "widgetIdentifier") is not null ||
+                PlistString(dict, "webClipURL") is not null)
+                continue;
+
+            if (!seen.Add(bundleId)) continue;
+
+            var name = PlistString(dict, "displayName") ?? bundleId;
+            result.Add(new InstalledApp
+            {
+                BundleId = bundleId,
+                Name = name,
+                IsPlaceholder = true,
+                IsCloudPlaceholder = true,
+            });
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Picks the most likely device owner Apple ID from app store-purchase metadata,
+    /// prioritizing cloud/offloaded apps first and falling back to all user apps.
+    /// </summary>
+    internal static string? DetectOwnerAppleId(
+        IEnumerable<InstalledApp> cloudApps,
+        IEnumerable<InstalledApp> allApps)
+    {
+        static string? MostFrequentEmail(IEnumerable<InstalledApp> apps) =>
+            apps.Select(a => a.StoreAccount?.Trim())
+                .Where(e => !string.IsNullOrWhiteSpace(e) && e!.Contains('@') && !e.Contains(' '))
+                .GroupBy(e => e!, StringComparer.OrdinalIgnoreCase)
+                .OrderByDescending(g => g.Count())
+                .Select(g => g.First())
+                .FirstOrDefault();
+
+        return MostFrequentEmail(cloudApps) ?? MostFrequentEmail(allApps);
+    }
+
+    /// <summary>
     /// One installation_proxy browse, returning whatever the device reports by default.
     ///
     /// There is no attribute filter to pass: ideviceinstaller exposes no such option, and the
@@ -1207,52 +1591,101 @@ public sealed partial class InstallService
     }
 
     /// <summary>Apps described by an ideviceinstaller XML listing.</summary>
-    private static List<InstalledApp> ParseListing(string xml)
+    internal static List<InstalledApp> ParseListing(string xml)
     {
         var apps = new List<InstalledApp>();
         var doc = XDocument.Parse(xml);
 
-        foreach (var dict in doc.Descendants("dict"))
+        var appDicts = doc.Descendants("dict")
+            .Where(d => !string.IsNullOrEmpty(PlistString(d, "CFBundleIdentifier")))
+            .ToList();
+
+        // Only infer an offloaded app from a missing Path when the listing itself reports
+        // Paths for normal apps (keeps synthetic/minimal XMLs from being misclassified).
+        var hasAnyPath = appDicts.Any(d => PlistString(d, "Path") is not null);
+
+        foreach (var dict in appDicts)
         {
             // Only top-level app dictionaries: nested ones (entitlements, environment
             // variables) carry no bundle identifier of their own.
             var bundleId = PlistString(dict, "CFBundleIdentifier");
             if (string.IsNullOrEmpty(bundleId)) continue;
 
+            var appType = PlistString(dict, "ApplicationType");
+            if (string.Equals(appType, "System", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(appType, "Internal", StringComparison.OrdinalIgnoreCase))
+                continue;
+
             // The store fields are read from the app's iTunes metadata blob first, since
             // that is where current iOS keeps them, and only then from plain plist keys as
             // older devices wrote them.
             var metadata = StoreMetadata(dict);
+
+            var storeItemId = BinaryPlist.FindLong(metadata,
+                                  "itemId", "item-id", "storeItemIdentifier")
+                              ?? PlistLongDeep(dict,
+                                     "ITunesMetadataItemId", "StoreItemIdentifier",
+                                     "itemId", "item-id", "storeItemIdentifier");
+            var storeAccount = BinaryPlist.FindString(metadata, "AppleID", "apple-id", "appleId")
+                               ?? PlistStringDeep(dict,
+                                      "ITunesMetadataAppleID", "AppleID", "appleId",
+                                      "com.apple.iTunesStore.downloadInfo.accountInfo.AppleID");
+
+            var isAppClip = PlistBool(dict, "IsAppClip") == true;
+            var isDemoted = PlistBool(dict, "IsDemotedApp") == true;
+            var isPlaceholder = PlistBool(dict, "IsPlaceholder") == true;
+            var installType = PlistString(dict, "LSInstallType") ?? PlistString(dict, "InstallType");
+            if (string.Equals(installType, "Placeholder", StringComparison.OrdinalIgnoreCase))
+                isPlaceholder = true;
+
+            var failureReason = PlistString(dict, "PlaceholderFailureReason") ?? PlistString(dict, "FailureReason");
+            var hasPath = PlistString(dict, "Path") is not null;
+
+            if (!isAppClip && !isDemoted && !isPlaceholder && hasAnyPath && !hasPath
+                && (storeItemId is > 0 || storeAccount is not null || PlistLongDeep(dict, "ApplicationDSID") is > 0))
+            {
+                isDemoted = true;
+            }
+
+            var isCloud = !isAppClip && (isDemoted || isPlaceholder || !string.IsNullOrWhiteSpace(failureReason));
 
             apps.Add(new InstalledApp
             {
                 BundleId = bundleId!,
                 Name = PlistString(dict, "CFBundleDisplayName")
                        ?? PlistString(dict, "CFBundleName")
+                       ?? BinaryPlist.FindString(metadata, "itemName")
                        ?? bundleId!,
                 Version = PlistString(dict, "CFBundleShortVersionString")
                           ?? PlistString(dict, "CFBundleVersion"),
-                // Only apps that came from the App Store carry store metadata, and
-                // that is exactly what makes an app re-downloadable.
-                //
-                // Searched through the whole app dictionary rather than its direct keys:
-                // depending on the iOS version the same numbers arrive either at the top
-                // level or nested inside the app's iTunes metadata, and reading only the
-                // top level left modern devices reporting no store id at all - which then
-                // forced a catalog lookup that fails for every delisted app.
-                StoreItemId = BinaryPlist.FindLong(metadata,
-                                  "itemId", "item-id", "storeItemIdentifier")
-                              ?? PlistLongDeep(dict,
-                                     "ITunesMetadataItemId", "StoreItemIdentifier",
-                                     "itemId", "item-id", "storeItemIdentifier"),
-                StoreAccount = BinaryPlist.FindString(metadata, "AppleID", "apple-id")
-                               ?? PlistStringDeep(dict,
-                                      "ITunesMetadataAppleID", "AppleID", "appleId",
-                                      "com.apple.iTunesStore.downloadInfo.accountInfo.AppleID"),
+                StoreItemId = storeItemId,
+                StoreAccount = storeAccount,
+                IsDemoted = isDemoted,
+                IsPlaceholder = isPlaceholder,
+                IsCloudPlaceholder = isCloud,
+                PlaceholderFailureReason = failureReason,
             });
         }
 
         return apps;
+    }
+
+    private static bool? PlistBool(XElement dict, string key)
+    {
+        var value = dict.Elements("key")
+            .FirstOrDefault(k => string.Equals(k.Value.Trim(), key, StringComparison.OrdinalIgnoreCase))?
+            .ElementsAfterSelf()
+            .FirstOrDefault();
+        if (value is null) return null;
+
+        return value.Name.LocalName switch
+        {
+            "true" => true,
+            "false" => false,
+            "integer" when long.TryParse(value.Value.Trim(), out var n) => n != 0,
+            "string" when bool.TryParse(value.Value.Trim(), out var b) => b,
+            _ => null,
+        };
     }
 
     /// <summary>

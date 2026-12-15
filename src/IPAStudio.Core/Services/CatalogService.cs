@@ -897,6 +897,182 @@ public sealed class CatalogService
     }
 
     /// <summary>
+    /// Result of checking whether a batch of store IDs and bundle IDs exist in any public
+    /// App Store storefront. Distinguishes "App Store answered with 0 results" from
+    /// "network/HTTP failed" via <see cref="NetworkSucceeded"/>.
+    /// </summary>
+    public sealed record StoreAvailabilityLookupResult(
+        IReadOnlyDictionary<long, AppEntry> FoundById,
+        IReadOnlyDictionary<string, AppEntry> FoundByBundleId,
+        bool NetworkSucceeded,
+        IReadOnlySet<long>? FailedIds = null,
+        IReadOnlySet<string>? FailedBundleIds = null);
+
+    public async Task<StoreAvailabilityLookupResult> CheckStoreAvailabilityAsync(
+        IReadOnlyList<long> appStoreIds,
+        IReadOnlyList<string> bundleIds,
+        CancellationToken ct = default)
+    {
+        var foundById = new Dictionary<long, AppEntry>();
+        var foundByBundle = new Dictionary<string, AppEntry>(StringComparer.OrdinalIgnoreCase);
+        var failedIds = new HashSet<long>();
+        var failedBundles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var networkSucceeded = false;
+
+        var distinctIds = appStoreIds.Where(id => id > 0).Distinct().ToList();
+        for (var offset = 0; offset < distinctIds.Count; offset += LookupBatchSize)
+        {
+            ct.ThrowIfCancellationRequested();
+            var batch = distinctIds.Skip(offset).Take(LookupBatchSize).ToList();
+            var pending = new HashSet<long>(batch);
+            var batchResponded = false;
+
+            foreach (var storefront in ItunesStorefront.Candidates)
+            {
+                if (pending.Count == 0) break;
+                ct.ThrowIfCancellationRequested();
+
+                try
+                {
+                    var url = $"https://itunes.apple.com/lookup?id={string.Join(',', pending)}"
+                              + ItunesStorefront.CountryParam(storefront);
+                    using var response = await _http.GetAsync(url, ct).ConfigureAwait(false);
+                    response.EnsureSuccessStatusCode();
+
+                    await using var body = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+                    using var doc = await JsonDocument.ParseAsync(body, cancellationToken: ct).ConfigureAwait(false);
+                    networkSucceeded = true;
+                    batchResponded = true;
+
+                    if (doc.RootElement.TryGetProperty("results", out var arr) && arr.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var item in arr.EnumerateArray())
+                        {
+                            if (!item.TryGetProperty("trackId", out var trackId)) continue;
+                            var id = trackId.GetInt64();
+                            pending.Remove(id);
+
+                            var entry = ParseLookupEntry(item, id.ToString());
+                            foundById.TryAdd(id, entry);
+                            if (!string.IsNullOrWhiteSpace(entry.BundleId))
+                                foundByBundle.TryAdd(entry.BundleId, entry);
+                        }
+                    }
+                }
+                catch (OperationCanceledException) { throw; }
+                catch { /* try next storefront */ }
+            }
+
+            if (!batchResponded)
+            {
+                foreach (var unresolvedId in pending)
+                    failedIds.Add(unresolvedId);
+            }
+        }
+
+        var missingBundles = bundleIds
+            .Where(b => !string.IsNullOrWhiteSpace(b) && !foundByBundle.ContainsKey(b))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (missingBundles.Count > 0)
+        {
+            var bundleGate = new object();
+            await Parallel.ForEachAsync(
+                missingBundles,
+                new ParallelOptions { MaxDegreeOfParallelism = 6, CancellationToken = ct },
+                async (bundleId, token) =>
+                {
+                    var (entries, responded) = await LookupWithStatusAsync(
+                        $"bundleId={Uri.EscapeDataString(bundleId)}", bundleId, token).ConfigureAwait(false);
+
+                    lock (bundleGate)
+                    {
+                        if (responded) networkSucceeded = true;
+                        if (entries.Count > 0)
+                        {
+                            var first = entries[0];
+                            foundByBundle.TryAdd(bundleId, first);
+                            if (first.AppStoreId > 0)
+                                foundById.TryAdd(first.AppStoreId, first);
+                        }
+                        else if (!responded)
+                        {
+                            failedBundles.Add(bundleId);
+                        }
+                    }
+                }).ConfigureAwait(false);
+        }
+
+        return new StoreAvailabilityLookupResult(
+            foundById,
+            foundByBundle,
+            networkSucceeded,
+            failedIds,
+            failedBundles);
+    }
+
+    private async Task<(IReadOnlyList<AppEntry> Entries, bool Responded)> LookupWithStatusAsync(
+        string queryParam, string fallbackName, CancellationToken ct)
+    {
+        var results = new List<AppEntry>();
+        var responded = false;
+
+        foreach (var storefront in ItunesStorefront.Candidates)
+        {
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                var url = $"https://itunes.apple.com/lookup?{queryParam}"
+                          + ItunesStorefront.CountryParam(storefront);
+                using var response = await _http.GetAsync(url, ct).ConfigureAwait(false);
+                response.EnsureSuccessStatusCode();
+
+                await using var body = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+                using var doc = await JsonDocument.ParseAsync(body, cancellationToken: ct).ConfigureAwait(false);
+                responded = true;
+
+                if (doc.RootElement.TryGetProperty("results", out var arr))
+                {
+                    foreach (var item in arr.EnumerateArray())
+                    {
+                        if (!item.TryGetProperty("trackId", out var trackId)) continue;
+                        results.Add(ParseLookupEntry(item, fallbackName));
+                    }
+                }
+
+                if (results.Count > 0) return (results, true);
+            }
+            catch (OperationCanceledException) { throw; }
+            catch { /* try next storefront */ }
+        }
+
+        return (results, responded);
+    }
+
+    private static AppEntry ParseLookupEntry(JsonElement item, string fallbackName)
+    {
+        var id = item.TryGetProperty("trackId", out var trackId) ? trackId.GetInt64() : 0;
+        var name = GetString(item, "trackName") ?? GetString(item, "trackCensoredName") ?? fallbackName;
+        var entry = new AppEntry
+        {
+            Name = name,
+            AppStoreId = id,
+            BundleId = GetString(item, "bundleId"),
+            Category = GetString(item, "primaryGenreName"),
+            LatestVersion = GetString(item, "version"),
+            Developer = GetString(item, "sellerName"),
+            IconUrl = GetString(item, "artworkUrl100"),
+            MinimumOsVersion = GetString(item, "minimumOsVersion"),
+        };
+        if (item.TryGetProperty("fileSizeBytes", out var size))
+            entry.FileSizeBytes = size.ValueKind == JsonValueKind.String
+                ? long.TryParse(size.GetString(), out var parsed) ? parsed : null
+                : size.GetInt64();
+        return entry;
+    }
+
+    /// <summary>
     /// Marks entries whose IPA already exists in the local Apps folder.
     /// File name convention (same as the original project): Name_AppID_Version.ipa
     /// </summary>
@@ -909,6 +1085,12 @@ public sealed class CatalogService
 
         foreach (var entry in entries)
         {
+            if (entry.AppStoreId <= 0)
+            {
+                entry.IsDownloaded = false;
+                entry.LocalIpaPath = null;
+                continue;
+            }
             // Keeping both copies of a re-download means one app can now own several
             // files ("App_123_1.0.ipa", "App_123_1.0 (2).ipa", …). Enumeration order is
             // not defined, so picking the first match could hand the installer an older

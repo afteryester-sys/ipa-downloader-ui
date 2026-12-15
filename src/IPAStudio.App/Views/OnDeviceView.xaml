@@ -220,6 +220,57 @@
             <Setter Property="FontFamily" Value="Segoe MDL2 Assets" />
             <Setter Property="FontSize" Value="16" />
         </Style>
+
+        <!-- Capsule segmented mode tab buttons (Installed vs Cloud Apps) -->
+        <Style x:Key="OnDeviceTabButton" TargetType="Button">
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Padding" Value="14,0" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="14"
+                                Padding="{TemplateBinding Padding}"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              RecognizesAccessKey="False" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                    <Setter Property="Opacity" Value="0.8" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="OnDeviceTab.Installed" TargetType="Button" BasedOn="{StaticResource OnDeviceTabButton}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsInstalledTab}" Value="True">
+                    <Setter Property="Foreground" Value="White" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="OnDeviceTab.Cloud" TargetType="Button" BasedOn="{StaticResource OnDeviceTabButton}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsCloudTab}" Value="True">
+                    <Setter Property="Foreground" Value="White" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
     </UserControl.Resources>
 
     <Grid Margin="32,24,32,32">
@@ -230,36 +281,84 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- ===== Header. The left block's right margin leaves room for the account and
-             Refresh controls beside it; those in turn keep 56px clear for the MainWindow
-             gear button, which is drawn over the page. ===== -->
+        <!-- ===== Header. Left: Back/Home/Title. Right: Mode SegmentedSlider + Account + Refresh
+             (90px right margin clears Tools wheel, Settings gear, and Operations circle). ===== -->
         <Grid Grid.Row="0" Margin="0,0,0,20">
-            <StackPanel Orientation="Horizontal" Margin="0,0,200,0">
-                <Button Content="{DynamicResource L.Back}" Style="{StaticResource Button.Back}"
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <Grid Grid.Column="0" Margin="0,0,16,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Button Grid.Column="0" Content="{DynamicResource L.Back}" Style="{StaticResource Button.Back}"
                         Command="{Binding GoBackCommand}" VerticalAlignment="Center" Margin="0,0,8,0" />
                 <!-- Home sits next to Back so the whole path here can be left in one press. -->
-                <Button Style="{StaticResource Button.Home}"
+                <Button Grid.Column="1" Style="{StaticResource Button.Home}"
                         Command="{Binding GoHomeCommand}" VerticalAlignment="Center" Margin="0,0,16,0" />
-                <StackPanel>
-                    <TextBlock Text="{DynamicResource L.OnDevice.Title}" Style="{StaticResource Text.Title}" />
-                    <TextBlock Text="{Binding DeviceName}" Style="{StaticResource Text.Subtitle}" Margin="0,2,0,0" />
+                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                    <TextBlock Text="{DynamicResource L.OnDevice.Title}" Style="{StaticResource Text.Title}"
+                               TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding DeviceName}" Style="{StaticResource Text.Subtitle}"
+                               Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
-            </StackPanel>
+            </Grid>
 
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center"
+            <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center"
                         Margin="0,0,90,0">
+                <!-- Capsule slider switching between Installed apps and Cloud / offloaded apps -->
+                <Border Background="{DynamicResource Brush.SurfaceHover}"
+                        BorderBrush="{DynamicResource Brush.Border}"
+                        BorderThickness="1"
+                        CornerRadius="18" Height="36" Padding="3"
+                        Margin="0,0,12,0" VerticalAlignment="Center">
+                    <Grid ctrl:SegmentedSlider.ActiveIndex="{Binding ActiveTabIndex}"
+                          ctrl:SegmentedSlider.IndicatorBrush="{DynamicResource Brush.Accent}"
+                          ctrl:SegmentedSlider.CornerRadius="14"
+                          ctrl:SegmentedSlider.HasShadow="True">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Content="{DynamicResource L.OnDevice.Tab.Installed}"
+                                    Style="{StaticResource OnDeviceTab.Installed}"
+                                    Command="{Binding SetTabCommand}" CommandParameter="0" />
+                            <Button Style="{StaticResource OnDeviceTab.Cloud}"
+                                    Command="{Binding SetTabCommand}" CommandParameter="1">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE753;" FontFamily="Segoe MDL2 Assets" FontSize="12"
+                                               Margin="0,0,6,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{DynamicResource L.OnDevice.Tab.Cloud}" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
                 <TextBlock Text="{Binding AccountEmail}" Style="{StaticResource Text.Caption}"
-                           VerticalAlignment="Center" Margin="0,0,12,0"
+                           VerticalAlignment="Center" Margin="0,0,10,0"
+                           MaxWidth="140" TextTrimming="CharacterEllipsis"
+                           ToolTip="{Binding AccountEmail}"
                            ctrl:CopyOnClick.Text="{Binding AccountEmail}"
                            Visibility="{Binding AccountEmail, Converter={StaticResource NullToCollapsed}}" />
                 <Button Content="{DynamicResource L.OnDevice.Refresh}" Style="{StaticResource Button.Ghost}"
-                        Command="{Binding LoadCommand}"
-                        IsEnabled="{Binding IsLoading, Converter={StaticResource InverseBool}}" />
+                        Command="{Binding RefreshCurrentTabCommand}"
+                        IsEnabled="{Binding IsActiveTabBusy, Converter={StaticResource InverseBool}}" />
             </StackPanel>
         </Grid>
 
+        <!-- ==================== TAB 0: INSTALLED APPS (existing view) ==================== -->
+        <Grid Grid.Row="1" Grid.RowSpan="3"
+              Visibility="{Binding IsInstalledTab, Converter={StaticResource BoolToVis}}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
         <!-- ===== Sign-in notice: a copy can only be fetched with an Apple ID ===== -->
-        <Border Grid.Row="1" Style="{StaticResource Card}" Padding="16" Margin="0,0,0,12"
+        <Border Grid.Row="0" Style="{StaticResource Card}" Padding="16" Margin="0,0,0,12"
                 Visibility="{Binding IsSignedIn, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
             <Grid>
                 <StackPanel Margin="0,0,140,0">
@@ -275,7 +374,7 @@
         </Border>
 
         <!-- ===== Toolbar: search + destination folder + wrapping action bar ===== -->
-        <StackPanel Grid.Row="2" Margin="0,0,0,14">
+        <StackPanel Grid.Row="1" Margin="0,0,0,14">
             <Grid Margin="0,0,0,10">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="260" />
@@ -461,7 +560,7 @@
         </StackPanel>
 
         <!-- ===== App list + embedded Cache Cleanup Tool ===== -->
-        <Grid Grid.Row="3">
+        <Grid Grid.Row="2">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -1021,6 +1120,353 @@
                                     IsEnabled="{Binding CanCleanSelectedCache}" />
                         </Grid>
                     </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+        </Grid>
+
+        <!-- ==================== TAB 1: CLOUD / OFFLOADED APPS ==================== -->
+        <Grid Grid.Row="1" Grid.RowSpan="3"
+              Visibility="{Binding IsCloudTab, Converter={StaticResource BoolToVis}}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- Owner Apple ID / Sign-in & Install Banner (when not signed in or signed in to a different account) -->
+            <Border Grid.Row="0" Style="{StaticResource Card}" Padding="16" Margin="0,0,0,12"
+                    Visibility="{Binding ShowCloudSignInBanner, Converter={StaticResource BoolToVis}}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" Width="40" Height="40" CornerRadius="10"
+                            Background="{DynamicResource Brush.AccentSoft}" Margin="0,0,14,0"
+                            VerticalAlignment="Center">
+                        <TextBlock Text="&#xE753;" FontFamily="Segoe MDL2 Assets" FontSize="18"
+                                   Foreground="{DynamicResource Brush.Accent}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,14,0">
+                        <TextBlock Text="{Binding CloudOwnerHeadline}"
+                                   Style="{StaticResource Text.Body}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding CloudOwnerHint}"
+                                   Style="{StaticResource Text.Caption}" TextWrapping="Wrap" Margin="0,3,0,0" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="{Binding CloudInstallSelectedLabel}"
+                                Style="{StaticResource Button.Secondary}"
+                                Margin="0,0,8,0"
+                                Command="{Binding InstallSelectedCloudCommand}"
+                                Visibility="{Binding IsCloudOwnerMismatch, Converter={StaticResource BoolToVis}}"
+                                IsEnabled="{Binding HasCloudSelection}" />
+                        <Button Content="{Binding CloudSignInButtonLabel}"
+                                Style="{StaticResource Button.Primary}"
+                                Command="{Binding SignInAndInstallCloudCommand}" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Ready-to-install Banner (when signed in to the matching/active Apple ID) -->
+            <Border Grid.Row="0" Style="{StaticResource Card}" Padding="16" Margin="0,0,0,12"
+                    Visibility="{Binding ShowCloudReadyBanner, Converter={StaticResource BoolToVis}}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" Width="40" Height="40" CornerRadius="10"
+                            Background="{DynamicResource Brush.SuccessSoft}" Margin="0,0,14,0"
+                            VerticalAlignment="Center">
+                        <TextBlock Text="&#xE73E;" FontFamily="Segoe MDL2 Assets" FontSize="17"
+                                   Foreground="{DynamicResource Brush.Success}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,14,0">
+                        <TextBlock Text="{Binding CloudReadyHeadline}"
+                                   Style="{StaticResource Text.Body}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock Text="{DynamicResource L.OnDevice.Cloud.ReadyHint}"
+                                   Style="{StaticResource Text.Caption}" TextWrapping="Wrap" Margin="0,3,0,0" />
+                    </StackPanel>
+
+                    <Button Grid.Column="2"
+                            Content="{Binding CloudInstallSelectedLabel}"
+                            Style="{StaticResource Button.Primary}"
+                            VerticalAlignment="Center"
+                            Command="{Binding InstallSelectedCloudCommand}"
+                            IsEnabled="{Binding HasCloudSelection}" />
+                </Grid>
+            </Border>
+
+            <!-- Cloud Toolbar: search + "Показать все с облачком" pill + Select All + summary -->
+            <StackPanel Grid.Row="1" Margin="0,0,0,12">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="260" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <Grid Grid.Column="0">
+                        <TextBox x:Name="CloudSearchBox" Style="{StaticResource Input.TextBox}" Padding="14,10"
+                                 Text="{Binding CloudSearchText, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBlock Text="{DynamicResource L.Picker.SearchPlaceholder}" IsHitTestVisible="False"
+                                   Foreground="{StaticResource Brush.TextMuted}" FontSize="14"
+                                   Margin="16,0,0,0" VerticalAlignment="Center">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Text, ElementName=CloudSearchBox}" Value="">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Grid>
+
+                    <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
+                        <ToggleButton Style="{StaticResource Toggle.Pill}" Margin="0,0,10,0"
+                                      VerticalAlignment="Center"
+                                      IsChecked="{Binding ShowAllCloudApps}"
+                                      Content="{DynamicResource L.OnDevice.Cloud.ShowAllToggle}"
+                                      ToolTip="{DynamicResource L.OnDevice.Cloud.ShowAllHint}" />
+
+                        <Button Content="{Binding SelectAllCloudLabel}" Style="{StaticResource Button.Ghost}"
+                                Command="{Binding ToggleSelectAllCloudCommand}"
+                                Margin="0,0,10,0"
+                                IsEnabled="{Binding IsScanningCloud, Converter={StaticResource InverseBool}}" />
+
+                        <Button Style="{StaticResource Button.Ghost}"
+                                Command="{Binding RestoreDismissedCloudCommand}"
+                                Margin="0,0,10,0"
+                                Visibility="{Binding HasDismissedCloudApps, Converter={StaticResource BoolToVis}}"
+                                Content="{Binding CloudDismissedText}"
+                                ToolTip="{DynamicResource L.OnDevice.Cloud.RestoreHiddenHint}" />
+
+                        <TextBlock Text="{Binding CloudSummaryText}" Style="{StaticResource Text.Caption}"
+                                   VerticalAlignment="Center"
+                                   Visibility="{Binding IsScanningCloud, Converter={StaticResource BoolToVis}, ConverterParameter=invert}" />
+                    </WrapPanel>
+                </Grid>
+
+                <TextBlock Text="{Binding CloudNonBusyStatusText}" Style="{StaticResource Text.Caption}"
+                           Margin="0,6,0,0"
+                           Visibility="{Binding CloudNonBusyStatusText, Converter={StaticResource NullToCollapsed}}" />
+            </StackPanel>
+
+            <!-- Cloud Apps List Card -->
+            <Border Grid.Row="2" Style="{StaticResource Card}" Padding="4">
+                <Grid>
+                    <!-- Scanning indicator -->
+                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center"
+                                Visibility="{Binding IsScanningCloud, Converter={StaticResource BoolToVis}}">
+                        <ProgressBar Style="{StaticResource Progress.Slim}" IsIndeterminate="True" Width="200" />
+                        <TextBlock Text="{Binding CloudScanStatusText}" Style="{StaticResource Text.Caption}"
+                                   HorizontalAlignment="Center" Margin="0,10,0,0" />
+                    </StackPanel>
+
+                    <!-- Error state -->
+                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="420"
+                                Visibility="{Binding CloudErrorText, Converter={StaticResource NullToCollapsed}}">
+                        <TextBlock Text="{Binding CloudErrorText}" Style="{StaticResource Text.Body}"
+                                   Foreground="{StaticResource Brush.Danger}" TextWrapping="Wrap"
+                                   TextAlignment="Center" Margin="0,0,0,12" />
+                        <Button Content="{DynamicResource L.Retry}" Style="{StaticResource Button.Secondary}"
+                                HorizontalAlignment="Center" Command="{Binding ScanCloudAppsCommand}" />
+                    </StackPanel>
+
+                    <!-- Empty state: no cloud apps at all -->
+                    <TextBlock Text="{DynamicResource L.OnDevice.Cloud.Empty}" Style="{StaticResource Text.Caption}"
+                               VerticalAlignment="Center" HorizontalAlignment="Center"
+                               Visibility="{Binding ShowCloudNoAppsEmptyHint, Converter={StaticResource BoolToVis}}" />
+
+                    <!-- Empty state: cloud apps exist, all available in App Store -->
+                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="420"
+                                Visibility="{Binding ShowCloudAllAvailableEmptyHint, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Text="{DynamicResource L.OnDevice.Cloud.AllInStore}" Style="{StaticResource Text.Body}"
+                                   TextAlignment="Center" TextWrapping="Wrap" Margin="0,0,0,12" />
+                        <Button Content="{DynamicResource L.OnDevice.Cloud.ShowAllToggle}"
+                                Style="{StaticResource Button.Secondary}"
+                                HorizontalAlignment="Center"
+                                Command="{Binding ShowAllCloudAppsModeCommand}" />
+                    </StackPanel>
+
+                    <!-- Cloud Apps ListBox -->
+                    <ListBox ItemsSource="{Binding VisibleCloudApps}" Background="Transparent" BorderThickness="0"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Standard"
+                             Visibility="{Binding IsScanningCloud, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem">
+                                <Setter Property="Background" Value="Transparent" />
+                                <Setter Property="BorderThickness" Value="0" />
+                                <Setter Property="Padding" Value="0" />
+                                <Setter Property="Margin" Value="4,2" />
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ListBoxItem">
+                                            <Border x:Name="Bd" CornerRadius="12" Background="Transparent">
+                                                <ContentPresenter />
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Bd" Property="Background" Value="{StaticResource Brush.SurfaceHover}" />
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="12,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected}"
+                                              VerticalAlignment="Center" Margin="2,0,12,0"
+                                              IsEnabled="{Binding CanUninstall}" />
+
+                                    <!-- App icon + subtle cloud indicator badge -->
+                                    <Grid Grid.Column="1" Width="42" Height="42" Margin="0,0,14,0" VerticalAlignment="Center">
+                                        <Border Width="40" Height="40" CornerRadius="9"
+                                                Background="{StaticResource Brush.SurfaceHover}"
+                                                HorizontalAlignment="Left" VerticalAlignment="Center">
+                                            <Grid>
+                                                <TextBlock Text="{Binding Name, Converter={StaticResource Initial}}"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                           FontSize="16" FontWeight="SemiBold"
+                                                           Foreground="{StaticResource Brush.TextMuted}" />
+                                                <Border CornerRadius="9" Visibility="{Binding Icon, Converter={StaticResource NullToCollapsed}}">
+                                                    <Border.Background>
+                                                        <ImageBrush ImageSource="{Binding Icon}" Stretch="UniformToFill" />
+                                                    </Border.Background>
+                                                </Border>
+                                            </Grid>
+                                        </Border>
+                                        <Border Width="18" Height="18" CornerRadius="9"
+                                                Background="{DynamicResource Brush.Surface}"
+                                                BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1"
+                                                HorizontalAlignment="Right" VerticalAlignment="Bottom">
+                                            <TextBlock Text="&#xE753;" FontFamily="Segoe MDL2 Assets" FontSize="9.5"
+                                                       Foreground="{DynamicResource Brush.Accent}"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                    </Grid>
+
+                                    <!-- Name, badges & metadata -->
+                                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Name}" Style="{StaticResource Text.Body}"
+                                                       FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                                       VerticalAlignment="Center" Margin="0,0,8,0" />
+
+                                            <!-- Availability badge -->
+                                            <Border CornerRadius="6" Padding="7,2" Margin="0,0,6,0" VerticalAlignment="Center">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Background" Value="{DynamicResource Brush.SurfaceHover}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsUnavailableInAppStore}" Value="True">
+                                                                <Setter Property="Background" Value="{DynamicResource Brush.WarningSoft}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding IsAvailableInAppStore}" Value="True">
+                                                                <Setter Property="Background" Value="{DynamicResource Brush.SuccessSoft}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <TextBlock Text="{Binding AvailabilityTagText}" FontSize="10.5" FontWeight="SemiBold">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsUnavailableInAppStore}" Value="True">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Warning}" />
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding IsAvailableInAppStore}" Value="True">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Success}" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </Border>
+
+                                            <!-- Demoted / Placeholder tag -->
+                                            <Border CornerRadius="6" Padding="6,2"
+                                                    Background="{DynamicResource Brush.SurfaceHover}"
+                                                    VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding StateTagText}" FontSize="10.5"
+                                                           Foreground="{DynamicResource Brush.TextMuted}" />
+                                            </Border>
+                                        </WrapPanel>
+
+                                        <TextBlock Text="{Binding Details}" Style="{StaticResource Text.Caption}"
+                                                   TextTrimming="CharacterEllipsis" Margin="0,3,0,0" />
+
+                                        <TextBlock Text="{Binding ErrorText}" Style="{StaticResource Text.Caption}"
+                                                   Foreground="{DynamicResource Brush.Danger}" TextWrapping="Wrap"
+                                                   Margin="0,3,0,0"
+                                                   Visibility="{Binding ErrorText, Converter={StaticResource NullToCollapsed}}" />
+                                    </StackPanel>
+
+                                    <!-- Row actions: 1) Remove from restore list (keep on phone), 2) Uninstall from iPhone -->
+                                    <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center"
+                                                Margin="12,0,0,0">
+                                        <Button Style="{StaticResource Button.Ghost}" Padding="10,6"
+                                                FontSize="11.5"
+                                                ToolTip="{DynamicResource L.OnDevice.Cloud.RemoveFromListHint}"
+                                                Command="{Binding DataContext.RemoveFromCloudListCommand,
+                                                          RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="11"
+                                                           Foreground="{DynamicResource Brush.TextMuted}"
+                                                           VerticalAlignment="Center" Margin="0,0,6,0" />
+                                                <TextBlock Text="{DynamicResource L.OnDevice.Cloud.RemoveShort}"
+                                                           VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+
+                                        <Button Style="{StaticResource Button.Ghost}" Padding="10,6" Margin="6,0,0,0"
+                                                FontSize="11.5"
+                                                ToolTip="{DynamicResource L.OnDevice.Cloud.DeleteFromPhoneHint}"
+                                                Command="{Binding DataContext.UninstallCloudAppCommand,
+                                                          RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}"
+                                                IsEnabled="{Binding CanUninstall}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#xE74D;" FontFamily="Segoe MDL2 Assets" FontSize="12"
+                                                           Foreground="{DynamicResource Brush.Danger}"
+                                                           VerticalAlignment="Center" Margin="0,0,6,0" />
+                                                <TextBlock Text="{DynamicResource L.OnDevice.Cloud.DeleteShort}"
+                                                           Foreground="{DynamicResource Brush.Danger}"
+                                                           VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
                 </Grid>
             </Border>
         </Grid>

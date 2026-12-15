@@ -182,6 +182,17 @@ public sealed partial class SettingsViewModel : ObservableObject, IPageAware
     }
 
     [ObservableProperty]
+    private bool _autoInstallUpdates = true;
+
+    partial void OnAutoInstallUpdatesChanged(bool value)
+    {
+        if (_settings.Current.AutoInstallUpdates == value) return;
+        _settings.Current.AutoInstallUpdates = value;
+        if (value) _settings.Current.AutoDownloadUpdates = true;
+        _settings.Save();
+    }
+
+    [ObservableProperty]
     private string _taskbarProgressColorMode = "green";
 
     public bool IsTaskbarColorGreen
@@ -520,6 +531,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IPageAware
         _devices = devices;
         _remoteSupport = remoteSupport;
         _whatsNew = whatsNew;
+        _settings.Changed += (_, _) =>
+        {
+            AutoInstallUpdates = _settings.Current.AutoInstallUpdates;
+            AutoDownloadUpdates = _settings.Current.AutoDownloadUpdates;
+        };
     }
 
     [RelayCommand]
@@ -626,6 +642,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IPageAware
         MultitaskingEnabled = _settings.Current.MultitaskingEnabled;
         TaskCompletionNotificationsEnabled = _settings.Current.TaskCompletionNotificationsEnabled;
         AutoDownloadUpdates = _settings.Current.AutoDownloadUpdates;
+        AutoInstallUpdates = _settings.Current.AutoInstallUpdates;
         MaxParallelInstallsPerDevice = _settings.Current.MaxParallelInstallsPerDevice;
         AccountEmail = _auth.CurrentAccount?.Email ?? "";
         ToolsFolder = _tools.ToolsRoot;
@@ -968,6 +985,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IPageAware
         _settings.Current.MultitaskingEnabled = MultitaskingEnabled;
         _settings.Current.TaskCompletionNotificationsEnabled = TaskCompletionNotificationsEnabled;
         _settings.Current.AutoDownloadUpdates = AutoDownloadUpdates;
+        _settings.Current.AutoInstallUpdates = AutoInstallUpdates;
         _settings.Current.MaxParallelInstallsPerDevice = Math.Clamp(MaxParallelInstallsPerDevice, 1, 4);
         _settings.Current.InstallMode = InstallMode;
         _settings.Current.ResumeMode = ResumeMode;

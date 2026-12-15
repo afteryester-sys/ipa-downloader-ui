@@ -26,6 +26,10 @@ public sealed partial class LoginViewModel : ObservableObject, IPageAware
     /// successful login we jump straight to the app picker for it.</summary>
     private Device? _pendingDevice;
 
+    /// <summary>When set, sign-in was triggered from "Cloud Apps" restore and will
+    /// immediately start downloading and installing these apps after login.</summary>
+    private CloudRestoreRequest? _pendingCloudRestore;
+
     private TaskCompletionSource<string?>? _twoFactorTcs;
     private CancellationTokenSource? _loginCts;
 
@@ -84,6 +88,33 @@ public sealed partial class LoginViewModel : ObservableObject, IPageAware
         }
     }
 
+    public void SetPendingCloudRestore(CloudRestoreRequest? request)
+    {
+        _pendingCloudRestore = request;
+        if (request is null) return;
+
+        Password = "";
+        TwoFactorCode = "";
+        IsTwoFactorStep = false;
+        ErrorMessage = null;
+        IsICloudError = false;
+
+        if (!string.IsNullOrWhiteSpace(request.SuggestedAppleId))
+        {
+            Email = request.SuggestedAppleId!;
+        }
+        else if (!string.IsNullOrWhiteSpace(request.TargetDevice.AppleId))
+        {
+            Email = request.TargetDevice.AppleId!;
+        }
+        else if (string.IsNullOrWhiteSpace(Email))
+        {
+            var remembered = _settings.Current.LastAppleId;
+            if (!string.IsNullOrWhiteSpace(remembered))
+                Email = remembered!;
+        }
+    }
+
     public async void OnNavigatedTo(INavigator navigator)
     {
         _navigator = navigator;
@@ -99,6 +130,17 @@ public sealed partial class LoginViewModel : ObservableObject, IPageAware
             catch { /* ignored — falls back to manual entry */ }
         }
 
+        if (_pendingCloudRestore is not null && _auth.IsAuthenticated)
+        {
+            var targetEmail = _pendingCloudRestore.SuggestedAppleId;
+            if (string.IsNullOrWhiteSpace(targetEmail) ||
+                string.Equals(_auth.CurrentAccount?.Email, targetEmail, StringComparison.OrdinalIgnoreCase))
+            {
+                NavigateAfterLogin();
+                return;
+            }
+        }
+
         if (_sessionChecked) return;
         _sessionChecked = true;
 
@@ -107,7 +149,17 @@ public sealed partial class LoginViewModel : ObservableObject, IPageAware
         {
             var account = await _auth.TryRestoreSessionAsync();
             if (account is not null)
+            {
+                if (_pendingCloudRestore is { SuggestedAppleId: { } wanted } &&
+                    !string.IsNullOrWhiteSpace(wanted) &&
+                    !string.Equals(account.Email, wanted, StringComparison.OrdinalIgnoreCase))
+                {
+                    // Restored session is for a different Apple ID than the device owner:
+                    // stay on the login form pre-filled with the owner's email.
+                    return;
+                }
                 NavigateAfterLogin();
+            }
         }
         finally
         {
@@ -115,9 +167,19 @@ public sealed partial class LoginViewModel : ObservableObject, IPageAware
         }
     }
 
-    /// <summary>Goes to the app picker for the pending device, or the devices list.</summary>
+    /// <summary>Goes to the cloud restore queue, the app picker for the pending device, or the devices list.</summary>
     private void NavigateAfterLogin()
     {
+        Password = "";
+
+        if (_pendingCloudRestore is { } restore)
+        {
+            _pendingCloudRestore = null;
+            _pendingDevice = null;
+            _navigator?.CompleteCloudRestoreLogin(restore);
+            return;
+        }
+
         if (_pendingDevice is not null)
             _navigator?.GoToAppPicker(_pendingDevice);
         else
@@ -129,7 +191,18 @@ public sealed partial class LoginViewModel : ObservableObject, IPageAware
     /// <summary>Continues without signing in (device tools still work; App Store
     /// features prompt for sign-in when needed).</summary>
     [RelayCommand(CanExecute = nameof(CanSkip))]
-    private void Skip() => _navigator?.GoTo(Page.Devices);
+    private void Skip()
+    {
+        var wasCloudRestore = _pendingCloudRestore is not null;
+        _pendingCloudRestore = null;
+        _pendingDevice = null;
+        Password = "";
+
+        if (wasCloudRestore)
+            _navigator?.GoBack();
+        else
+            _navigator?.GoTo(Page.Devices);
+    }
 
     private bool CanSignIn() =>
         !IsBusy && !string.IsNullOrWhiteSpace(Email) && !string.IsNullOrEmpty(Password);

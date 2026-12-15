@@ -159,6 +159,20 @@ public sealed partial class Operation : ObservableObject
         if (state == OperationState.Done) Progress = 100;
     }
 
+    /// <summary>
+    /// Re-activates a finished operation when the user retries a failed item or picks a
+    /// catalog replacement, so the corner circle tracks the resumed work.
+    /// </summary>
+    public void Reopen(string? detail = null)
+    {
+        if (IsRunning) return;
+
+        State = OperationState.Running;
+        Detail = detail ?? "";
+        if (Queue is not null)
+            Progress = Queue.OverallProgress;
+    }
+
     // State drives three computed properties the UI binds to; the generated OnStateChanged
     // hook is where they have to be raised, because ObservableObject cannot infer them.
     partial void OnStateChanged(OperationState value)

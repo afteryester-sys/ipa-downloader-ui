@@ -470,6 +470,12 @@ public sealed class AppSettings
     public bool AutoDownloadUpdates { get; set; } = false;
 
     /// <summary>
+    /// Automatically downloads and silently installs new app updates (restarting the app once
+    /// no active operations are running). Enabled by default so future releases self-update.
+    /// </summary>
+    public bool AutoInstallUpdates { get; set; } = true;
+
+    /// <summary>
     /// Color mode for the Windows taskbar progress indicator: "green" (default Windows system progress) or "amber" (warm accent progress).
     /// </summary>
     public string TaskbarProgressColorMode { get; set; } = "green";

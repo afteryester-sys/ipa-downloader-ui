@@ -64,6 +64,14 @@ public enum Page
     DataTransfer,
 }
 
+/// <summary>
+/// Pending cloud-app restoration request passed through the standard Apple ID sign-in flow.
+/// </summary>
+public sealed record CloudRestoreRequest(
+    Device TargetDevice,
+    string? SuggestedAppleId,
+    IReadOnlyList<AppEntry> Apps);
+
 /// <summary>Simple page-based navigation used by all viewmodels.</summary>
 public interface INavigator
 {
@@ -73,6 +81,15 @@ public interface INavigator
 
     /// <summary>Opens the login screen for a device chosen before signing in.</summary>
     void GoToLoginForDevice(Device device);
+
+    /// <summary>
+    /// Opens the main login screen pre-filled with the device owner's Apple ID, and
+    /// immediately starts restoring the queued cloud apps once sign-in completes.
+    /// </summary>
+    void GoToLoginForCloudRestore(CloudRestoreRequest request);
+
+    /// <summary>Completes a pending cloud-app restore after a successful sign-in.</summary>
+    void CompleteCloudRestoreLogin(CloudRestoreRequest request);
 
     /// <summary>Opens the detailed information screen for a device.</summary>
     void GoToDeviceInfo(Device device);
@@ -143,6 +160,9 @@ public sealed partial class ShellViewModel : ObservableObject, INavigator
 
     /// <summary>Device passed to a page that needs a target (login/info/photos).</summary>
     private Device? _pendingDevice;
+
+    /// <summary>Pending cloud-app restore passed to the standard login screen.</summary>
+    private CloudRestoreRequest? _pendingCloudRestore;
 
     /// <summary>
     /// The device the current page was opened with, so it can be restored when the user comes
@@ -301,6 +321,14 @@ public sealed partial class ShellViewModel : ObservableObject, INavigator
         Updater.UpdateDownloaded += () =>
         {
             ShowToast(Loc.Get("L.Update.Title"), Loc.Get("L.Update.Ready"), "✓", () =>
+            {
+                Updater.IsOpen = true;
+            });
+        };
+
+        Updater.AutoInstallNotice += msg =>
+        {
+            ShowToast(Loc.Get("L.Update.Title"), msg, "🔄", () =>
             {
                 Updater.IsOpen = true;
             });
@@ -570,7 +598,10 @@ public sealed partial class ShellViewModel : ObservableObject, INavigator
         // Hand the pending device to pages that need one, before OnNavigatedTo runs.
         switch (CurrentViewModel)
         {
-            case LoginViewModel login: login.SetPendingDevice(_pendingDevice); break;
+            case LoginViewModel login:
+                login.SetPendingDevice(_pendingDevice);
+                login.SetPendingCloudRestore(_pendingCloudRestore);
+                break;
             case DeviceInfoViewModel info when _pendingDevice is not null: info.SetDevice(_pendingDevice); break;
             case PhotosViewModel photos when _pendingDevice is not null: photos.SetDevice(_pendingDevice); break;
             case OnDeviceViewModel onDevice when _pendingDevice is not null: onDevice.SetDevice(_pendingDevice); break;
@@ -581,6 +612,7 @@ public sealed partial class ShellViewModel : ObservableObject, INavigator
             aware.OnNavigatedTo(this);
 
         _pendingDevice = null;
+        _pendingCloudRestore = null;
         _hasNavigated = true;
 
         OnPropertyChanged(nameof(CanGoBack));
@@ -600,8 +632,30 @@ public sealed partial class ShellViewModel : ObservableObject, INavigator
 
     public void GoToLoginForDevice(Device device)
     {
+        _pendingCloudRestore = null;
         _pendingDevice = device;
         GoTo(Page.Login);
+    }
+
+    public void GoToLoginForCloudRestore(CloudRestoreRequest request)
+    {
+        _pendingCloudRestore = request;
+        _pendingDevice = request.TargetDevice;
+        GoTo(Page.Login);
+    }
+
+    public void CompleteCloudRestoreLogin(CloudRestoreRequest request)
+    {
+        var onDevice = Resolve<OnDeviceViewModel>();
+        onDevice.SetDevice(request.TargetDevice);
+        onDevice.StartCloudRestoreOperation(request.TargetDevice, request.Apps);
+
+        // Do not leave the transient Login screen on the Back stack behind Queue.
+        for (var i = _history.Count - 1; i >= 0; i--)
+        {
+            if (_history[i].Page == Page.Login)
+                _history.RemoveAt(i);
+        }
     }
 
     public void GoToDeviceInfo(Device device)
