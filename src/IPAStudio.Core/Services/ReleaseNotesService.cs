@@ -56,6 +56,18 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.132",
+                    date: "15.12.2026",
+                    title: "Адаптивная шапка «Статистики» для любого размера окна",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "ИНТЕРФЕЙС",
+                            "Устранено наложение кнопок в шапке Статистики в оконном режиме",
+                            "Фильтр периода («Сегодня / 7 дней / Месяц / Год / Всё время») вынесен в отдельную аккуратную полосу над карточками — теперь кнопки обновления, очистки и переключатель «Обзор / Устройства» никогда не наезжают друг на друга даже при минимальной ширине окна.")
+                    }),
+                new ReleaseNote(
                     version: "1.8.131",
                     date: "15.12.2026",
                     title: "Пакетная передача ПК ↔ ПК с паузой/отменой, кружочек операций и фикс шапки Статистики",
@@ -1617,6 +1629,18 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.132",
+                date: "12/15/2026",
+                title: "Responsive Statistics header layout for any window width",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "UI",
+                        "Fixed overlapping header controls in Statistics when not maximized",
+                        "Moved the period segmented filter into its own clean row above the Overview KPI cards so the mode switcher, refresh, clear, and top-right window controls never overlap even at minimum window width.")
+                }),
             new ReleaseNote(
                 version: "1.8.131",
                 date: "12/15/2026",

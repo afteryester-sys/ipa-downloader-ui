@@ -196,15 +196,14 @@
         </Grid.RowDefinitions>
 
         <!-- ===== Header Row ===== -->
-        <Grid Grid.Row="0" Margin="0,0,0,18">
+        <Grid Grid.Row="0" Margin="0,0,0,14">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
             <!-- Back, Home and Title -->
-            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,14,0">
                 <Button Command="{Binding GoBackCommand}" Style="{StaticResource Button.Ghost}"
                         Padding="8,6" Margin="0,0,8,0" VerticalAlignment="Center" ToolTip="{DynamicResource L.Back}">
                     <StackPanel Orientation="Horizontal">
@@ -220,7 +219,7 @@
                     <TextBlock Text="&#xE9D9;" FontFamily="Segoe MDL2 Assets" FontSize="16" Foreground="{DynamicResource Brush.Accent}"
                                HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Border>
-                <StackPanel VerticalAlignment="Center" MaxWidth="205">
+                <StackPanel VerticalAlignment="Center" MaxWidth="280">
                     <TextBlock Text="{DynamicResource L.Stats.Title}" Style="{StaticResource Text.Title}" FontSize="17" FontWeight="SemiBold"
                                TextTrimming="CharacterEllipsis" />
                     <TextBlock Text="{DynamicResource L.Stats.Subtitle}" Style="{StaticResource Text.Caption}" FontSize="11" Margin="0,2,0,0"
@@ -228,80 +227,46 @@
                 </StackPanel>
             </StackPanel>
 
-            <!-- Stationary Overview / Devices Capsule Switcher -->
-            <Border Grid.Column="1"
-                    Background="{DynamicResource Brush.SurfaceHover}"
-                    BorderBrush="{DynamicResource Brush.Border}"
-                    BorderThickness="1"
-                    CornerRadius="18" Height="36" Padding="3"
-                    Margin="14,0,12,0" VerticalAlignment="Center">
-                <Grid Style="{StaticResource ModeSwitcherGrid}"
-                      ctrl:SegmentedSlider.ActiveIndex="{Binding ActiveTabIndex}"
-                      ctrl:SegmentedSlider.CornerRadius="14"
-                      ctrl:SegmentedSlider.HasShadow="True">
-                    <StackPanel Orientation="Horizontal">
-                        <Button Content="{DynamicResource L.Stats.Tab.Overview}"
-                                Style="{StaticResource TabButton.Overview}"
-                                Command="{Binding SetTabCommand}" CommandParameter="Overview" />
-                        <Button Content="{DynamicResource L.Stats.Tab.Devices}"
-                                Style="{StaticResource TabButton.Devices}"
-                                Command="{Binding SetTabCommand}" CommandParameter="Devices" />
-                    </StackPanel>
-                </Grid>
-            </Border>
+            <!-- Right: Mode Switcher + Refresh + Clear (90px right margin clears Tools wheel + Settings gear + Operations circle) -->
+            <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,90,0">
+                <Border Background="{DynamicResource Brush.SurfaceHover}"
+                        BorderBrush="{DynamicResource Brush.Border}"
+                        BorderThickness="1"
+                        CornerRadius="18" Height="36" Padding="3"
+                        Margin="0,0,10,0" VerticalAlignment="Center">
+                    <Grid Style="{StaticResource ModeSwitcherGrid}"
+                          ctrl:SegmentedSlider.ActiveIndex="{Binding ActiveTabIndex}"
+                          ctrl:SegmentedSlider.CornerRadius="14"
+                          ctrl:SegmentedSlider.HasShadow="True">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Content="{DynamicResource L.Stats.Tab.Overview}"
+                                    Style="{StaticResource TabButton.Overview}"
+                                    Command="{Binding SetTabCommand}" CommandParameter="Overview" />
+                            <Button Content="{DynamicResource L.Stats.Tab.Devices}"
+                                    Style="{StaticResource TabButton.Devices}"
+                                    Command="{Binding SetTabCommand}" CommandParameter="Devices" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
 
-            <!-- Period Switcher & Actions (Right) -->
-            <!-- 90px right margin clears both MainWindow Tools wheel + Settings gear (and Operations circle via PageHost inset) -->
-            <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,90,0">
-                <!-- Action Controls: Refresh and Clear -->
                 <Button Command="{Binding RefreshCommand}" Style="{StaticResource Button.Secondary}"
                         Width="32" Height="32" Padding="0" Margin="0,0,6,0" ToolTip="{DynamicResource L.Refresh}">
                     <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Button>
 
                 <Button Command="{Binding ClearStatsCommand}" Style="{StaticResource StatsDangerButton}"
-                        Margin="0,0,10,0" ToolTip="{DynamicResource L.Stats.Clear}"
+                        Margin="0" ToolTip="{DynamicResource L.Stats.Clear}"
                         Visibility="{Binding IsOverviewTab, Converter={StaticResource BoolToVis}}">
                     <TextBlock Text="&#xE74D;" FontFamily="Segoe MDL2 Assets" FontSize="13"
                                HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Button>
 
                 <Button Command="{Binding ClearDeviceHistoryCommand}" Style="{StaticResource StatsDangerButton}"
-                        Margin="0,0,2,0" ToolTip="{DynamicResource L.Stats.Devices.ClearTooltip}"
+                        Margin="0" ToolTip="{DynamicResource L.Stats.Devices.ClearTooltip}"
                         Visibility="{Binding IsDevicesTab, Converter={StaticResource BoolToVis}}">
                     <TextBlock Text="&#xE72E;" FontFamily="Segoe MDL2 Assets" FontSize="13"
                                HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Button>
-
-                <!-- Subtle separator between actions and period filter -->
-                <Rectangle Width="1" Height="16" Fill="{DynamicResource Brush.Border}" Margin="0,0,10,0" VerticalAlignment="Center"
-                           Visibility="{Binding IsOverviewTab, Converter={StaticResource BoolToVis}}" />
-
-                <!-- Segmented Control Container -->
-                <Border Background="{DynamicResource Brush.SurfaceHover}" CornerRadius="8" Padding="2"
-                        Visibility="{Binding IsOverviewTab, Converter={StaticResource BoolToVis}}">
-                    <Grid ctrl:SegmentedSlider.ActiveIndex="{Binding SelectedPeriod}"
-                          ctrl:SegmentedSlider.IndicatorBrush="{DynamicResource Brush.Accent}"
-                          ctrl:SegmentedSlider.CornerRadius="6">
-                        <StackPanel Orientation="Horizontal">
-                            <Button Content="{DynamicResource L.Stats.Period.Today}"
-                                    Style="{StaticResource PeriodButton.Today}"
-                                    Command="{Binding SetPeriodCommand}" CommandParameter="Today" />
-                            <Button Content="{DynamicResource L.Stats.Period.Week}"
-                                    Style="{StaticResource PeriodButton.Week}"
-                                    Command="{Binding SetPeriodCommand}" CommandParameter="Week" />
-                            <Button Content="{DynamicResource L.Stats.Period.Month}"
-                                    Style="{StaticResource PeriodButton.Month}"
-                                    Command="{Binding SetPeriodCommand}" CommandParameter="Month" />
-                            <Button Content="{DynamicResource L.Stats.Period.Year}"
-                                    Style="{StaticResource PeriodButton.Year}"
-                                    Command="{Binding SetPeriodCommand}" CommandParameter="Year" />
-                            <Button Content="{DynamicResource L.Stats.Period.AllTime}"
-                                    Style="{StaticResource PeriodButton.AllTime}"
-                                    Command="{Binding SetPeriodCommand}" CommandParameter="AllTime" />
-                        </StackPanel>
-                    </Grid>
-                </Border>
             </StackPanel>
         </Grid>
 
@@ -313,11 +278,40 @@
             </Grid.RenderTransform>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
+        <!-- ===== Row 0: Period Filter Bar (always fits cleanly at any window width) ===== -->
+        <Border Grid.Row="0" HorizontalAlignment="Left" Margin="0,0,0,14"
+                Background="{DynamicResource Brush.SurfaceHover}"
+                BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1"
+                CornerRadius="9" Padding="2">
+            <Grid ctrl:SegmentedSlider.ActiveIndex="{Binding SelectedPeriod}"
+                  ctrl:SegmentedSlider.IndicatorBrush="{DynamicResource Brush.Accent}"
+                  ctrl:SegmentedSlider.CornerRadius="7">
+                <StackPanel Orientation="Horizontal">
+                    <Button Content="{DynamicResource L.Stats.Period.Today}"
+                            Style="{StaticResource PeriodButton.Today}"
+                            Command="{Binding SetPeriodCommand}" CommandParameter="Today" />
+                    <Button Content="{DynamicResource L.Stats.Period.Week}"
+                            Style="{StaticResource PeriodButton.Week}"
+                            Command="{Binding SetPeriodCommand}" CommandParameter="Week" />
+                    <Button Content="{DynamicResource L.Stats.Period.Month}"
+                            Style="{StaticResource PeriodButton.Month}"
+                            Command="{Binding SetPeriodCommand}" CommandParameter="Month" />
+                    <Button Content="{DynamicResource L.Stats.Period.Year}"
+                            Style="{StaticResource PeriodButton.Year}"
+                            Command="{Binding SetPeriodCommand}" CommandParameter="Year" />
+                    <Button Content="{DynamicResource L.Stats.Period.AllTime}"
+                            Style="{StaticResource PeriodButton.AllTime}"
+                            Command="{Binding SetPeriodCommand}" CommandParameter="AllTime" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
         <!-- ===== Row 1: KPI Metric Cards (4 cards, unified calm style) ===== -->
-        <Grid Grid.Row="0" Margin="0,0,0,16">
+        <Grid Grid.Row="1" Margin="0,0,0,16">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="14" />
@@ -434,7 +428,7 @@
         </Grid>
 
         <!-- ===== Row 2: Charts and Detailed Breakdown ===== -->
-        <Grid Grid.Row="1">
+        <Grid Grid.Row="2">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="6*" />
                 <ColumnDefinition Width="16" />
