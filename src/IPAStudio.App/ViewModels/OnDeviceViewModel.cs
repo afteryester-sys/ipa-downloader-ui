@@ -538,6 +538,12 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
             SelectionMode = _settings.Current.OnDeviceSelectionMode;
             ApplySelectionSetting();
         };
+
+        _devices.DeviceDisconnected += (_, disconnected) =>
+        {
+            if (string.Equals(disconnected.Udid, _cloudLoadedForUdid, StringComparison.OrdinalIgnoreCase))
+                _cloudLoadedForUdid = null;
+        };
     }
 
     [ObservableProperty]
@@ -2126,7 +2132,7 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
     private string? _detectedOwnerAppleId;
 
     [ObservableProperty]
-    private bool _showAllCloudApps;
+    private bool _showAllCloudApps = true;
 
     [ObservableProperty]
     private string _cloudSearchText = "";
@@ -2290,7 +2296,6 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
 
         var udid = TargetDevice.Udid;
         var deviceAppleId = TargetDevice.AppleId;
-        _cloudLoadedForUdid = udid;
 
         try
         {
@@ -2305,6 +2310,8 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
                 .ConfigureAwait(true);
 
             if (ct.IsCancellationRequested || !ReferenceEquals(_cloudScanCts, cts)) return;
+
+            _cloudLoadedForUdid = udid;
 
             DetectedOwnerAppleId = result.DetectedOwnerAppleId;
             if (!string.IsNullOrWhiteSpace(result.DetectedOwnerAppleId))
@@ -2494,7 +2501,10 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
     {
         var chosen = VisibleCloudApps.Where(a => a.IsSelected).ToList();
         if (chosen.Count == 0)
-            chosen = VisibleCloudApps.ToList();
+        {
+            var priority = VisibleCloudApps.Where(a => !a.IsAvailableInAppStore).ToList();
+            chosen = priority.Count > 0 ? priority : VisibleCloudApps.ToList();
+        }
 
         var udid = TargetDevice?.Udid;
         var entries = new List<AppEntry>(chosen.Count);

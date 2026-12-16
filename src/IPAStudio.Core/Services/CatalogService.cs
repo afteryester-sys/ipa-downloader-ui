@@ -911,8 +911,13 @@ public sealed class CatalogService
     public async Task<StoreAvailabilityLookupResult> CheckStoreAvailabilityAsync(
         IReadOnlyList<long> appStoreIds,
         IReadOnlyList<string> bundleIds,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        IReadOnlyList<string>? storefronts = null)
     {
+        var activeStorefronts = storefronts is { Count: > 0 }
+            ? storefronts
+            : ItunesStorefront.AvailabilityCandidates;
+
         var foundById = new Dictionary<long, AppEntry>();
         var foundByBundle = new Dictionary<string, AppEntry>(StringComparer.OrdinalIgnoreCase);
         var failedIds = new HashSet<long>();
@@ -927,7 +932,7 @@ public sealed class CatalogService
             var pending = new HashSet<long>(batch);
             var batchResponded = false;
 
-            foreach (var storefront in ItunesStorefront.Candidates)
+            foreach (var storefront in activeStorefronts)
             {
                 if (pending.Count == 0) break;
                 ct.ThrowIfCancellationRequested();
@@ -984,7 +989,7 @@ public sealed class CatalogService
                 async (bundleId, token) =>
                 {
                     var (entries, responded) = await LookupWithStatusAsync(
-                        $"bundleId={Uri.EscapeDataString(bundleId)}", bundleId, token).ConfigureAwait(false);
+                        $"bundleId={Uri.EscapeDataString(bundleId)}", bundleId, activeStorefronts, token).ConfigureAwait(false);
 
                     lock (bundleGate)
                     {
@@ -1013,12 +1018,12 @@ public sealed class CatalogService
     }
 
     private async Task<(IReadOnlyList<AppEntry> Entries, bool Responded)> LookupWithStatusAsync(
-        string queryParam, string fallbackName, CancellationToken ct)
+        string queryParam, string fallbackName, IReadOnlyList<string> storefronts, CancellationToken ct)
     {
         var results = new List<AppEntry>();
         var responded = false;
 
-        foreach (var storefront in ItunesStorefront.Candidates)
+        foreach (var storefront in storefronts)
         {
             ct.ThrowIfCancellationRequested();
             try

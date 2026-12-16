@@ -38,6 +38,11 @@ public static class CloudAppRecoveryTests
         TestBuildRestoreEntryOriginalFirstAndManualReplacement();
         TestRefreshDownloadedFlagsIgnoresZeroAppStoreId();
         TestGetCachedDeviceIconPathValidatesPng();
+        TestParseListingSupportsInstproxyLookupMapAndIgnoresNestedPlugins();
+        TestParseListingDetectsPathlessOffloadedWithoutStoreMetadata();
+        TestParseListingHandlesIntegerPlaceholderFailureReasonAndZero();
+        TestParseListingHandlesDemotedInstallTypeAndHiddenAppTags();
+        TestStoreAvailabilityScopedToRegionalStorefront();
     }
 
     private static void TestParseListingDetectsCloudPlaceholdersAndIgnoresAppClipsAndSystem()
@@ -547,6 +552,188 @@ public static class CloudAppRecoveryTests
         finally
         {
             try { if (devFolder is not null && Directory.Exists(devFolder)) Directory.Delete(devFolder, recursive: true); } catch { }
+            try { if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true); } catch { }
+        }
+    }
+
+    private static void TestParseListingSupportsInstproxyLookupMapAndIgnoresNestedPlugins()
+    {
+        var xml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <plist version="1.0">
+            <dict>
+              <key>com.example.installed</key>
+              <dict>
+                <key>CFBundleIdentifier</key><string>com.example.installed</string>
+                <key>CFBundleDisplayName</key><string>Main App</string>
+                <key>ApplicationType</key><string>User</string>
+                <key>Path</key><string>/private/var/containers/Bundle/Application/1/Main.app</string>
+                <key>PlugIns</key>
+                <dict>
+                  <key>com.example.installed.widget</key>
+                  <dict>
+                    <key>CFBundleIdentifier</key><string>com.example.installed.widget</string>
+                    <key>CFBundleDisplayName</key><string>Nested Widget</string>
+                  </dict>
+                </dict>
+              </dict>
+              <key>ru.offloaded.fromkey</key>
+              <dict>
+                <key>CFBundleDisplayName</key><string>Offloaded By Key</string>
+                <key>ApplicationType</key><string>User</string>
+                <key>IsDemotedApp</key><true/>
+              </dict>
+            </dict>
+            </plist>
+            """;
+
+        var apps = InstallService.ParseListing(xml);
+        AssertEqual(apps.Count, 2, "instproxy_lookup dict parsed 2 top-level apps and ignored nested PlugIns");
+        AssertEqual(apps.Any(a => a.BundleId == "com.example.installed.widget"), false, "Nested widget dict not emitted as app");
+
+        var byKey = apps.Single(a => a.BundleId == "ru.offloaded.fromkey");
+        AssertEqual(byKey.Name, "Offloaded By Key", "Lookup entry resolved BundleId from outer dictionary key");
+        AssertEqual(byKey.IsCloudPlaceholder, true, "Lookup offloaded entry marked IsCloudPlaceholder");
+    }
+
+    private static void TestParseListingDetectsPathlessOffloadedWithoutStoreMetadata()
+    {
+        var xml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <plist version="1.0">
+            <array>
+              <dict>
+                <key>CFBundleIdentifier</key><string>com.example.normal</string>
+                <key>CFBundleDisplayName</key><string>Normal App</string>
+                <key>ApplicationType</key><string>User</string>
+                <key>Path</key><string>/private/var/containers/Bundle/Application/1/Normal.app</string>
+              </dict>
+              <dict>
+                <key>CFBundleIdentifier</key><string>ru.stripped.offloaded</string>
+                <key>CFBundleDisplayName</key><string>Stripped Offloaded</string>
+                <key>ApplicationType</key><string>User</string>
+              </dict>
+            </array>
+            </plist>
+            """;
+
+        var apps = InstallService.ParseListing(xml);
+        var normal = apps.Single(a => a.BundleId == "com.example.normal");
+        var stripped = apps.Single(a => a.BundleId == "ru.stripped.offloaded");
+
+        AssertEqual(normal.IsCloudPlaceholder, false, "Normal app with Path is not cloud");
+        AssertEqual(stripped.IsDemoted, true, "Path-less app without store metadata inferred as demoted when siblings have Path");
+        AssertEqual(stripped.IsCloudPlaceholder, true, "Path-less app without store metadata marked IsCloudPlaceholder");
+    }
+
+    private static void TestParseListingHandlesIntegerPlaceholderFailureReasonAndZero()
+    {
+        var xml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <plist version="1.0">
+            <array>
+              <dict>
+                <key>CFBundleIdentifier</key><string>ru.failed.intcode</string>
+                <key>CFBundleDisplayName</key><string>Failed Int Code</string>
+                <key>ApplicationType</key><string>User</string>
+                <key>Path</key><string>/var/app/1</string>
+                <key>PlaceholderFailureReason</key><integer>12</integer>
+              </dict>
+              <dict>
+                <key>CFBundleIdentifier</key><string>ru.ok.zerocode</string>
+                <key>CFBundleDisplayName</key><string>Zero Code Normal</string>
+                <key>ApplicationType</key><string>User</string>
+                <key>Path</key><string>/var/app/2</string>
+                <key>PlaceholderFailureReason</key><integer>0</integer>
+              </dict>
+            </array>
+            </plist>
+            """;
+
+        var apps = InstallService.ParseListing(xml);
+        var failed = apps.Single(a => a.BundleId == "ru.failed.intcode");
+        var zero = apps.Single(a => a.BundleId == "ru.ok.zerocode");
+
+        AssertEqual(failed.PlaceholderFailureReason, "12", "Positive integer PlaceholderFailureReason parsed");
+        AssertEqual(failed.IsCloudPlaceholder, true, "Positive integer failure reason marks IsCloudPlaceholder");
+        AssertEqual(zero.PlaceholderFailureReason, (string?)null, "Zero integer PlaceholderFailureReason ignored");
+        AssertEqual(zero.IsCloudPlaceholder, false, "Zero integer failure reason does not mark IsCloudPlaceholder");
+    }
+
+    private static void TestParseListingHandlesDemotedInstallTypeAndHiddenAppTags()
+    {
+        var xml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <plist version="1.0">
+            <array>
+              <dict>
+                <key>CFBundleIdentifier</key><string>ru.demoted.installtype</string>
+                <key>CFBundleDisplayName</key><string>Demoted Type</string>
+                <key>ApplicationType</key><string>User</string>
+                <key>LSInstallType</key><string>Demoted</string>
+              </dict>
+              <dict>
+                <key>CFBundleIdentifier</key><string>com.example.hiddenhelper</string>
+                <key>CFBundleDisplayName</key><string>Hidden Helper</string>
+                <key>ApplicationType</key><string>User</string>
+                <key>SBAppTags</key>
+                <array>
+                  <string>hidden</string>
+                </array>
+              </dict>
+            </array>
+            </plist>
+            """;
+
+        var apps = InstallService.ParseListing(xml);
+        AssertEqual(apps.Count, 1, "Hidden SBAppTags app excluded");
+        AssertEqual(apps[0].BundleId, "ru.demoted.installtype", "Demoted LSInstallType app kept");
+        AssertEqual(apps[0].IsCloudPlaceholder, true, "LSInstallType=Demoted marked IsCloudPlaceholder");
+    }
+
+    private static void TestStoreAvailabilityScopedToRegionalStorefront()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"IPAStudioRegion_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            var handler = new FakeHttpHandler(req =>
+            {
+                var uri = req.RequestUri?.ToString() ?? "";
+                // Simulate app 999001 deleted from RU App Store but still available in US App Store
+                if (uri.Contains("country=ru", StringComparison.OrdinalIgnoreCase))
+                {
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent("""{"resultCount":0,"results":[]}""", Encoding.UTF8, "application/json")
+                    };
+                }
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        """{"resultCount":1,"results":[{"trackId":999001,"bundleId":"com.us.only","trackName":"US Only App"}]}""",
+                        Encoding.UTF8, "application/json")
+                };
+            });
+
+            var tools = new ToolLocator(tempRoot);
+            var runner = new ProcessRunner();
+            var auth = new AuthService(tools, runner, new AuthSecretStore(tools));
+            using var http = new HttpClient(handler);
+            var catalog = new CatalogService(tools, http, auth);
+
+            var ruOnly = catalog.CheckStoreAvailabilityAsync(
+                new[] { 999001L },
+                new[] { "com.us.only" },
+                CancellationToken.None,
+                storefronts: new[] { "ru" }).GetAwaiter().GetResult();
+
+            AssertEqual(ruOnly.NetworkSucceeded, true, "RU storefront availability check succeeded");
+            AssertEqual(ruOnly.FoundById.ContainsKey(999001L), false, "US-only app is unavailable in RU storefront");
+            AssertEqual(ruOnly.FoundByBundleId.ContainsKey("com.us.only"), false, "US-only bundle is unavailable in RU storefront");
+        }
+        finally
+        {
             try { if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true); } catch { }
         }
     }

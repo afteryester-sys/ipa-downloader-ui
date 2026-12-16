@@ -1225,6 +1225,11 @@ public sealed partial class InstallService
         var allByBundle = new Dictionary<string, InstalledApp>(StringComparer.OrdinalIgnoreCase);
 
         var hasUserListing = false;
+        var cliCount = 0;
+        var lookupUserCount = 0;
+        var browseUserCount = 0;
+        var lookupAnyCount = 0;
+        var sbAddedCount = 0;
 
         // 1. Standard ideviceinstaller XML listing (has full iTunesMetadata blobs).
         var cliResult = await BrowseAsync(udid, ct).ConfigureAwait(false);
@@ -1233,7 +1238,9 @@ public sealed partial class InstallService
         {
             try
             {
-                foreach (var app in ParseListing(cliXml))
+                var parsed = ParseListing(cliXml);
+                cliCount = parsed.Count;
+                foreach (var app in parsed)
                     MergeScannedApp(allByBundle, app);
                 hasUserListing = true;
             }
@@ -1247,27 +1254,74 @@ public sealed partial class InstallService
             var plain = cliResult.StdOut.Length > 0
                 ? cliResult.StdOut
                 : await PlainListAsync(udid, ct).ConfigureAwait(false);
-            foreach (var app in ParsePlainListing(plain))
+            var parsed = ParsePlainListing(plain);
+            cliCount = parsed.Count;
+            foreach (var app in parsed)
                 MergeScannedApp(allByBundle, app);
             if (cliResult.Success || allByBundle.Count > 0)
                 hasUserListing = true;
         }
 
-        // 2. Native installation_proxy browse with ShowDemotedApps=true (catches any demoted
-        // or placeholder apps that the CLI listing omitted).
-        var nativeXml = await TryBrowseNativePlistXmlAsync(udid, "User", showDemoted: true, ct)
-            .ConfigureAwait(false);
-        if (nativeXml is not null)
+        // 2. Native installation_proxy session: query User + Any with ShowPlaceholders=true
+        // and ShowDemotedApps=true via both instproxy_lookup and instproxy_browse.
+        // Modern iOS (16-26+) requires ShowPlaceholders=true (and often Lookup) to surface
+        // offloaded/demoted apps — especially those residing only in the App Library.
+        var nativeListings = await QueryNativeCloudListingsAsync(udid, ct).ConfigureAwait(false);
+
+        if (nativeListings.LookupUserXml is not null)
         {
             try
             {
-                foreach (var app in ParseListing(nativeXml))
+                var parsed = ParseListing(nativeListings.LookupUserXml);
+                lookupUserCount = parsed.Count;
+                foreach (var app in parsed)
                     MergeScannedApp(allByBundle, app);
                 hasUserListing = true;
             }
             catch (Exception ex)
             {
-                AppLog.Warn($"Cloud scan: failed parsing native instproxy XML ({ex.Message})");
+                AppLog.Warn($"Cloud scan: failed parsing native instproxy lookup (User) XML ({ex.Message})");
+            }
+        }
+
+        if (nativeListings.BrowseUserXml is not null)
+        {
+            try
+            {
+                var parsed = ParseListing(nativeListings.BrowseUserXml);
+                browseUserCount = parsed.Count;
+                foreach (var app in parsed)
+                    MergeScannedApp(allByBundle, app);
+                hasUserListing = true;
+            }
+            catch (Exception ex)
+            {
+                AppLog.Warn($"Cloud scan: failed parsing native instproxy browse (User) XML ({ex.Message})");
+            }
+        }
+
+        var systemBundles = nativeListings.SystemBundles;
+
+        if (nativeListings.LookupAnyXml is not null)
+        {
+            try
+            {
+                var parsed = ParseListing(nativeListings.LookupAnyXml);
+                foreach (var app in parsed)
+                {
+                    // From ApplicationType="Any", only merge non-Apple, non-system cloud placeholders
+                    // so built-in Apple apps or system daemons never pollute the user app list.
+                    if (!app.IsCloudPlaceholder) continue;
+                    if (systemBundles.Contains(app.BundleId)) continue;
+                    if (app.BundleId.StartsWith("com.apple.", StringComparison.OrdinalIgnoreCase)) continue;
+
+                    MergeScannedApp(allByBundle, app);
+                    lookupAnyCount++;
+                }
+            }
+            catch (Exception ex)
+            {
+                AppLog.Warn($"Cloud scan: failed parsing native instproxy lookup (Any) XML ({ex.Message})");
             }
         }
 
@@ -1277,7 +1331,6 @@ public sealed partial class InstallService
         // 3. SpringBoard Home Screen icon layout fallback for restore placeholders that
         // installation_proxy does not expose at all on some iOS versions. Only run when at
         // least one user-app listing succeeded, otherwise installed apps would be misclassified.
-        var systemBundles = await TryReadSystemBundleIdsAsync(udid, ct).ConfigureAwait(false);
         var sbXml = await TryReadSpringBoardIconStateXmlAsync(udid, ct).ConfigureAwait(false);
         if (sbXml is not null)
         {
@@ -1292,6 +1345,7 @@ public sealed partial class InstallService
                         continue;
 
                     allByBundle[iconApp.BundleId] = iconApp;
+                    sbAddedCount++;
                 }
             }
             catch (Exception ex)
@@ -1311,7 +1365,9 @@ public sealed partial class InstallService
         var ownerAppleId = DetectOwnerAppleId(cloudApps, allUserApps);
 
         AppLog.Info(
-            $"Cloud scan {udid}: {cloudApps.Count} cloud app(s) out of {allUserApps.Count} user app(s)" +
+            $"Cloud scan {udid}: {cloudApps.Count} cloud app(s) out of {allUserApps.Count} user app(s) " +
+            $"[cli={cliCount}, lookupUser={lookupUserCount}, browseUser={browseUserCount}, " +
+            $"lookupAny={lookupAnyCount}, sb={sbAddedCount}]" +
             (ownerAppleId is not null ? $", owner Apple ID={ownerAppleId}" : ""));
 
         return new CloudScanDeviceResult
@@ -1334,7 +1390,7 @@ public sealed partial class InstallService
         {
             BundleId = existing.BundleId,
             Name = IsBetterName(candidate.Name, existing.BundleId, existing.Name) ? candidate.Name : existing.Name,
-            Version = existing.Version ?? candidate.Version,
+            Version = !string.IsNullOrWhiteSpace(existing.Version) ? existing.Version : candidate.Version,
             StoreItemId = existing.StoreItemId is > 0 ? existing.StoreItemId : candidate.StoreItemId,
             StoreAccount = existing.StoreAccount ?? candidate.StoreAccount,
             IsDemoted = existing.IsDemoted || candidate.IsDemoted,
@@ -1348,75 +1404,100 @@ public sealed partial class InstallService
     private static bool IsBetterName(string candidateName, string bundleId, string existingName)
     {
         if (string.IsNullOrWhiteSpace(candidateName)) return false;
+        if (string.IsNullOrWhiteSpace(existingName)) return true;
         if (string.Equals(existingName, bundleId, StringComparison.OrdinalIgnoreCase) &&
             !string.Equals(candidateName, bundleId, StringComparison.OrdinalIgnoreCase))
             return true;
         return false;
     }
 
-    private Task<string?> TryBrowseNativePlistXmlAsync(
-        string udid, string applicationType, bool showDemoted, CancellationToken ct)
+    private sealed record NativeCloudListings(
+        string? LookupUserXml,
+        string? BrowseUserXml,
+        string? LookupAnyXml,
+        HashSet<string> SystemBundles);
+
+    private Task<NativeCloudListings> QueryNativeCloudListingsAsync(string udid, CancellationToken ct)
         => Task.Run(() =>
         {
+            var systemBundles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            string? lookupUserXml = null;
+            string? browseUserXml = null;
+            string? lookupAnyXml = null;
+
             try
             {
                 NativeDevice.EnsureLoaded();
                 var api = LibiMobileDevice.Instance;
 
-                if (NativeDevice.Open(udid, out var device) != iDeviceError.Success)
-                    return null;
+                var openErr = NativeDevice.Open(udid, out var device);
+                if (openErr != iDeviceError.Success)
+                {
+                    AppLog.Warn($"Cloud scan: NativeDevice.Open failed ({openErr})");
+                    return new NativeCloudListings(null, null, null, systemBundles);
+                }
 
                 using (device)
                 {
-                    if (api.Lockdown.lockdownd_client_new_with_handshake(device, out var lockdown, "IPAStudio")
-                        != LockdownError.Success)
-                        return null;
+                    var lockErr = api.Lockdown.lockdownd_client_new_with_handshake(device, out var lockdown, "IPAStudio");
+                    if (lockErr != LockdownError.Success)
+                    {
+                        AppLog.Warn($"Cloud scan: lockdownd handshake failed ({lockErr})");
+                        return new NativeCloudListings(null, null, null, systemBundles);
+                    }
 
                     LockdownServiceDescriptorHandle service;
                     using (lockdown)
                     {
-                        if (api.Lockdown.lockdownd_start_service(
-                                lockdown, "com.apple.mobile.installation_proxy", out service)
-                            != LockdownError.Success)
-                            return null;
+                        var svcErr = api.Lockdown.lockdownd_start_service(
+                            lockdown, "com.apple.mobile.installation_proxy", out service);
+                        if (svcErr != LockdownError.Success)
+                        {
+                            AppLog.Warn($"Cloud scan: installation_proxy service start failed ({svcErr})");
+                            return new NativeCloudListings(null, null, null, systemBundles);
+                        }
                     }
 
                     using (service)
                     {
-                        if (api.InstallationProxy.instproxy_client_new(device, service, out var client)
-                            != InstallationProxyError.Success)
-                            return null;
+                        var clientErr = api.InstallationProxy.instproxy_client_new(device, service, out var client);
+                        if (clientErr != InstallationProxyError.Success)
+                        {
+                            AppLog.Warn($"Cloud scan: instproxy_client_new failed ({clientErr})");
+                            return new NativeCloudListings(null, null, null, systemBundles);
+                        }
 
                         using (client)
                         {
-                            var sb = new StringBuilder();
-                            sb.AppendLine("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
-                            sb.AppendLine("<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">");
-                            sb.AppendLine("<plist version=\"1.0\"><dict>");
-                            sb.Append("  <key>ApplicationType</key><string>")
-                              .Append(applicationType)
-                              .AppendLine("</string>");
-                            if (showDemoted)
-                                sb.AppendLine("  <key>ShowDemotedApps</key><true/>");
-                            sb.AppendLine("</dict></plist>");
+                            ct.ThrowIfCancellationRequested();
 
-                            var optXml = sb.ToString();
-                            var optBytes = Encoding.UTF8.GetBytes(optXml);
-                            api.Plist.plist_from_xml(optXml, (uint)optBytes.Length, out var clientOptions);
-                            if (clientOptions.IsInvalid)
-                                return null;
+                            // Pass A: Lookup User + ShowPlaceholders + ShowDemotedApps
+                            lookupUserXml = TryInstproxyLookup(api, client, "User", showDemoted: true, showPlaceholders: true, ct)
+                                ?? TryInstproxyLookup(api, client, "User", showDemoted: false, showPlaceholders: true, ct);
 
-                            using (clientOptions)
+                            // Pass B: Browse User + ShowPlaceholders + ShowDemotedApps
+                            browseUserXml = TryInstproxyBrowse(api, client, "User", showDemoted: true, showPlaceholders: true, ct)
+                                ?? TryInstproxyBrowse(api, client, "User", showDemoted: true, showPlaceholders: false, ct);
+
+                            // Pass C: Lookup Any + ShowPlaceholders (catches placeholders whose ApplicationType != "User")
+                            lookupAnyXml = TryInstproxyLookup(api, client, "Any", showDemoted: true, showPlaceholders: true, ct)
+                                ?? TryInstproxyLookup(api, client, "Any", showDemoted: false, showPlaceholders: true, ct);
+
+                            // System bundles (reuses the same instproxy session)
+                            var sysXml = TryInstproxyBrowse(api, client, "System", showDemoted: false, showPlaceholders: false, ct);
+                            if (sysXml is not null)
                             {
-                                ct.ThrowIfCancellationRequested();
-                                if (api.InstallationProxy.instproxy_browse(client, clientOptions, out var result)
-                                    != InstallationProxyError.Success || result.IsInvalid)
-                                    return null;
-
-                                using (result)
+                                try
                                 {
-                                    return PlistHandleToUtf8Xml(result);
+                                    var doc = XDocument.Parse(sysXml);
+                                    foreach (var (dict, fallbackId) in ExtractListingAppDicts(doc))
+                                    {
+                                        var bundleId = PlistString(dict, "CFBundleIdentifier") ?? fallbackId;
+                                        if (!string.IsNullOrWhiteSpace(bundleId))
+                                            systemBundles.Add(bundleId);
+                                    }
                                 }
+                                catch { /* ignore */ }
                             }
                         }
                     }
@@ -1425,30 +1506,87 @@ public sealed partial class InstallService
             catch (OperationCanceledException) { throw; }
             catch (Exception ex)
             {
-                AppLog.Debug(() => $"Native instproxy_browse ({applicationType}) skipped: {ex.Message}");
-                return null;
+                AppLog.Warn($"Cloud scan: native installation_proxy query failed ({ex.Message})");
             }
+
+            return new NativeCloudListings(lookupUserXml, browseUserXml, lookupAnyXml, systemBundles);
         }, ct);
 
-    private async Task<HashSet<string>> TryReadSystemBundleIdsAsync(string udid, CancellationToken ct)
+    private static string BuildInstproxyOptionsXml(string applicationType, bool showDemoted, bool showPlaceholders)
     {
-        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var xml = await TryBrowseNativePlistXmlAsync(udid, "System", showDemoted: false, ct)
-            .ConfigureAwait(false);
-        if (xml is null) return ids;
+        var sb = new StringBuilder();
+        sb.AppendLine("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
+        sb.AppendLine("<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">");
+        sb.AppendLine("<plist version=\"1.0\"><dict>");
+        sb.Append("  <key>ApplicationType</key><string>")
+          .Append(applicationType)
+          .AppendLine("</string>");
+        if (showDemoted)
+            sb.AppendLine("  <key>ShowDemotedApps</key><true/>");
+        if (showPlaceholders)
+            sb.AppendLine("  <key>ShowPlaceholders</key><true/>");
+        sb.AppendLine("</dict></plist>");
+        return sb.ToString();
+    }
 
-        try
+    private static string? TryInstproxyBrowse(
+        ILibiMobileDevice api,
+        InstallationProxyClientHandle client,
+        string applicationType,
+        bool showDemoted,
+        bool showPlaceholders,
+        CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var optXml = BuildInstproxyOptionsXml(applicationType, showDemoted, showPlaceholders);
+        var optBytes = Encoding.UTF8.GetBytes(optXml);
+        api.Plist.plist_from_xml(optXml, (uint)optBytes.Length, out var clientOptions);
+        if (clientOptions.IsInvalid) return null;
+
+        using (clientOptions)
         {
-            var doc = XDocument.Parse(xml);
-            foreach (var dict in doc.Descendants("dict"))
+            var err = api.InstallationProxy.instproxy_browse(client, clientOptions, out var result);
+            if (err != InstallationProxyError.Success || result.IsInvalid)
             {
-                var bundleId = PlistString(dict, "CFBundleIdentifier");
-                if (!string.IsNullOrWhiteSpace(bundleId))
-                    ids.Add(bundleId);
+                AppLog.Debug(() => $"instproxy_browse({applicationType}, demoted={showDemoted}, placeholders={showPlaceholders}) -> {err}");
+                return null;
+            }
+
+            using (result)
+            {
+                return PlistHandleToUtf8Xml(result);
             }
         }
-        catch { /* ignore */ }
-        return ids;
+    }
+
+    private static string? TryInstproxyLookup(
+        ILibiMobileDevice api,
+        InstallationProxyClientHandle client,
+        string applicationType,
+        bool showDemoted,
+        bool showPlaceholders,
+        CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var optXml = BuildInstproxyOptionsXml(applicationType, showDemoted, showPlaceholders);
+        var optBytes = Encoding.UTF8.GetBytes(optXml);
+        api.Plist.plist_from_xml(optXml, (uint)optBytes.Length, out var clientOptions);
+        if (clientOptions.IsInvalid) return null;
+
+        using (clientOptions)
+        {
+            var err = api.InstallationProxy.instproxy_lookup(client, null!, clientOptions, out var result);
+            if (err != InstallationProxyError.Success || result.IsInvalid)
+            {
+                AppLog.Debug(() => $"instproxy_lookup({applicationType}, demoted={showDemoted}, placeholders={showPlaceholders}) -> {err}");
+                return null;
+            }
+
+            using (result)
+            {
+                return PlistHandleToUtf8Xml(result);
+            }
+        }
     }
 
     private Task<string?> TryReadSpringBoardIconStateXmlAsync(string udid, CancellationToken ct)
@@ -1590,30 +1728,29 @@ public sealed partial class InstallService
         return start < 0 ? null : stdout[start..];
     }
 
-    /// <summary>Apps described by an ideviceinstaller XML listing.</summary>
+    /// <summary>Apps described by an ideviceinstaller or instproxy XML listing.</summary>
     internal static List<InstalledApp> ParseListing(string xml)
     {
         var apps = new List<InstalledApp>();
         var doc = XDocument.Parse(xml);
 
-        var appDicts = doc.Descendants("dict")
-            .Where(d => !string.IsNullOrEmpty(PlistString(d, "CFBundleIdentifier")))
-            .ToList();
+        var appEntries = ExtractListingAppDicts(doc);
 
         // Only infer an offloaded app from a missing Path when the listing itself reports
         // Paths for normal apps (keeps synthetic/minimal XMLs from being misclassified).
-        var hasAnyPath = appDicts.Any(d => PlistString(d, "Path") is not null);
+        var hasAnyPath = appEntries.Any(e => PlistString(e.Dict, "Path") is not null);
 
-        foreach (var dict in appDicts)
+        foreach (var (dict, fallbackBundleId) in appEntries)
         {
-            // Only top-level app dictionaries: nested ones (entitlements, environment
-            // variables) carry no bundle identifier of their own.
-            var bundleId = PlistString(dict, "CFBundleIdentifier");
-            if (string.IsNullOrEmpty(bundleId)) continue;
+            var bundleId = PlistString(dict, "CFBundleIdentifier") ?? fallbackBundleId;
+            if (string.IsNullOrWhiteSpace(bundleId)) continue;
 
             var appType = PlistString(dict, "ApplicationType");
             if (string.Equals(appType, "System", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(appType, "Internal", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            if (HasAppTag(dict, "hidden"))
                 continue;
 
             // The store fields are read from the app's iTunes metadata blob first, since
@@ -1635,14 +1772,16 @@ public sealed partial class InstallService
             var isDemoted = PlistBool(dict, "IsDemotedApp") == true;
             var isPlaceholder = PlistBool(dict, "IsPlaceholder") == true;
             var installType = PlistString(dict, "LSInstallType") ?? PlistString(dict, "InstallType");
-            if (string.Equals(installType, "Placeholder", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(installType, "Placeholder", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(installType, "Demoted", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(installType, "Demote", StringComparison.OrdinalIgnoreCase))
                 isPlaceholder = true;
 
-            var failureReason = PlistString(dict, "PlaceholderFailureReason") ?? PlistString(dict, "FailureReason");
+            var failureReason = PlistFailureReason(dict, "PlaceholderFailureReason")
+                                ?? PlistFailureReason(dict, "FailureReason");
             var hasPath = PlistString(dict, "Path") is not null;
 
-            if (!isAppClip && !isDemoted && !isPlaceholder && hasAnyPath && !hasPath
-                && (storeItemId is > 0 || storeAccount is not null || PlistLongDeep(dict, "ApplicationDSID") is > 0))
+            if (!isAppClip && !isDemoted && !isPlaceholder && hasAnyPath && !hasPath)
             {
                 isDemoted = true;
             }
@@ -1799,6 +1938,101 @@ public sealed partial class InstallService
         return value?.Name.LocalName == "string" && !string.IsNullOrWhiteSpace(value.Value)
             ? value.Value.Trim()
             : null;
+    }
+
+    /// <summary>
+    /// Reads a placeholder failure reason from either &lt;string&gt; (ignoring "0") or
+    /// positive &lt;integer&gt; (ignoring 0, which means no failure on iOS MIBundleMetadata).
+    /// </summary>
+    private static string? PlistFailureReason(XElement dict, string key)
+    {
+        var value = dict.Elements("key")
+            .FirstOrDefault(k => k.Value == key)?
+            .ElementsAfterSelf()
+            .FirstOrDefault();
+        if (value is null) return null;
+
+        if (value.Name.LocalName == "string")
+        {
+            var text = value.Value.Trim();
+            if (text.Length == 0 || text == "0") return null;
+            return text;
+        }
+
+        if (value.Name.LocalName == "integer" &&
+            long.TryParse(value.Value.Trim(), out var code) && code > 0)
+        {
+            return code.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        return null;
+    }
+
+    /// <summary>Checks whether &lt;key&gt;SBAppTags&lt;/key&gt;&lt;array&gt; contains <paramref name="tag"/>.</summary>
+    private static bool HasAppTag(XElement dict, string tag)
+    {
+        var value = dict.Elements("key")
+            .FirstOrDefault(k => k.Value == "SBAppTags")?
+            .ElementsAfterSelf()
+            .FirstOrDefault();
+        if (value?.Name.LocalName != "array") return false;
+
+        foreach (var item in value.Elements("string"))
+        {
+            if (string.Equals(item.Value.Trim(), tag, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Extracts top-level app dictionaries from either:
+    /// - &lt;plist&gt;&lt;array&gt;&lt;dict&gt;...&lt;/dict&gt;&lt;/array&gt; (ideviceinstaller / instproxy_browse),
+    /// - &lt;plist&gt;&lt;dict&gt;&lt;key&gt;bundleId&lt;/key&gt;&lt;dict&gt;...&lt;/dict&gt;&lt;/dict&gt; (instproxy_lookup),
+    /// - or a single top-level app &lt;dict&gt; carrying CFBundleIdentifier.
+    /// Avoids descending into nested PlugIns/Extensions dictionaries.
+    /// </summary>
+    private static List<(XElement Dict, string? FallbackBundleId)> ExtractListingAppDicts(XDocument doc)
+    {
+        var results = new List<(XElement Dict, string? FallbackBundleId)>();
+        var rootChild = doc.Root?.Elements().FirstOrDefault();
+
+        if (rootChild?.Name.LocalName == "array")
+        {
+            foreach (var d in rootChild.Elements("dict"))
+                results.Add((d, null));
+            return results;
+        }
+
+        if (rootChild?.Name.LocalName == "dict")
+        {
+            if (!string.IsNullOrEmpty(PlistString(rootChild, "CFBundleIdentifier")))
+            {
+                results.Add((rootChild, null));
+                return results;
+            }
+
+            foreach (var key in rootChild.Elements("key"))
+            {
+                var next = key.ElementsAfterSelf().FirstOrDefault();
+                if (next?.Name.LocalName == "dict")
+                {
+                    var keyId = key.Value.Trim();
+                    results.Add((next, string.IsNullOrWhiteSpace(keyId) ? null : keyId));
+                }
+            }
+
+            if (results.Count > 0)
+                return results;
+        }
+
+        // Fallback for non-standard wrapper XMLs
+        foreach (var d in doc.Descendants("dict"))
+        {
+            if (!string.IsNullOrEmpty(PlistString(d, "CFBundleIdentifier")))
+                results.Add((d, null));
+        }
+        return results;
     }
 
     /// <summary>

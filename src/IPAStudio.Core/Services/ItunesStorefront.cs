@@ -21,11 +21,32 @@ public static class ItunesStorefront
     public static IReadOnlyList<string> Candidates { get; } = BuildCandidates();
 
     /// <summary>
+    /// Storefront(s) for checking whether a cloud app is still available in the user's
+    /// regional App Store. Deliberately does NOT fall back to the US storefront ("") when
+    /// the machine's region is non-US, so region-delisted apps (e.g. removed from RU but
+    /// still sold in US) are accurately reported as unavailable.
+    /// </summary>
+    public static IReadOnlyList<string> AvailabilityCandidates { get; } = BuildAvailabilityCandidates();
+
+    /// <summary>
     /// Appends the country parameter for <paramref name="storefront"/>, or nothing
     /// when it is empty (the API default storefront).
     /// </summary>
     public static string CountryParam(string storefront) =>
         string.IsNullOrEmpty(storefront) ? "" : $"&country={storefront}";
+
+    private static string[] BuildAvailabilityCandidates()
+    {
+        try
+        {
+            var code = RegionInfo.CurrentRegion.TwoLetterISORegionName?.Trim().ToLowerInvariant();
+            if (!string.IsNullOrEmpty(code) && code.Length == 2)
+                return new[] { code };
+        }
+        catch { /* fall through */ }
+
+        return new[] { "" };
+    }
 
     private static string[] BuildCandidates()
     {
