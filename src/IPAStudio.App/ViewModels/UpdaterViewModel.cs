@@ -34,6 +34,9 @@ public sealed partial class UpdaterViewModel : ObservableObject
     /// <summary>Raised when automatic installation is scheduled or deferred until active tasks finish.</summary>
     public event Action<string>? AutoInstallNotice;
 
+    /// <summary>Raised every second during the auto-install countdown so the active toast updates in place.</summary>
+    public event Action<string>? AutoInstallCountdownTick;
+
     /// <summary>
     /// Last measurement. Reused by "Clear cache" so the amount shown in the
     /// confirmation is exactly what gets deleted, and dropped afterwards.
@@ -212,7 +215,14 @@ public sealed partial class UpdaterViewModel : ObservableObject
     partial void OnIsOpenChanged(bool value)
     {
         if (!value)
+        {
             _lastClosedTime = DateTime.UtcNow;
+        }
+        else if (UpdateAvailable && !UpdateReady && !IsBusy &&
+                 (_settings.Current.AutoInstallUpdates || _settings.Current.AutoDownloadUpdates))
+        {
+            _ = DownloadAsync();
+        }
     }
 
     [RelayCommand]
@@ -238,6 +248,7 @@ public sealed partial class UpdaterViewModel : ObservableObject
     private System.Windows.Threading.DispatcherTimer? _autoCheckTimer;
     private System.Windows.Threading.DispatcherTimer? _autoInstallCountdownTimer;
     private System.Windows.Threading.DispatcherTimer? _autoInstallIdlePollTimer;
+    private int _autoInstallSecondsLeft;
     private bool _notifiedWaitingForIdle;
 
     public bool AutoInstallUpdates
@@ -262,8 +273,8 @@ public sealed partial class UpdaterViewModel : ObservableObject
         }
     }
 
-    /// <summary>Every 15 minutes so newly published releases are discovered promptly.</summary>
-    private static readonly TimeSpan AutoCheckInterval = TimeSpan.FromMinutes(15);
+    /// <summary>Every 5 minutes so newly published releases are discovered promptly (12 req/hr, well under GitHub's 60 req/hr limit).</summary>
+    private static readonly TimeSpan AutoCheckInterval = TimeSpan.FromMinutes(5);
 
     /// <summary>
     /// Delay before the first look. Gives the UI and devices time to settle before checking for updates.
@@ -318,9 +329,9 @@ public sealed partial class UpdaterViewModel : ObservableObject
             return true;
         }
 
-        // Not while the menu is open: text changing under the pointer reads as a glitch,
-        // and the Check button is right there for anyone who wants an answer now.
-        if (IsOpen) return true;
+        // Skip quiet checks while the menu is open only if auto-install is off (when auto-install
+        // is on, discovering and starting the download immediately is expected even if open).
+        if (IsOpen && !_settings.Current.AutoInstallUpdates) return true;
 
         try
         {
@@ -445,6 +456,7 @@ public sealed partial class UpdaterViewModel : ObservableObject
         UpdateAvailable = false;
         UpdateReady = false;
         StatusText = Str("L.Update.Checking");
+        var shouldAutoDownload = false;
         try
         {
             var hasUpdate = await _updates.CheckForUpdatesAsync();
@@ -454,8 +466,8 @@ public sealed partial class UpdaterViewModel : ObservableObject
                 StatusText = string.Format(Str("L.Update.Available"),
                     $"{latest.Major}.{latest.Minor}.{latest.Build}");
                 UpdateFound?.Invoke(latest);
-                if (_settings.Current.AutoInstallUpdates && !UpdateReady)
-                    _ = DownloadAsync();
+                if ((_settings.Current.AutoInstallUpdates || _settings.Current.AutoDownloadUpdates) && !UpdateReady)
+                    shouldAutoDownload = true;
             }
             else if (_updates.State == UpdateState.UpToDate)
             {
@@ -486,6 +498,11 @@ public sealed partial class UpdaterViewModel : ObservableObject
         {
             IsChecking = false;
         }
+
+        // Trigger auto-download AFTER IsChecking is cleared so DownloadAsync() does not
+        // bail out on its `if (IsBusy) return;` guard.
+        if (shouldAutoDownload)
+            await DownloadAsync();
     }
 
     [RelayCommand]
@@ -597,31 +614,54 @@ public sealed partial class UpdaterViewModel : ObservableObject
         _autoInstallIdlePollTimer = null;
         _notifiedWaitingForIdle = false;
 
-        StatusText = Str("L.Update.AutoInstallingSoon");
+        _autoInstallSecondsLeft = 5;
+        StatusText = FormatAutoInstallCountdown(_autoInstallSecondsLeft);
         AutoInstallNotice?.Invoke(StatusText);
 
         _autoInstallCountdownTimer = new System.Windows.Threading.DispatcherTimer(
-            System.Windows.Threading.DispatcherPriority.Background)
+            System.Windows.Threading.DispatcherPriority.Normal)
         {
-            Interval = TimeSpan.FromSeconds(5),
+            Interval = TimeSpan.FromSeconds(1),
         };
         _autoInstallCountdownTimer.Tick += (_, _) =>
         {
-            _autoInstallCountdownTimer?.Stop();
-            _autoInstallCountdownTimer = null;
-
             if (!_settings.Current.AutoInstallUpdates || !UpdateReady)
+            {
+                CancelScheduledAutoInstall();
                 return;
+            }
 
             if (_operations.HasRunning)
             {
+                _autoInstallCountdownTimer?.Stop();
+                _autoInstallCountdownTimer = null;
                 ScheduleAutoInstallIfEnabled();
                 return;
             }
 
+            _autoInstallSecondsLeft--;
+            if (_autoInstallSecondsLeft > 0)
+            {
+                StatusText = FormatAutoInstallCountdown(_autoInstallSecondsLeft);
+                AutoInstallCountdownTick?.Invoke(StatusText);
+                return;
+            }
+
+            _autoInstallCountdownTimer?.Stop();
+            _autoInstallCountdownTimer = null;
+            StatusText = Str("L.Update.AutoInstallingNow");
+            AutoInstallCountdownTick?.Invoke(StatusText);
             InstallSilent();
         };
         _autoInstallCountdownTimer.Start();
+    }
+
+    private static string FormatAutoInstallCountdown(int seconds)
+    {
+        var fmt = Str("L.Update.AutoInstallingCountdown");
+        if (string.IsNullOrEmpty(fmt) || fmt == "L.Update.AutoInstallingCountdown")
+            return Str("L.Update.AutoInstallingSoon");
+        return string.Format(fmt, seconds);
     }
 
     private void CancelScheduledAutoInstall()
@@ -630,6 +670,7 @@ public sealed partial class UpdaterViewModel : ObservableObject
         _autoInstallCountdownTimer = null;
         _autoInstallIdlePollTimer?.Stop();
         _autoInstallIdlePollTimer = null;
+        _autoInstallSecondsLeft = 0;
         _notifiedWaitingForIdle = false;
         if (UpdateReady)
             StatusText = Str("L.Update.Ready");

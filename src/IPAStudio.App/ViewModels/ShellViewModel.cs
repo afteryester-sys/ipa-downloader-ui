@@ -334,6 +334,11 @@ public sealed partial class ShellViewModel : ObservableObject, INavigator
             });
         };
 
+        Updater.AutoInstallCountdownTick += msg =>
+        {
+            UpdateActiveToastMessage(msg);
+        };
+
         GoTo(Page.Setup);
     }
 
@@ -459,6 +464,25 @@ public sealed partial class ShellViewModel : ObservableObject, INavigator
                     _toastDismissTimer.Stop();
                     DismissToast();
                 };
+                _toastDismissTimer.Start();
+            }
+        });
+    }
+
+    /// <summary>
+    /// Updates the message of the currently visible in-app toast in place (e.g. live 5..1s
+    /// auto-install countdown) and extends its dismiss timer so it stays visible until completion.
+    /// </summary>
+    private void UpdateActiveToastMessage(string message)
+    {
+        System.Windows.Application.Current?.Dispatcher.InvokeAsync(() =>
+        {
+            if (!IsToastVisible) return;
+            ToastMessage = message;
+            if (_toastDismissTimer is not null)
+            {
+                _toastDismissTimer.Stop();
+                _toastDismissTimer.Interval = TimeSpan.FromSeconds(3.0);
                 _toastDismissTimer.Start();
             }
         });

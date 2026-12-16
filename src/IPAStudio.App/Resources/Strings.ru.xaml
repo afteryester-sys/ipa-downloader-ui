@@ -1527,6 +1527,8 @@
     <sys:String x:Key="L.Settings.Updates.AutoInstallHint">При выходе новой версии программа сама скачает обновление в фоне и автоматически установит его с перезапуском (дождавшись завершения активных операций).</sys:String>
     <sys:String x:Key="L.Menu.AutoInstallUpdates">Автоскачивание и установка</sys:String>
     <sys:String x:Key="L.Update.AutoInstallingSoon">Обновление загружено — автоматическая установка через 5 сек…</sys:String>
+    <sys:String x:Key="L.Update.AutoInstallingCountdown">Обновление загружено — установка через {0} сек…</sys:String>
+    <sys:String x:Key="L.Update.AutoInstallingNow">Запуск установки обновления…</sys:String>
     <sys:String x:Key="L.Update.WaitingForIdle">Обновление загружено — установится автоматически после завершения задач</sys:String>
 
     <!-- Удаление приложений и очистка кэша на устройстве -->
