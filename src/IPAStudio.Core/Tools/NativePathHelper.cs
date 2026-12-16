@@ -60,6 +60,66 @@ public static class NativePathHelper
     }
 
     /// <summary>
+    /// Returns true if <paramref name="path"/> points inside a OneDrive-synced folder.
+    /// Native tools like ipatool can fail with "minizip: failed to open output IPA for append"
+    /// when OneDrive.exe locks a newly created .ipa during sync before metadata/sinf is appended.
+    /// </summary>
+    public static bool IsOneDrivePath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return false;
+
+        var normalized = path.Replace('/', '\\');
+        foreach (var envVar in new[] { "OneDrive", "OneDriveConsumer", "OneDriveCommercial" })
+        {
+            var root = Environment.GetEnvironmentVariable(envVar);
+            if (string.IsNullOrWhiteSpace(root)) continue;
+            var normRoot = root.TrimEnd('\\', '/').Replace('/', '\\');
+            if (normalized.Equals(normRoot, StringComparison.OrdinalIgnoreCase) ||
+                normalized.StartsWith(normRoot + "\\", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        // Fallback segment check (covers test paths or setups without env vars).
+        var segments = normalized.Split('\\', StringSplitOptions.RemoveEmptyEntries);
+        for (var i = 0; i < segments.Length; i++)
+        {
+            if (segments[i].Equals("OneDrive", StringComparison.OrdinalIgnoreCase) ||
+                segments[i].StartsWith("OneDrive - ", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Resolves a guaranteed local, non-OneDrive, ASCII-safe directory for staging downloads.
+    /// </summary>
+    public static string GetSafeLocalAsciiDirectory()
+    {
+        try
+        {
+            var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (!string.IsNullOrWhiteSpace(localAppData) && !IsOneDrivePath(localAppData))
+            {
+                var localStaging = Path.Combine(localAppData, "IPAStudio", "staging");
+                Directory.CreateDirectory(localStaging);
+                if (IsPureAscii(localStaging))
+                    return localStaging;
+                var shortLocal = TryGetShortPath(localStaging);
+                if (!string.IsNullOrEmpty(shortLocal) && IsPureAscii(shortLocal))
+                    return shortLocal;
+            }
+        }
+        catch { }
+
+        return GetSafeAsciiDirectory(null);
+    }
+
+    /// <summary>
     /// Resolves an ASCII-safe directory to use for staging or temporary operations.
     /// Tries the requested folder's short path first, then ProgramData, then system temp short path.
     /// </summary>
@@ -120,6 +180,17 @@ public static class NativePathHelper
     public static string ResolveSafeNativeOutputPath(string outputPath, long appId, out string? tempSourceToMove)
     {
         tempSourceToMove = null;
+
+        // OneDrive sync locks newly created .ipa files before ipatool's minizip step can reopen
+        // them to append iTunesMetadata.plist + .sinf. Always stage outside OneDrive first.
+        if (IsOneDrivePath(outputPath))
+        {
+            var localDir = GetSafeLocalAsciiDirectory();
+            var localFile = $"_dl_{appId}_{DateTime.UtcNow.Ticks:x}.ipa";
+            var localPath = Path.Combine(localDir, localFile);
+            tempSourceToMove = localPath;
+            return localPath;
+        }
 
         // If the path is already 100% 7-bit ASCII, it is safe to hand directly to the native tool.
         if (IsPureAscii(outputPath))

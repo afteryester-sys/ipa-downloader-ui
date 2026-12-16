@@ -164,7 +164,7 @@ public sealed partial class DownloadService
     /// Network-level failures that are worth retrying. Deliberately excludes auth and
     /// license errors — retrying those just burns another Apple handshake.
     /// </summary>
-    [GeneratedRegex(@"timeout|timed out|deadline exceeded|connection reset|connection refused|reset by peer|broken pipe|unexpected EOF|\bEOF\b|i/o timeout|no such host|temporary failure|network is unreachable|TLS handshake|\b50[234]\b",
+    [GeneratedRegex(@"timeout|timed out|deadline exceeded|connection reset|connection refused|reset by peer|broken pipe|unexpected EOF|\bEOF\b|i/o timeout|no such host|temporary failure|network is unreachable|TLS handshake|\b50[234]\b|failed to open output IPA|minizip:.*failed|sharing violation|being used by another process",
         RegexOptions.IgnoreCase)]
     private static partial Regex TransientRegex();
 
@@ -988,7 +988,10 @@ public sealed partial class DownloadService
             ? app.AppStoreId.ToString()
             : (!string.IsNullOrWhiteSpace(app.BundleId) ? app.BundleId : Guid.NewGuid().ToString("N"));
         var safeStagingKey = string.Join("_", stagingKey.Split(Path.GetInvalidFileNameChars()));
-        var stagingDir = Path.Combine(targetFolder, ".staging", safeStagingKey);
+        var stagingBase = NativePathHelper.IsOneDrivePath(targetFolder)
+            ? NativePathHelper.GetSafeLocalAsciiDirectory()
+            : Path.Combine(targetFolder, ".staging");
+        var stagingDir = Path.Combine(stagingBase, safeStagingKey);
         try { Directory.CreateDirectory(stagingDir); } catch { /* fall back to system temp */ }
 
         // Kick off the catalog size lookup once, shared across attempts. The progress
