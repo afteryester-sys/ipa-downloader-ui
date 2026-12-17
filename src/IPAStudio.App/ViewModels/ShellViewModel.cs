@@ -585,6 +585,7 @@ public sealed partial class ShellViewModel : ObservableObject, INavigator
     /// </summary>
     private void Navigate(Page page, bool recordHistory)
     {
+        (App.Services?.GetService(typeof(AppActivityTracker)) as AppActivityTracker)?.RecordActivity();
         // A repeat of the current page is not a step; recording it would mean one Back press
         // that visibly does nothing. The very first navigation has no page to record either.
         if (recordHistory && _hasNavigated && page != CurrentPage)

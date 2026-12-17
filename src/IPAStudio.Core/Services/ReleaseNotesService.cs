@@ -56,6 +56,23 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.143",
+                    date: "18.12.2026",
+                    title: "Интеллектуальное автообновление (30 мин бездействия) и фикс зависания рингтонов по Wi-Fi",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Feature,
+                            "ОБНОВЛЕНИЯ",
+                            "Интеллектуальная система автообновлений",
+                            "Даже при включённом автообновлении программа никогда не обновится во время активных задач (установки, загрузки, iCloud, Фото, сервер передачи данных, Рингтоны) и запускает автоустановку только после 30+ минут полного бездействия. Любое действие или подключение устройства мгновенно сбрасывает таймер."),
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "РИНГТОНЫ",
+                            "Устранено зависание на 90% «Синхронизация с iOS…» по Wi-Fi",
+                            "Исправлена блокировка нативного notification_proxy по Wi-Fi (добавлен строгий таймаут 2.5 сек и автоматический обход на сетевом подключении), чтобы установка и удаление рингтонов завершались за секунды и запускали синхронизацию AirTraffic."),
+                    }),
+                new ReleaseNote(
                     version: "1.8.142",
                     date: "18.12.2026",
                     title: "Всегда доступное меню операций, обновлённый дизайн «Рингтонов» и исправление списка устройств",
@@ -1734,6 +1751,23 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.143",
+                date: "12/18/2026",
+                title: "Smart 30-minute idle auto-updates & Wi-Fi ringtone sync hang fix",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Feature,
+                        "UPDATES",
+                        "Intelligent inactivity-gated auto-updates",
+                        "Even with Auto-update enabled, the app never interrupts active tasks (installs, downloads, iCloud, Photos, Data Transfer server, Ringtones) and auto-installs only after 30+ minutes of true inactivity. Any input or device connection resets the timer immediately."),
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "RINGTONES",
+                        "Fixed 90% 'Syncing with iOS…' hang over Wi-Fi",
+                        "Bounded native notification_proxy to 2.5s and skipped it on Wi-Fi links where libimobiledevice stalls indefinitely, ensuring ringtone installs and deletions complete quickly and reach AirTraffic sync."),
+                }),
             new ReleaseNote(
                 version: "1.8.142",
                 date: "12/18/2026",

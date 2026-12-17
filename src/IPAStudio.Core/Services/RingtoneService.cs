@@ -176,15 +176,18 @@ public sealed class RingtoneService
                             SizeBytes = bytes.Length,
                         };
                     }
-
-                    progress?.Report(new RingtoneProgress(90, "L.Ringtones.StageSync"));
-                    PostRingtoneSyncNotifications(api, device);
                 }
 
-                // Notify AirTrafficHost for both Ringtone and Media dataclasses (helps iOS atc re-index tones).
+                progress?.Report(new RingtoneProgress(90, "L.Ringtones.StageSync"));
+
+                // Over Wi-Fi, libimobiledevice's np_client_start_service can block indefinitely in native
+                // socket recv. Bound notification_proxy strictly and skip it on Wi-Fi links.
+                PostRingtoneSyncNotificationsBounded(udid, ct);
+
+                // Notify AirTrafficHost for Ringtone + Media dataclasses (isolated child process with timeout).
                 try
                 {
-                    if (AirTrafficHostApi.IsAvailable)
+                    if (AirTrafficHostApi.IsAvailable && !ct.IsCancellationRequested)
                     {
                         var libId = Guid.NewGuid().ToString("N").ToUpperInvariant();
                         AirTrafficHostApi.TriggerSyncIsolated(udid, "Ringtone", libId);
@@ -249,9 +252,9 @@ public sealed class RingtoneService
                             WriteAfcBytes(api.Afc, afc, RingtonesPlistPath, Encoding.UTF8.GetBytes(updatedXml), ct);
                         }
                     }
-
-                    PostRingtoneSyncNotifications(api, device);
                 }
+
+                PostRingtoneSyncNotificationsBounded(udid, ct);
 
                 AppLog.Info($"Ringtones: deleted '{fileName}' from {udid}");
                 return true;
@@ -633,20 +636,50 @@ public sealed class RingtoneService
         return 0;
     }
 
-    private static void PostRingtoneSyncNotifications(ILibiMobileDevice api, iDeviceHandle device)
+    private static void PostRingtoneSyncNotificationsBounded(string udid, CancellationToken ct)
     {
+        // Native notification_proxy hangs indefinitely over Wi-Fi on modern iOS; skip on network links.
+        if (DeviceTransport.IsNetwork(udid))
+        {
+            AppLog.Debug(() => $"Ringtones: skipping notification_proxy over Wi-Fi for {udid} (avoiding native hang).");
+            return;
+        }
+
         try
         {
-            if (api.NotificationProxy.np_client_start_service(device, out var np, "IPAStudio") != NotificationProxyError.Success)
-                return;
-
-            using (np)
+            var task = Task.Run(() =>
             {
-                api.NotificationProxy.np_post_notification(np, "com.apple.itunes-client.syncWillStart");
-                api.NotificationProxy.np_post_notification(np, "com.apple.itunes-client.syncDidFinish");
-                api.NotificationProxy.np_post_notification(np, "com.apple.itunes-mobdev.syncDidFinish");
+                try
+                {
+                    var api = LibiMobileDevice.Instance;
+                    if (NativeDevice.Open(udid, out var dev) != iDeviceError.Success)
+                        return;
+
+                    using (dev)
+                    {
+                        if (api.NotificationProxy.np_client_start_service(dev, out var np, "IPAStudio") != NotificationProxyError.Success)
+                            return;
+
+                        using (np)
+                        {
+                            api.NotificationProxy.np_post_notification(np, "com.apple.itunes-client.syncWillStart");
+                            api.NotificationProxy.np_post_notification(np, "com.apple.itunes-client.syncDidFinish");
+                            api.NotificationProxy.np_post_notification(np, "com.apple.itunes-mobdev.syncDidFinish");
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    AppLog.Debug(() => $"Ringtones: notification_proxy skipped ({ex.Message})");
+                }
+            });
+
+            if (!task.Wait(TimeSpan.FromMilliseconds(2500), ct))
+            {
+                AppLog.Warn($"Ringtones: notification_proxy timed out after 2.5s for {udid}; continuing.");
             }
         }
+        catch (OperationCanceledException) { throw; }
         catch (Exception ex)
         {
             AppLog.Debug(() => $"Ringtones: notification_proxy skipped ({ex.Message})");

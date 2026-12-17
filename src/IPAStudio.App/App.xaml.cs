@@ -129,6 +129,7 @@ public partial class App : Application
 
         // App
         services.AddSingleton<LocalizationManager>();
+        services.AddSingleton<AppActivityTracker>();
         services.AddSingleton<OperationService>();
         services.AddSingleton<FirmwareAutoUpdateService>();
         services.AddSingleton<WhatsNewViewModel>();
@@ -212,6 +213,24 @@ public partial class App : Application
             DataContext = Services.GetRequiredService<ShellViewModel>(),
         };
         window.Show();
+
+        // Register global activity & busy probes for intelligent 30-minute idle auto-updates.
+        var activityTracker = Services.GetRequiredService<AppActivityTracker>();
+        var opsSvc = Services.GetRequiredService<OperationService>();
+        var lanTransferSvc = Services.GetRequiredService<LocalWebTransferService>();
+        var peerTransferSvc = Services.GetRequiredService<PeerTransferService>();
+        var devSvc = Services.GetRequiredService<DeviceService>();
+        var updaterVm = Services.GetRequiredService<UpdaterViewModel>();
+
+        activityTracker.RegisterBusyProbe("operations", () => opsSvc.HasRunning);
+        activityTracker.RegisterBusyProbe("lan-transfer", () => lanTransferSvc.IsRunning);
+        activityTracker.RegisterBusyProbe("peer-transfer", () => peerTransferSvc.State != PeerConnectionState.Offline);
+        activityTracker.RegisterBusyProbe("updater", () => updaterVm.IsCacheBusy || updaterVm.IsRollingBack || updaterVm.IsDownloading);
+
+        opsSvc.Operations.CollectionChanged += (_, _) => activityTracker.RecordActivity();
+        opsSvc.OperationCompleted += (_, _) => activityTracker.RecordActivity();
+        devSvc.DeviceConnected += (_, _) => activityTracker.RecordActivity();
+        devSvc.DeviceDisconnected += (_, _) => activityTracker.RecordActivity();
 
         // Starts after the window exists so automatic downloads can safely publish into
         // the shared operations UI. The first check is delayed and never blocks startup.

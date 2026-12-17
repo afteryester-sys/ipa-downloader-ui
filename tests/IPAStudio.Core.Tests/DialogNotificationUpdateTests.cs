@@ -17,6 +17,7 @@ public static class DialogNotificationUpdateTests
         TestVersionComparison();
         TestAutoInstallDefaultsAndHelpers();
         TestInstallerScriptSilentRelaunch();
+        TestSmartAutoUpdateIdleGate();
     }
 
     public static void TestVersionNormalization()
@@ -114,6 +115,42 @@ public static class DialogNotificationUpdateTests
         AssertEqual(iss.Contains("skipifnotsilent", StringComparison.Ordinal), true, "installer.iss has skipifnotsilent relaunch entry");
         AssertEqual(iss.Contains("ShouldAutoRelaunch", StringComparison.Ordinal), true, "installer.iss checks ShouldAutoRelaunch");
         AssertEqual(iss.Contains("not WizardSilent()", StringComparison.Ordinal), true, "installer.iss suppresses MsgBox when WizardSilent()");
+    }
+
+    public static void TestSmartAutoUpdateIdleGate()
+    {
+        var t0 = new DateTimeOffset(2026, 12, 18, 4, 0, 0, TimeSpan.Zero);
+
+        // 1. Disabled when auto-install is off or installer not ready
+        var disabledOff = SmartAutoUpdatePolicy.Evaluate(false, true, false, t0, t0.AddHours(2));
+        AssertEqual(disabledOff.State, AutoUpdateGateState.Disabled, "Smart auto-update returns Disabled when toggle is off");
+
+        var disabledNotReady = SmartAutoUpdatePolicy.Evaluate(true, false, false, t0, t0.AddHours(2));
+        AssertEqual(disabledNotReady.State, AutoUpdateGateState.Disabled, "Smart auto-update returns Disabled when update not downloaded");
+
+        // 2. Active work blocks update even after 2 hours without user input
+        var busyEval = SmartAutoUpdatePolicy.Evaluate(true, true, hasActiveWork: true, t0, t0.AddHours(2), busyReason: "operations");
+        AssertEqual(busyEval.State, AutoUpdateGateState.BusyWithWork, "Smart auto-update blocks install while any action is running");
+        AssertEqual(busyEval.BusyReason, "operations", "Smart auto-update preserves busy reason");
+
+        // 3. Idle < 30 minutes waits and reports exact remaining time
+        var wait15 = SmartAutoUpdatePolicy.Evaluate(true, true, false, t0, t0.AddMinutes(15));
+        AssertEqual(wait15.State, AutoUpdateGateState.WaitingForIdle, "Smart auto-update waits at 15 min idle");
+        AssertEqual(SmartAutoUpdatePolicy.RemainingWholeMinutes(wait15.RemainingIdle), 15, "Smart auto-update reports 15 min remaining");
+
+        var wait29m59s = SmartAutoUpdatePolicy.Evaluate(true, true, false, t0, t0.AddMinutes(29).AddSeconds(59));
+        AssertEqual(wait29m59s.State, AutoUpdateGateState.WaitingForIdle, "Smart auto-update still waits at 29m59s idle");
+        AssertEqual(SmartAutoUpdatePolicy.RemainingWholeMinutes(wait29m59s.RemainingIdle), 1, "Smart auto-update reports 1 min remaining at 29m59s");
+
+        // 4. Exactly 30 minutes idle with no active work -> ReadyToInstall
+        var ready30 = SmartAutoUpdatePolicy.Evaluate(true, true, false, t0, t0.AddMinutes(30));
+        AssertEqual(ready30.State, AutoUpdateGateState.ReadyToInstall, "Smart auto-update allows install at exactly 30 min idle");
+        AssertEqual(ready30.RemainingIdle, TimeSpan.Zero, "Smart auto-update has 0 remaining idle when ready");
+
+        // 5. Clock skew (now < lastActivity) safely waits full 30 minutes
+        var skew = SmartAutoUpdatePolicy.Evaluate(true, true, false, t0.AddMinutes(5), t0);
+        AssertEqual(skew.State, AutoUpdateGateState.WaitingForIdle, "Smart auto-update safely handles clock skew");
+        AssertEqual(SmartAutoUpdatePolicy.RemainingWholeMinutes(skew.RemainingIdle), 30, "Clock skew waits full 30 min");
     }
 
     private static void AssertEqual<T>(T actual, T expected, string testName)

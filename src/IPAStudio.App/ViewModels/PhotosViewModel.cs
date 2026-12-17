@@ -657,7 +657,7 @@ public sealed partial class PhotosViewModel : ObservableObject, IPageAware
     public PhotosViewModel(PhotoService photos, ApplePhotoSyncService applePhotoSync,
         AirTrafficPhotoSyncService airTrafficSync,
         PhotoThumbnailCache thumbCache, OperationService operations, SettingsService settings,
-        PhotoSafetyScannerService? safetyScanner = null)
+        PhotoSafetyScannerService? safetyScanner = null, AppActivityTracker? activity = null)
     {
         _photos = photos;
         _safetyScanner = safetyScanner ?? new PhotoSafetyScannerService();
@@ -666,6 +666,7 @@ public sealed partial class PhotosViewModel : ObservableObject, IPageAware
         _thumbCache = thumbCache;
         _operations = operations;
         _settings = settings;
+        activity?.RegisterBusyProbe("photos", () => IsBusy || IsSafetyScanning);
 
         _tileSize = Math.Clamp(settings.Current.PhotoTileSize, MinTileSize, MaxTileSize);
         _selectionMode = settings.Current.PhotosSelectionMode;

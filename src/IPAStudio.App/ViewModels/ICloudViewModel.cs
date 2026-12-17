@@ -964,7 +964,7 @@ public sealed partial class ICloudViewModel : ObservableObject, IPageAware
     public bool CanCloseTabs => Tabs.Count > 1;
     public bool ShowAccountTabs => !ShowResumePrompt && !IsCheckingSavedSession && (Tabs.Count > 1 || Tabs.Any(t => t.IsSignedIn));
 
-    public ICloudViewModel(ICloudService primaryService, ToolLocator tools, AuthService? auth = null)
+    public ICloudViewModel(ICloudService primaryService, ToolLocator tools, AuthService? auth = null, AppActivityTracker? activity = null)
     {
         _primaryService = primaryService;
         _tools = tools;
@@ -973,6 +973,8 @@ public sealed partial class ICloudViewModel : ObservableObject, IPageAware
         var initialTab = CreateWatchedTab(_primaryService, ownsService: false);
         Tabs.Add(initialTab);
         ActiveTab = initialTab;
+
+        activity?.RegisterBusyProbe("icloud", () => Tabs.Any(t => t.IsBusy || t.IsDownloadingPhotos));
     }
 
     private ICloudAccountTabViewModel CreateWatchedTab(ICloudService service, bool ownsService)

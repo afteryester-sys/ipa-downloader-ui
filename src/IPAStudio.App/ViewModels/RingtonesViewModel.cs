@@ -76,12 +76,14 @@ public sealed partial class RingtonesViewModel : ObservableObject, IPageAware
         RingtoneService ringtones,
         RingtoneAudioEngine audio,
         DeviceService devices,
-        OperationService operations)
+        OperationService operations,
+        AppActivityTracker? activity = null)
     {
         _ringtones = ringtones;
         _audio = audio;
         _devices = devices;
         _operations = operations;
+        activity?.RegisterBusyProbe("ringtones", () => IsInstalling || IsLoadingTrack || IsPlaying);
 
         _playheadTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(33) };
         _playheadTimer.Tick += (_, _) =>

@@ -1532,12 +1532,13 @@
     <sys:String x:Key="L.Settings.Updates.AutoDownload">Automatically download updates</sys:String>
     <sys:String x:Key="L.Settings.Updates.AutoDownloadHint">Download the installer in the background when a new version is found. Installation still requires your click.</sys:String>
     <sys:String x:Key="L.Settings.Updates.AutoInstall">Automatically download and install updates</sys:String>
-    <sys:String x:Key="L.Settings.Updates.AutoInstallHint">When a new version is released, the app downloads it in the background and installs it automatically with a restart once active tasks finish.</sys:String>
+    <sys:String x:Key="L.Settings.Updates.AutoInstallHint">When a new version is released, the app downloads it and installs automatically only when no tasks are running and the app has been idle for at least 30 minutes.</sys:String>
     <sys:String x:Key="L.Menu.AutoInstallUpdates">Auto-download &amp; install</sys:String>
     <sys:String x:Key="L.Update.AutoInstallingSoon">Update downloaded — installing automatically in 5s…</sys:String>
     <sys:String x:Key="L.Update.AutoInstallingCountdown">Update downloaded — installing in {0}s…</sys:String>
     <sys:String x:Key="L.Update.AutoInstallingNow">Launching update installer…</sys:String>
-    <sys:String x:Key="L.Update.WaitingForIdle">Update downloaded — will install automatically once active tasks finish</sys:String>
+    <sys:String x:Key="L.Update.WaitingForIdle">Update ready — waiting for active tasks to finish</sys:String>
+    <sys:String x:Key="L.Update.WaitingForInactivity">Update ready — auto-installs after ~{0} min idle</sys:String>
 
     <!-- App uninstall and cache cleanup on device -->
     <sys:String x:Key="L.OnDevice.Uninstall">Uninstall from device</sys:String>

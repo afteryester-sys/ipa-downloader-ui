@@ -21,7 +21,18 @@ public partial class MainWindow : Window
         ToolWheel.Closed += (_, _) => ToolsWheelButton.Tag = null;
         PreviewMouseMove += MainWindow_PreviewMouseMove;
         PreviewMouseLeftButtonUp += MainWindow_PreviewMouseLeftButtonUp;
+        PreviewMouseDown += (_, _) => RecordUserActivity(throttle: false);
+        PreviewMouseMove += (_, _) => RecordUserActivity(throttle: true);
+        PreviewMouseWheel += (_, _) => RecordUserActivity(throttle: true);
+        PreviewKeyDown += (_, _) => RecordUserActivity(throttle: false);
+        Activated += (_, _) => RecordUserActivity(throttle: false);
         Unloaded += (_, _) => StopSettingsLiquidAnimation();
+    }
+
+    private static void RecordUserActivity(bool throttle)
+    {
+        var tracker = App.Services?.GetService(typeof(AppActivityTracker)) as AppActivityTracker;
+        tracker?.RecordActivity(throttle);
     }
 
     /// <summary>"IPA Studio 1.1.0" — app name plus the running assembly version.</summary>

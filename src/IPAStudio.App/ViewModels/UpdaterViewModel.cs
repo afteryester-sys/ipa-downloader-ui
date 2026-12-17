@@ -24,6 +24,7 @@ public sealed partial class UpdaterViewModel : ObservableObject
     // single QueueService reference would only have seen one of them.
     private readonly OperationService _operations;
     private readonly CleanupService _cleanup;
+    private readonly AppActivityTracker _activity;
 
     /// <summary>Raised whenever an automatic or manual update check identifies a newer release.</summary>
     public event Action<Version>? UpdateFound;
@@ -142,14 +143,26 @@ public sealed partial class UpdaterViewModel : ObservableObject
     public bool HasRollbackReleases => RollbackReleases.Count > 0;
 
     public UpdaterViewModel(UpdateService updates, SettingsService settings,
-                            OperationService operations, CleanupService cleanup)
+                            OperationService operations, CleanupService cleanup,
+                            AppActivityTracker? activity = null)
     {
         _updates = updates;
         _settings = settings;
         _operations = operations;
         _cleanup = cleanup;
+        _activity = activity ?? new AppActivityTracker();
         var v = _updates.CurrentVersion;
         VersionText = $"{v.Major}.{v.Minor}.{v.Build}";
+
+        _activity.ActivityRecorded += () =>
+        {
+            if (_autoInstallCountdownTimer is null) return;
+            var d = Application.Current?.Dispatcher;
+            if (d is null || d.CheckAccess())
+                AbortCountdownOnActivity();
+            else
+                d.InvokeAsync(AbortCountdownOnActivity);
+        };
 
         _settings.Changed += (_, _) =>
         {
@@ -157,7 +170,8 @@ public sealed partial class UpdaterViewModel : ObservableObject
             if (_settings.Current.AutoInstallUpdates)
             {
                 if (UpdateReady) ScheduleAutoInstallIfEnabled();
-                else if (UpdateAvailable && !IsBusy) _ = DownloadAsync();
+                else if (UpdateAvailable && !IsBusy && !_activity.HasActiveWork) _ = DownloadAsync();
+                else if (UpdateAvailable && !IsBusy) EnsureIdleWatcherRunning();
             }
             else
             {
@@ -351,7 +365,15 @@ public sealed partial class UpdaterViewModel : ObservableObject
 
             if ((_settings.Current.AutoInstallUpdates || _settings.Current.AutoDownloadUpdates) && !IsBusy && !UpdateReady)
             {
-                _ = DownloadAsync();
+                if (_activity.HasActiveWork)
+                {
+                    AppLog.Info($"Auto-update: deferring background download while '{_activity.GetBusyReason()}' is active.");
+                    EnsureIdleWatcherRunning();
+                }
+                else
+                {
+                    _ = DownloadAsync();
+                }
             }
             return true;
         }
@@ -570,45 +592,102 @@ public sealed partial class UpdaterViewModel : ObservableObject
             _updates.OpenReleasesPage();
     }
 
+    private void AbortCountdownOnActivity()
+    {
+        if (_autoInstallCountdownTimer is null) return;
+        _autoInstallCountdownTimer.Stop();
+        _autoInstallCountdownTimer = null;
+        _autoInstallSecondsLeft = 0;
+        AppLog.Info("Auto-update: user/app activity detected during countdown — deferring for another 30 min idle.");
+        ScheduleAutoInstallIfEnabled();
+    }
+
+    private void EnsureIdleWatcherRunning()
+    {
+        if (_autoInstallIdlePollTimer is not null) return;
+
+        _autoInstallIdlePollTimer = new System.Windows.Threading.DispatcherTimer(
+            System.Windows.Threading.DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromSeconds(5),
+        };
+        _autoInstallIdlePollTimer.Tick += (_, _) =>
+        {
+            if (!_settings.Current.AutoInstallUpdates && !_settings.Current.AutoDownloadUpdates)
+            {
+                CancelScheduledAutoInstall();
+                return;
+            }
+
+            // Deferred background download once active tasks settle.
+            if (UpdateAvailable && !UpdateReady && !IsBusy)
+            {
+                if (!_activity.HasActiveWork)
+                {
+                    _ = DownloadAsync();
+                }
+                return;
+            }
+
+            if (!_settings.Current.AutoInstallUpdates || !UpdateReady)
+            {
+                CancelScheduledAutoInstall();
+                return;
+            }
+
+            var eval = _activity.EvaluateAutoUpdate(_settings.Current.AutoInstallUpdates, UpdateReady);
+            if (eval.State == AutoUpdateGateState.ReadyToInstall)
+            {
+                _autoInstallIdlePollTimer?.Stop();
+                _autoInstallIdlePollTimer = null;
+                ScheduleAutoInstallIfEnabled();
+            }
+            else if (eval.State == AutoUpdateGateState.BusyWithWork)
+            {
+                StatusText = Str("L.Update.WaitingForIdle");
+            }
+            else if (eval.State == AutoUpdateGateState.WaitingForIdle)
+            {
+                StatusText = FormatWaitingForInactivity(eval.RemainingIdle);
+            }
+        };
+        _autoInstallIdlePollTimer.Start();
+    }
+
     private void ScheduleAutoInstallIfEnabled()
     {
         if (!_settings.Current.AutoInstallUpdates || !UpdateReady || _autoInstallCountdownTimer is not null)
             return;
 
-        if (_operations.HasRunning)
+        var eval = _activity.EvaluateAutoUpdate(_settings.Current.AutoInstallUpdates, UpdateReady);
+        if (eval.State == AutoUpdateGateState.BusyWithWork)
         {
             StatusText = Str("L.Update.WaitingForIdle");
             if (!_notifiedWaitingForIdle)
             {
                 _notifiedWaitingForIdle = true;
+                AppLog.Info($"Auto-update: deferred because '{eval.BusyReason}' is active.");
                 AutoInstallNotice?.Invoke(StatusText);
             }
-
-            if (_autoInstallIdlePollTimer is null)
-            {
-                _autoInstallIdlePollTimer = new System.Windows.Threading.DispatcherTimer(
-                    System.Windows.Threading.DispatcherPriority.Background)
-                {
-                    Interval = TimeSpan.FromSeconds(3),
-                };
-                _autoInstallIdlePollTimer.Tick += (_, _) =>
-                {
-                    if (!_settings.Current.AutoInstallUpdates || !UpdateReady)
-                    {
-                        CancelScheduledAutoInstall();
-                        return;
-                    }
-                    if (!_operations.HasRunning)
-                    {
-                        _autoInstallIdlePollTimer?.Stop();
-                        _autoInstallIdlePollTimer = null;
-                        ScheduleAutoInstallIfEnabled();
-                    }
-                };
-                _autoInstallIdlePollTimer.Start();
-            }
+            EnsureIdleWatcherRunning();
             return;
         }
+
+        if (eval.State == AutoUpdateGateState.WaitingForIdle)
+        {
+            StatusText = FormatWaitingForInactivity(eval.RemainingIdle);
+            if (!_notifiedWaitingForIdle)
+            {
+                _notifiedWaitingForIdle = true;
+                AppLog.Info($"Auto-update: update ready; waiting for 30 min idle ({SmartAutoUpdatePolicy.RemainingWholeMinutes(eval.RemainingIdle)} min remaining).");
+                AutoInstallNotice?.Invoke(StatusText);
+            }
+            EnsureIdleWatcherRunning();
+            return;
+        }
+
+        if (eval.State != AutoUpdateGateState.ReadyToInstall)
+            return;
 
         _autoInstallIdlePollTimer?.Stop();
         _autoInstallIdlePollTimer = null;
@@ -631,7 +710,8 @@ public sealed partial class UpdaterViewModel : ObservableObject
                 return;
             }
 
-            if (_operations.HasRunning)
+            var liveEval = _activity.EvaluateAutoUpdate(_settings.Current.AutoInstallUpdates, UpdateReady);
+            if (liveEval.State != AutoUpdateGateState.ReadyToInstall)
             {
                 _autoInstallCountdownTimer?.Stop();
                 _autoInstallCountdownTimer = null;
@@ -656,6 +736,15 @@ public sealed partial class UpdaterViewModel : ObservableObject
         _autoInstallCountdownTimer.Start();
     }
 
+    private static string FormatWaitingForInactivity(TimeSpan remaining)
+    {
+        var mins = SmartAutoUpdatePolicy.RemainingWholeMinutes(remaining);
+        var fmt = Str("L.Update.WaitingForInactivity");
+        if (string.IsNullOrEmpty(fmt) || fmt == "L.Update.WaitingForInactivity")
+            return Str("L.Update.WaitingForIdle");
+        return string.Format(fmt, mins);
+    }
+
     private static string FormatAutoInstallCountdown(int seconds)
     {
         var fmt = Str("L.Update.AutoInstallingCountdown");
@@ -678,9 +767,18 @@ public sealed partial class UpdaterViewModel : ObservableObject
 
     private void InstallSilent()
     {
+        // Final safety gate immediately before launching the silent installer.
+        var finalEval = _activity.EvaluateAutoUpdate(_settings.Current.AutoInstallUpdates, UpdateReady);
+        if (finalEval.State != AutoUpdateGateState.ReadyToInstall)
+        {
+            AppLog.Info($"Auto-update: final gate deferred install ({finalEval.State}, busy='{finalEval.BusyReason ?? "none"}').");
+            ScheduleAutoInstallIfEnabled();
+            return;
+        }
+
         if (_updates.LaunchInstaller(silent: true))
         {
-            AppLog.Info("Auto-update: launched silent installer, shutting down app.");
+            AppLog.Info("Auto-update: launched silent installer after 30+ min idle, shutting down app.");
             Application.Current.Shutdown();
         }
         else
