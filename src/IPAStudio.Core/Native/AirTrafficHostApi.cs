@@ -237,9 +237,10 @@ public static class AirTrafficHostApi
     /// Runs <see cref="TriggerSync"/> in an isolated child process when invoked from IPAStudio.exe,
     /// ensuring an unmanaged fault in Apple's native DLL can never crash the main application.
     /// </summary>
-    public static bool TriggerSyncIsolated(string udid, string libraryName = "Photos", string? libraryId = null)
+    public static bool TriggerSyncIsolated(string udid, string libraryName = "Photos", string? libraryId = null, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(udid);
+        ct.ThrowIfCancellationRequested();
         if (!IsAvailable)
         {
             AppLog.Info("AirTraffic: native DLLs not found on system; relying on AFC staging and notification proxy.");
@@ -268,12 +269,21 @@ public static class AirTrafficHostApi
                 using var proc = Process.Start(psi);
                 if (proc is null) return false;
 
-                if (!proc.WaitForExit(6000))
+                using var reg = ct.Register(() =>
+                {
+                    try { if (!proc.HasExited) proc.Kill(entireProcessTree: true); } catch { }
+                });
+
+                if (!proc.WaitForExit(4500))
                 {
                     try { proc.Kill(entireProcessTree: true); } catch { }
+                    if (ct.IsCancellationRequested)
+                        ct.ThrowIfCancellationRequested();
                     AppLog.Warn($"AirTraffic: isolated sync helper timed out for {udid}");
                     return false;
                 }
+
+                ct.ThrowIfCancellationRequested();
 
                 if (proc.ExitCode == 0)
                 {
@@ -283,6 +293,10 @@ public static class AirTrafficHostApi
 
                 AppLog.Warn($"AirTraffic: isolated sync helper exited with code {proc.ExitCode} (0x{proc.ExitCode:X8}) for {udid}");
                 return false;
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
             }
             catch (Exception ex)
             {

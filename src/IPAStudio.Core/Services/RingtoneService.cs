@@ -184,15 +184,19 @@ public sealed class RingtoneService
                 // socket recv. Bound notification_proxy strictly and skip it on Wi-Fi links.
                 PostRingtoneSyncNotificationsBounded(udid, ct);
 
-                // Notify AirTrafficHost for Ringtone + Media dataclasses (isolated child process with timeout).
+                // Notify AirTrafficHost for Ringtone + Media dataclasses (isolated child process with timeout & cancel).
                 try
                 {
                     if (AirTrafficHostApi.IsAvailable && !ct.IsCancellationRequested)
                     {
                         var libId = Guid.NewGuid().ToString("N").ToUpperInvariant();
-                        AirTrafficHostApi.TriggerSyncIsolated(udid, "Ringtone", libId);
-                        AirTrafficHostApi.TriggerSyncIsolated(udid, "Media", libId);
+                        AirTrafficHostApi.TriggerSyncIsolated(udid, "Ringtone", libId, ct);
+                        AirTrafficHostApi.TriggerSyncIsolated(udid, "Media", libId, ct);
                     }
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
                 }
                 catch (Exception ex)
                 {

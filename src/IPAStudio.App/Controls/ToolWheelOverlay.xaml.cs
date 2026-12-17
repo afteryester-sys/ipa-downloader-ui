@@ -52,6 +52,7 @@ public partial class ToolWheelOverlay : UserControl
     private List<ToolSectorDef> _activeSectors = new();
     private double _stepDeg = 60.0;
     private int _currentLayer; // 0 = Primary + More, 1 = Secondary tools
+    private int _layerTransitionSeq;
     private IReadOnlyList<string>? _pinnedIds;
 
     private readonly List<SectorVisual> _visuals = new();
@@ -84,6 +85,66 @@ public partial class ToolWheelOverlay : UserControl
         InitializeComponent();
         RebuildSectorsForLayer(layer: 0, animate: false);
         Unloaded += (_, _) => StopLiquidAnimation();
+    }
+
+    private void ResetLayerTransforms()
+    {
+        _layerTransitionSeq++;
+        SectorsHost.BeginAnimation(OpacityProperty, null);
+        SectorsHost.Opacity = 1.0;
+        SectorsLayerScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+        SectorsLayerScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+        SectorsLayerScale.ScaleX = 1.0;
+        SectorsLayerScale.ScaleY = 1.0;
+        SectorsLayerRotate.BeginAnimation(RotateTransform.AngleProperty, null);
+        SectorsLayerRotate.Angle = 0.0;
+    }
+
+    private void SwitchLayerSmoothly(int targetLayer)
+    {
+        if (targetLayer == _currentLayer) return;
+
+        var seq = ++_layerTransitionSeq;
+        var goingDeeper = targetLayer > _currentLayer;
+        var exitAngle = goingDeeper ? -18.0 : 18.0;
+        var enterAngle = goingDeeper ? 20.0 : -20.0;
+
+        var easeIn = new CubicEase { EasingMode = EasingMode.EaseIn };
+        var exitDur = TimeSpan.FromMilliseconds(125);
+
+        PointerArc.BeginAnimation(OpacityProperty, new DoubleAnimation(0.0, TimeSpan.FromMilliseconds(90)));
+
+        // Subtle tactile press on center hub during layer handoff
+        HubScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.91, TimeSpan.FromMilliseconds(110)) { EasingFunction = easeIn });
+        HubScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.91, TimeSpan.FromMilliseconds(110)) { EasingFunction = easeIn });
+
+        SectorsLayerScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.87, exitDur) { EasingFunction = easeIn });
+        SectorsLayerScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.87, exitDur) { EasingFunction = easeIn });
+        SectorsLayerRotate.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(exitAngle, exitDur) { EasingFunction = easeIn });
+
+        var fadeOut = new DoubleAnimation(0.0, exitDur) { EasingFunction = easeIn };
+        fadeOut.Completed += (_, _) =>
+        {
+            if (seq != _layerTransitionSeq || !_isOpen) return;
+
+            RebuildSectorsForLayer(targetLayer, animate: false);
+
+            var enterRotEase = new CubicEase { EasingMode = EasingMode.EaseOut };
+            var enterScaleEase = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.18 };
+            var enterDur = TimeSpan.FromMilliseconds(260);
+            var fadeDur = TimeSpan.FromMilliseconds(190);
+
+            SectorsLayerRotate.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(enterAngle, 0.0, enterDur) { EasingFunction = enterRotEase });
+            SectorsLayerScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.85, 1.0, enterDur) { EasingFunction = enterScaleEase });
+            SectorsLayerScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.85, 1.0, enterDur) { EasingFunction = enterScaleEase });
+            SectorsHost.BeginAnimation(OpacityProperty, new DoubleAnimation(0.0, 1.0, fadeDur) { EasingFunction = enterRotEase });
+
+            // Spring hub cleanly back to resting size with updated layer glyph/label
+            var hubSpring = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.22 };
+            HubScale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.91, 1.0, TimeSpan.FromMilliseconds(240)) { EasingFunction = hubSpring });
+            HubScale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.91, 1.0, TimeSpan.FromMilliseconds(240)) { EasingFunction = hubSpring });
+        };
+        SectorsHost.BeginAnimation(OpacityProperty, fadeOut);
     }
 
     private void RebuildSectorsForLayer(int layer, bool animate)
@@ -294,6 +355,7 @@ public partial class ToolWheelOverlay : UserControl
         _isOpen = true;
         _hoveredIndex = -1;
 
+        ResetLayerTransforms();
         RebuildSectorsForLayer(layer: 0, animate: false);
 
         Visibility = Visibility.Visible;
@@ -390,6 +452,7 @@ public partial class ToolWheelOverlay : UserControl
 
         if (instant)
         {
+            ResetLayerTransforms();
             StopLiquidAnimation();
             Visibility = Visibility.Collapsed;
             ApplyHoverVisuals(-1);
@@ -482,7 +545,7 @@ public partial class ToolWheelOverlay : UserControl
             if (_currentLayer == 1)
             {
                 _isHoldMode = false;
-                RebuildSectorsForLayer(layer: 0, animate: true);
+                SwitchLayerSmoothly(0);
                 return;
             }
             Close();
@@ -496,7 +559,7 @@ public partial class ToolWheelOverlay : UserControl
             if (sector.IsMoreLayer)
             {
                 _isHoldMode = false;
-                RebuildSectorsForLayer(layer: 1, animate: true);
+                SwitchLayerSmoothly(1);
                 return;
             }
 

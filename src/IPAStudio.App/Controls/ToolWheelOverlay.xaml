@@ -63,8 +63,15 @@
                             </Path.RenderTransform>
                         </Path>
 
-                        <!-- 7 sectors generated cleanly in code-behind -->
-                        <Canvas x:Name="SectorsHost" Width="420" Height="420" />
+                        <!-- Sectors generated cleanly in code-behind with smooth layer-morph transforms -->
+                        <Canvas x:Name="SectorsHost" Width="420" Height="420" RenderTransformOrigin="0,0">
+                            <Canvas.RenderTransform>
+                                <TransformGroup>
+                                    <ScaleTransform x:Name="SectorsLayerScale" ScaleX="1" ScaleY="1" CenterX="210" CenterY="210" />
+                                    <RotateTransform x:Name="SectorsLayerRotate" Angle="0" CenterX="210" CenterY="210" />
+                                </TransformGroup>
+                            </Canvas.RenderTransform>
+                        </Canvas>
                     </Canvas>
                 </Viewbox>
 

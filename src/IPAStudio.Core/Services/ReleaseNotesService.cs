@@ -56,6 +56,23 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.144",
+                    date: "18.12.2026",
+                    title: "Плавное переключение слоёв колеса инструментов и мгновенная отмена установки рингтонов",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "НАВИГАЦИЯ",
+                            "Плавная анимация переключения между слоями колеса инструментов",
+                            "Переход между основным колесом и слоем «Ещё» теперь анимируется направленным вращением, мягким масштабированием, кроссфейдом и тактильным откликом центральной кнопки (с полной поддержкой прерывания при быстрых кликах)."),
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "РИНГТОНЫ",
+                            "Мгновенная отмена установки рингтона",
+                            "Добавлена кнопка «Отменить» рядом с прогрессом установки рингтона и полная отмена из меню текущих операций с немедленным завершением фонового помощника синхронизации."),
+                    }),
+                new ReleaseNote(
                     version: "1.8.143",
                     date: "18.12.2026",
                     title: "Интеллектуальное автообновление (30 мин бездействия) и фикс зависания рингтонов по Wi-Fi",
@@ -1751,6 +1768,23 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.144",
+                date: "12/18/2026",
+                title: "Smooth 2-layer Tool Wheel transitions & live Ringtone install cancel",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "NAVIGATION",
+                        "Fluid directional animation between Tool Wheel layers",
+                        "Switching between Primary and More tool layers now uses directional rotation, soft scale-morph, crossfade, and center-hub spring feedback with full interruptibility."),
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "RINGTONES",
+                        "Instant cancellation for ringtone installation",
+                        "Added an inline Cancel button beside the ringtone install progress bar and wired cooperative cancellation into the Operations popup and isolated AirTraffic helper."),
+                }),
             new ReleaseNote(
                 version: "1.8.143",
                 date: "12/18/2026",

@@ -427,15 +427,27 @@
                             </Grid>
                         </Border>
 
-                        <!-- Row 4: Install Progress -->
-                        <StackPanel Grid.Row="4" Margin="0,12,0,0"
-                                    Visibility="{Binding IsInstalling, Converter={StaticResource BoolToVis}}">
-                            <ProgressBar Style="{StaticResource Progress.Slim}"
-                                         Minimum="0" Maximum="100"
-                                         Value="{Binding InstallProgress, Mode=OneWay}" />
-                            <TextBlock Text="{Binding InstallStageText}"
-                                       Style="{StaticResource Text.Caption}" FontSize="12" Margin="0,6,0,0" />
-                        </StackPanel>
+                        <!-- Row 4: Install Progress + Cancel -->
+                        <Grid Grid.Row="4" Margin="0,12,0,0"
+                              Visibility="{Binding IsInstalling, Converter={StaticResource BoolToVis}}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,10,0">
+                                <ProgressBar Style="{StaticResource Progress.Slim}"
+                                             Minimum="0" Maximum="100"
+                                             Value="{Binding InstallProgress, Mode=OneWay}" />
+                                <TextBlock Text="{Binding InstallStageText}"
+                                           Style="{StaticResource Text.Caption}" FontSize="12" Margin="0,6,0,0" />
+                            </StackPanel>
+
+                            <Button Grid.Column="1" Style="{StaticResource Button.Ghost}"
+                                    Content="{DynamicResource L.Ops.Cancel}"
+                                    Command="{Binding CancelInstallCommand}"
+                                    VerticalAlignment="Center" Padding="10,6" />
+                        </Grid>
                     </Grid>
                 </Grid>
             </Border>

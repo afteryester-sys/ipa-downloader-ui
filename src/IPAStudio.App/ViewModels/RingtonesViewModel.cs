@@ -64,6 +64,8 @@ public sealed partial class RingtonesViewModel : ObservableObject, IPageAware
     private readonly DispatcherTimer _playheadTimer;
     private CancellationTokenSource? _loadTrackCts;
     private CancellationTokenSource? _loadDeviceCts;
+    private CancellationTokenSource? _installCts;
+    private Operation? _activeInstallOp;
     private string? _lastTempWavPath;
 
     /// <summary>Raised whenever waveform peaks, trim selection, fade toggles, or playhead change.</summary>
@@ -453,6 +455,18 @@ public sealed partial class RingtonesViewModel : ObservableObject, IPageAware
         }
     }
 
+    [RelayCommand]
+    private void CancelInstall()
+    {
+        try { _installCts?.Cancel(); } catch { }
+        var op = _activeInstallOp;
+        if (op is not null && op.IsRunning)
+            op.Finish(OperationState.Cancelled);
+        IsInstalling = false;
+        InstallProgress = 0;
+        InstallStageText = "";
+    }
+
     [RelayCommand(CanExecute = nameof(CanInstallToDevice))]
     private async Task InstallToDeviceAsync()
     {
@@ -464,6 +478,7 @@ public sealed partial class RingtonesViewModel : ObservableObject, IPageAware
         var isAlert = IsAlertMode;
         var tempM4r = Path.Combine(Path.GetTempPath(), $"ipastudio_out_{Guid.NewGuid():N}.m4r");
         using var cts = new CancellationTokenSource();
+        _installCts = cts;
 
         var op = _operations.Start(new Operation(
             OperationKind.Ringtone,
@@ -471,7 +486,8 @@ public sealed partial class RingtonesViewModel : ObservableObject, IPageAware
             Loc.Get("L.Tools.Ringtones"),
             $"{opts.DisplayName} → {device.Name}",
             returnDevice: device,
-            cancel: () => { try { cts.Cancel(); } catch { } }));
+            cancel: () => RunOnUi(CancelInstall)));
+        _activeInstallOp = op;
 
         IsInstalling = true;
         InstallProgress = 15;
@@ -487,6 +503,7 @@ public sealed partial class RingtonesViewModel : ObservableObject, IPageAware
             var durationMs = (long)Math.Round(opts.EffectiveDurationSeconds * 1000.0);
             var progress = new Progress<RingtoneProgress>(p =>
             {
+                if (cts.IsCancellationRequested) return;
                 InstallProgress = p.Percent;
                 InstallStageText = Loc.Get(p.StageKey);
                 op.Progress = p.Percent;
@@ -496,6 +513,12 @@ public sealed partial class RingtonesViewModel : ObservableObject, IPageAware
             var result = await _ringtones
                 .InstallRingtoneAsync(device.Udid, tempM4r, opts.DisplayName, durationMs, progress, cts.Token, isAlertTone: isAlert)
                 .ConfigureAwait(true);
+
+            if (cts.IsCancellationRequested)
+            {
+                if (op.IsRunning) op.Finish(OperationState.Cancelled);
+                return;
+            }
 
             if (result.Success && result.Installed is not null)
             {
@@ -516,17 +539,21 @@ public sealed partial class RingtonesViewModel : ObservableObject, IPageAware
         }
         catch (OperationCanceledException)
         {
-            op.Finish(OperationState.Cancelled);
+            if (op.IsRunning) op.Finish(OperationState.Cancelled);
         }
         catch (Exception ex)
         {
             TrackError = ex.Message;
-            op.Finish(OperationState.Failed, ex.Message);
+            if (op.IsRunning) op.Finish(OperationState.Failed, ex.Message);
             AppLog.Warn($"Ringtones: install to {device.Name} failed: {ex.Message}");
         }
         finally
         {
             try { if (File.Exists(tempM4r)) File.Delete(tempM4r); } catch { }
+            if (ReferenceEquals(_installCts, cts))
+                _installCts = null;
+            if (ReferenceEquals(_activeInstallOp, op))
+                _activeInstallOp = null;
             IsInstalling = false;
         }
     }
