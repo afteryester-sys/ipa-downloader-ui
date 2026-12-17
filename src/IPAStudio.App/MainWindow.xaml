@@ -236,7 +236,7 @@
                 <Style TargetType="ContentControl">
                     <Setter Property="Margin" Value="0" />
                     <Style.Triggers>
-                        <DataTrigger Binding="{Binding Operations.HasOperations}" Value="True">
+                        <DataTrigger Binding="{Binding ShowToolsWheelButton}" Value="True">
                             <Setter Property="Margin" Value="0,0,42,0" />
                         </DataTrigger>
                     </Style.Triggers>
@@ -1043,11 +1043,12 @@
         </Grid>
 
         <!-- ===== Background operations circle + list ===== -->
-        <!-- Top-right, immediately left of the Tools icon on the exact same vertical centerline (Top=31, Right=116). -->
+        <!-- Top-right, immediately left of the Tools icon on the exact same vertical centerline (Top=31, Right=116).
+             Always visible on app pages (matches ShowToolsWheelButton) so users can always inspect running/completed actions. -->
         <Grid x:Name="OpsCorner" HorizontalAlignment="Right" VerticalAlignment="Top"
-              Margin="0,31,116,0" Panel.ZIndex="20" ClipToBounds="False"
+              Margin="0,31,116,0" Panel.ZIndex="264" ClipToBounds="False"
               DataContext="{Binding Operations}"
-              Visibility="{Binding HasOperations, Converter={StaticResource BoolToVis}}">
+              Visibility="{Binding DataContext.ShowToolsWheelButton, ElementName=Root, Converter={StaticResource BoolToVis}}">
             <Grid.RenderTransform>
                 <ScaleTransform x:Name="OpsCircleScale" CenterX="17" CenterY="17" />
             </Grid.RenderTransform>
@@ -1228,10 +1229,15 @@
                         <TextBlock Text="{DynamicResource L.Ops.Title}" Style="{StaticResource Text.Body}"
                                    FontWeight="SemiBold" FontSize="15" Margin="0,0,0,12" />
 
+                        <TextBlock Text="{DynamicResource L.Ops.Empty}" Style="{StaticResource Text.Caption}"
+                                   Margin="0,2,0,4"
+                                   Visibility="{Binding HasOperations, Converter={StaticResource BoolToVis}, ConverterParameter=invert}" />
+
                         <!-- Capped like the gear menu: several operations would otherwise run
                              off the bottom of a short window, and a popup is its own top-level
                              window so nothing would clip it. -->
                         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                      Visibility="{Binding HasOperations, Converter={StaticResource BoolToVis}}"
                                       MaxHeight="{Binding ActualHeight, ElementName=Root,
                                                   Converter={StaticResource Subtract}, ConverterParameter=160}">
                             <ItemsControl ItemsSource="{Binding Operations}">
@@ -1310,6 +1316,7 @@
 
                         <Button Content="{DynamicResource L.Ops.ClearFinished}"
                                 Style="{StaticResource Button.Secondary}" HorizontalAlignment="Stretch"
+                                Visibility="{Binding HasOperations, Converter={StaticResource BoolToVis}}"
                                 Command="{Binding ClearFinishedOperationsCommand}" Margin="0,4,0,0" />
                     </StackPanel>
                 </Border>

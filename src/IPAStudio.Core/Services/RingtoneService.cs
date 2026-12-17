@@ -93,7 +93,8 @@ public sealed class RingtoneService
         string displayName,
         long totalTimeMs,
         IProgress<RingtoneProgress>? progress = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        bool isAlertTone = false)
         => Task.Run(() =>
         {
             if (string.IsNullOrWhiteSpace(udid))
@@ -161,7 +162,8 @@ public sealed class RingtoneService
                             cleanName,
                             guid,
                             pid,
-                            durationMs);
+                            durationMs,
+                            isAlertTone);
 
                         WriteAfcBytes(api.Afc, afc, RingtonesPlistPath, Encoding.UTF8.GetBytes(updatedXml), ct);
 
@@ -179,11 +181,15 @@ public sealed class RingtoneService
                     PostRingtoneSyncNotifications(api, device);
                 }
 
-                // Also notify AirTrafficHost if installed on the PC (same path used for Photos sync).
+                // Notify AirTrafficHost for both Ringtone and Media dataclasses (helps iOS atc re-index tones).
                 try
                 {
                     if (AirTrafficHostApi.IsAvailable)
-                        AirTrafficHostApi.TriggerSyncIsolated(udid, "Media", Guid.NewGuid().ToString("N").ToUpperInvariant());
+                    {
+                        var libId = Guid.NewGuid().ToString("N").ToUpperInvariant();
+                        AirTrafficHostApi.TriggerSyncIsolated(udid, "Ringtone", libId);
+                        AirTrafficHostApi.TriggerSyncIsolated(udid, "Media", libId);
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -351,7 +357,8 @@ public sealed class RingtoneService
         string displayName,
         string guid,
         long pid,
-        long totalTimeMs)
+        long totalTimeMs,
+        bool isAlertTone = false)
     {
         XDocument doc;
         XElement rootDict;
@@ -397,11 +404,15 @@ public sealed class RingtoneService
         var entryDict = new XElement("dict",
             new XElement("key", "GUID"),
             new XElement("string", guid),
+            new XElement("key", "Media Kind"),
+            new XElement("string", isAlertTone ? "tone" : "ringtone"),
             new XElement("key", "Name"),
             new XElement("string", displayName),
             new XElement("key", "PID"),
             new XElement("integer", pid.ToString(CultureInfo.InvariantCulture)),
             new XElement("key", "Protected Content"),
+            new XElement("false"),
+            new XElement("key", "Purchased"),
             new XElement("false"),
             new XElement("key", "Total Time"),
             new XElement("integer", totalTimeMs.ToString(CultureInfo.InvariantCulture)));

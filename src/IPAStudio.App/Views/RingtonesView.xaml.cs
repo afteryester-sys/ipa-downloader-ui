@@ -45,17 +45,36 @@ public partial class RingtonesView : UserControl
 
     private void OnFileDragOver(object sender, DragEventArgs e)
     {
-        e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+        var hasFiles = e.Data.GetDataPresent(DataFormats.FileDrop);
+        e.Effects = hasFiles ? DragDropEffects.Copy : DragDropEffects.None;
+        if (hasFiles && DropDashedBorder is not null)
+        {
+            DropDashedBorder.Stroke = TryFindResource("Brush.Accent") as Brush ?? Brushes.DodgerBlue;
+            DropDashedBorder.Fill = TryFindResource("Brush.AccentSoft") as Brush ?? Brushes.Transparent;
+        }
         e.Handled = true;
+    }
+
+    private void OnFileDragLeave(object sender, DragEventArgs e)
+    {
+        ResetDropHighlight();
     }
 
     private void OnFileDrop(object sender, DragEventArgs e)
     {
+        ResetDropHighlight();
         if (_vm is null || !e.Data.GetDataPresent(DataFormats.FileDrop)) return;
         if (e.Data.GetData(DataFormats.FileDrop) is string[] files && files.Length > 0)
         {
             _ = _vm.LoadMediaFileAsync(files[0]);
         }
+    }
+
+    private void ResetDropHighlight()
+    {
+        if (DropDashedBorder is null) return;
+        DropDashedBorder.Stroke = TryFindResource("Brush.Border") as Brush ?? Brushes.Gray;
+        DropDashedBorder.Fill = Brushes.Transparent;
     }
 
     private void WaveCanvas_SizeChanged(object sender, SizeChangedEventArgs e) => RedrawWaveform();
@@ -76,9 +95,15 @@ public partial class RingtonesView : UserControl
 
         var accentBrush = TryFindResource("Brush.Accent") as Brush ?? Brushes.DodgerBlue;
         var textBrush = TryFindResource("Brush.Text") as Brush ?? Brushes.Black;
-        var mutedBrush = new SolidColorBrush(Color.FromArgb(0x45, 0x7A, 0x82, 0x90));
-        var maskBrush = new SolidColorBrush(Color.FromArgb(0x28, 0x0F, 0x17, 0x2A));
-        var selFillBrush = new SolidColorBrush(Color.FromArgb(0x16, 0x00, 0x71, 0xE3));
+        var mutedBrush = new SolidColorBrush(Color.FromArgb(0x40, 0x7A, 0x82, 0x90));
+        var maskBrush = new SolidColorBrush(Color.FromArgb(0x16, 0x0F, 0x17, 0x2A));
+        var selFillBrush = new SolidColorBrush(Color.FromArgb(0x12, 0x00, 0x71, 0xE3));
+        var axisBrush = new SolidColorBrush(Color.FromArgb(0x22, 0x7A, 0x82, 0x90));
+
+        // 0. Subtle center baseline
+        var axis = new Rectangle { Width = w, Height = 1, Fill = axisBrush, IsHitTestVisible = false };
+        Canvas.SetTop(axis, Math.Round(h / 2.0));
+        WaveCanvas.Children.Add(axis);
 
         // 1. Waveform bars with visual Fade In / Fade Out / Normalize envelope
         var peaks = track.Peaks;

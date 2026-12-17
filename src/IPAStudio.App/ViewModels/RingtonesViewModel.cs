@@ -58,6 +58,7 @@ public sealed partial class RingtonesViewModel : ObservableObject, IPageAware
     private readonly RingtoneService _ringtones;
     private readonly RingtoneAudioEngine _audio;
     private readonly DeviceService _devices;
+    private readonly OperationService _operations;
 
     private INavigator? _navigator;
     private readonly DispatcherTimer _playheadTimer;
@@ -74,11 +75,13 @@ public sealed partial class RingtonesViewModel : ObservableObject, IPageAware
     public RingtonesViewModel(
         RingtoneService ringtones,
         RingtoneAudioEngine audio,
-        DeviceService devices)
+        DeviceService devices,
+        OperationService operations)
     {
         _ringtones = ringtones;
         _audio = audio;
         _devices = devices;
+        _operations = operations;
 
         _playheadTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(33) };
         _playheadTimer.Tick += (_, _) =>
@@ -184,15 +187,23 @@ public sealed partial class RingtonesViewModel : ObservableObject, IPageAware
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelectedDevice))]
+    [NotifyPropertyChangedFor(nameof(HasSingleDevice))]
+    [NotifyPropertyChangedFor(nameof(HasMultipleDevices))]
     [NotifyPropertyChangedFor(nameof(CanInstallToDevice))]
+    [NotifyPropertyChangedFor(nameof(SelectedDeviceName))]
     [NotifyPropertyChangedFor(nameof(SelectedDeviceSubtitle))]
+    [NotifyPropertyChangedFor(nameof(SelectedDeviceLinkText))]
     private Device? _selectedDevice;
 
     public bool HasSelectedDevice => SelectedDevice is not null;
+    public bool HasSingleDevice => ConnectedDevices.Count == 1 && SelectedDevice is not null;
+    public bool HasMultipleDevices => ConnectedDevices.Count > 1;
+    public string SelectedDeviceName => SelectedDevice?.Name ?? "";
+    public string SelectedDeviceLinkText => SelectedDevice is null ? "" : (SelectedDevice.IsNetworkLink ? "Wi-Fi" : "USB");
 
     public string SelectedDeviceSubtitle => SelectedDevice is null
         ? Loc.Get("L.Ringtones.NoDeviceHint")
-        : $"{SelectedDevice.Model} · iOS {SelectedDevice.OsVersion} · {(SelectedDevice.IsNetworkLink ? "Wi-Fi" : "USB")}";
+        : string.Join(" · ", new[] { SelectedDevice.Model, string.IsNullOrWhiteSpace(SelectedDevice.OsVersion) ? "" : $"iOS {SelectedDevice.OsVersion}" }.Where(s => !string.IsNullOrWhiteSpace(s)));
 
     partial void OnSelectedDeviceChanged(Device? value)
     {
@@ -231,6 +242,8 @@ public sealed partial class RingtonesViewModel : ObservableObject, IPageAware
     {
         _navigator = navigator;
         RefreshConnectedDevices();
+        if (SelectedDevice is not null)
+            _ = LoadInstalledRingtonesAsync(SelectedDevice.Udid);
         WaveformVisualChanged?.Invoke();
     }
 
@@ -446,26 +459,40 @@ public sealed partial class RingtonesViewModel : ObservableObject, IPageAware
 
         var device = SelectedDevice;
         var opts = BuildTrimOptions();
+        var isAlert = IsAlertMode;
         var tempM4r = Path.Combine(Path.GetTempPath(), $"ipastudio_out_{Guid.NewGuid():N}.m4r");
+        using var cts = new CancellationTokenSource();
+
+        var op = _operations.Start(new Operation(
+            OperationKind.Ringtone,
+            Page.Ringtones,
+            Loc.Get("L.Tools.Ringtones"),
+            $"{opts.DisplayName} → {device.Name}",
+            returnDevice: device,
+            cancel: () => { try { cts.Cancel(); } catch { } }));
 
         IsInstalling = true;
         InstallProgress = 15;
         InstallStageText = Loc.Get("L.Ringtones.StageEncode");
+        op.Progress = 15;
+        op.Detail = InstallStageText;
         TrackError = null;
 
         try
         {
-            await _audio.EncodeTrimmedM4rAsync(LoadedTrack, opts, tempM4r).ConfigureAwait(true);
+            await _audio.EncodeTrimmedM4rAsync(LoadedTrack, opts, tempM4r, cts.Token).ConfigureAwait(true);
 
             var durationMs = (long)Math.Round(opts.EffectiveDurationSeconds * 1000.0);
             var progress = new Progress<RingtoneProgress>(p =>
             {
                 InstallProgress = p.Percent;
                 InstallStageText = Loc.Get(p.StageKey);
+                op.Progress = p.Percent;
+                op.Detail = InstallStageText;
             });
 
             var result = await _ringtones
-                .InstallRingtoneAsync(device.Udid, tempM4r, opts.DisplayName, durationMs, progress)
+                .InstallRingtoneAsync(device.Udid, tempM4r, opts.DisplayName, durationMs, progress, cts.Token, isAlertTone: isAlert)
                 .ConfigureAwait(true);
 
             if (result.Success && result.Installed is not null)
@@ -473,6 +500,7 @@ public sealed partial class RingtonesViewModel : ObservableObject, IPageAware
                 InstalledRingtones.Insert(0, new DeviceRingtoneRow(result.Installed));
                 OnPropertyChanged(nameof(InstalledCountText));
                 OnPropertyChanged(nameof(HasInstalledRingtones));
+                op.Finish(OperationState.Done, Loc.Format("L.Ringtones.InstallSuccess", opts.DisplayName, device.Name));
                 ShowToast(
                     Loc.Get("L.Tools.Ringtones"),
                     Loc.Format("L.Ringtones.InstallSuccess", opts.DisplayName, device.Name),
@@ -481,11 +509,17 @@ public sealed partial class RingtonesViewModel : ObservableObject, IPageAware
             else
             {
                 TrackError = result.Error ?? Loc.Get("L.Ringtones.InstallFailed");
+                op.Finish(OperationState.Failed, TrackError);
             }
+        }
+        catch (OperationCanceledException)
+        {
+            op.Finish(OperationState.Cancelled);
         }
         catch (Exception ex)
         {
             TrackError = ex.Message;
+            op.Finish(OperationState.Failed, ex.Message);
             AppLog.Warn($"Ringtones: install to {device.Name} failed: {ex.Message}");
         }
         finally
@@ -538,7 +572,11 @@ public sealed partial class RingtonesViewModel : ObservableObject, IPageAware
             ?? ConnectedDevices.FirstOrDefault();
 
         OnPropertyChanged(nameof(HasSelectedDevice));
+        OnPropertyChanged(nameof(HasSingleDevice));
+        OnPropertyChanged(nameof(HasMultipleDevices));
+        OnPropertyChanged(nameof(SelectedDeviceName));
         OnPropertyChanged(nameof(SelectedDeviceSubtitle));
+        OnPropertyChanged(nameof(SelectedDeviceLinkText));
         OnPropertyChanged(nameof(CanInstallToDevice));
     }
 

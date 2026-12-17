@@ -29,6 +29,9 @@ public enum OperationKind
 
     /// <summary>Batch converting HEIC, video, or Live Photos.</summary>
     MediaConverter,
+
+    /// <summary>Encoding and installing a custom ringtone onto an iOS device.</summary>
+    Ringtone,
 }
 
 public enum OperationState

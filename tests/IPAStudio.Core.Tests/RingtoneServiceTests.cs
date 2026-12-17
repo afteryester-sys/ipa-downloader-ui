@@ -39,6 +39,19 @@ public static class RingtoneServiceTests
             throw new Exception($"Unexpected Guid: {rt.Guid}");
         if (rt.TotalTimeMs != 24500L)
             throw new Exception($"Unexpected TotalTimeMs: {rt.TotalTimeMs}");
+        if (!xml.Contains("<key>Media Kind</key>", StringComparison.Ordinal) || !xml.Contains("<string>ringtone</string>", StringComparison.Ordinal))
+            throw new Exception("Expected Media Kind = ringtone in Ringtones.plist.");
+
+        var alertXml = RingtoneService.UpsertRingtoneInPlist(
+            existingXml: xml,
+            fileName: "EFGH.m4r",
+            displayName: "Короткий сигнал",
+            guid: "FEDCBA9876543210",
+            pid: 123456789L,
+            totalTimeMs: 3200L,
+            isAlertTone: true);
+        if (!alertXml.Contains("<string>tone</string>", StringComparison.Ordinal))
+            throw new Exception("Expected Media Kind = tone for alert tone in Ringtones.plist.");
     }
 
     private static void TestUpsertPreservesExistingAndRemovesCleanly()

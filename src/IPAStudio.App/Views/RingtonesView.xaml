@@ -5,7 +5,8 @@
              xmlns:ctrl="clr-namespace:IPAStudio.App.Controls"
              AllowDrop="True"
              Drop="OnFileDrop"
-             DragOver="OnFileDragOver">
+             DragOver="OnFileDragOver"
+             DragLeave="OnFileDragLeave">
     <UserControl.Resources>
         <conv:BoolToVisibilityConverter x:Key="BoolToVis" />
         <conv:InverseBoolConverter x:Key="InverseBool" />
@@ -53,16 +54,17 @@
             </Style.Triggers>
         </Style>
 
-        <Style x:Key="EffectToggleBtn" TargetType="Button">
-            <Setter Property="Height" Value="32" />
-            <Setter Property="Padding" Value="12,0" />
+        <Style x:Key="EffectChipBtn" TargetType="Button">
+            <Setter Property="Height" Value="30" />
+            <Setter Property="Padding" Value="11,0" />
             <Setter Property="FontSize" Value="12" />
             <Setter Property="FontWeight" Value="Medium" />
             <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Background" Value="{DynamicResource Brush.SurfaceHover}" />
+            <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
             <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
             <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
@@ -70,7 +72,7 @@
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="9"
+                                CornerRadius="8"
                                 Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
@@ -121,11 +123,11 @@
                 </StackPanel>
             </Grid>
 
-            <!-- 2-mode pill slider: Ringtone (30s) / Alert (5s) -->
+            <!-- Compact 2-mode pill slider: Ringtone (30s) / Alert (5s) -->
             <Border Grid.Column="1" VerticalAlignment="Center"
                     Background="{DynamicResource Brush.SurfaceHover}"
                     BorderBrush="{DynamicResource Brush.Border}"
-                    BorderThickness="1" CornerRadius="10" Padding="3" Margin="0,0,90,0">
+                    BorderThickness="1" CornerRadius="10" Padding="3" Margin="0,0,94,0">
                 <Grid ctrl:SegmentedSlider.ActiveIndex="{Binding ToneKindIndex}"
                       ctrl:SegmentedSlider.CornerRadius="7"
                       ctrl:SegmentedSlider.IndicatorBrush="{DynamicResource Brush.Accent}">
@@ -144,262 +146,302 @@
         <!-- ===== Main Split-Panel Body ===== -->
         <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="1.55*" />
+                <ColumnDefinition Width="1.6*" />
                 <ColumnDefinition Width="16" />
-                <ColumnDefinition Width="0.90*" MinWidth="280" />
+                <ColumnDefinition Width="0.9*" MinWidth="270" MaxWidth="360" />
             </Grid.ColumnDefinitions>
 
-            <!-- Left Column: Audio/Video Drop + Waveform Trimmer + Install -->
-            <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                <Border Style="{StaticResource Card}" Padding="20">
-                    <StackPanel>
-                        <!-- Dropzone -->
-                        <Border x:Name="DropBorder"
-                                Background="{DynamicResource Brush.SurfaceHover}"
-                                BorderBrush="{DynamicResource Brush.Border}"
-                                BorderThickness="1.5"
-                                CornerRadius="13"
-                                Padding="16"
-                                Cursor="Hand"
-                                MouseLeftButtonUp="DropBorder_Click">
-                            <Grid>
+            <!-- Left Column: Full-height Drop Stage (Empty) OR Focused Waveform Studio (Loaded) -->
+            <Border Grid.Column="0" Style="{StaticResource Card}" Padding="24">
+                <Grid>
+                    <!-- STATE A: Empty Drop Stage (vertically centered, calm, zero dead space) -->
+                    <Grid Visibility="{Binding HasTrack, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
+                        <Grid x:Name="DropStage"
+                              Background="Transparent"
+                              Cursor="Hand"
+                              MouseLeftButtonUp="DropBorder_Click">
+                            <Rectangle x:Name="DropDashedBorder"
+                                       RadiusX="12" RadiusY="12"
+                                       Stroke="{DynamicResource Brush.Border}"
+                                       StrokeThickness="1.25"
+                                       StrokeDashArray="5,5"
+                                       Fill="Transparent"
+                                       IsHitTestVisible="False" />
+
+                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="360" Margin="24">
+                                <!-- Minimal geometric 7-bar waveform emblem (replaces generic icon-in-box) -->
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,18">
+                                    <Border Width="4" Height="14" CornerRadius="2" Background="{DynamicResource Brush.Border}" Margin="0,0,5,0" VerticalAlignment="Center" />
+                                    <Border Width="4" Height="26" CornerRadius="2" Background="{DynamicResource Brush.Accent}" Opacity="0.45" Margin="0,0,5,0" VerticalAlignment="Center" />
+                                    <Border Width="4" Height="38" CornerRadius="2" Background="{DynamicResource Brush.Accent}" Opacity="0.75" Margin="0,0,5,0" VerticalAlignment="Center" />
+                                    <Border Width="4" Height="48" CornerRadius="2" Background="{DynamicResource Brush.Accent}" Margin="0,0,5,0" VerticalAlignment="Center" />
+                                    <Border Width="4" Height="32" CornerRadius="2" Background="{DynamicResource Brush.Accent}" Opacity="0.75" Margin="0,0,5,0" VerticalAlignment="Center" />
+                                    <Border Width="4" Height="20" CornerRadius="2" Background="{DynamicResource Brush.Accent}" Opacity="0.45" Margin="0,0,5,0" VerticalAlignment="Center" />
+                                    <Border Width="4" Height="12" CornerRadius="2" Background="{DynamicResource Brush.Border}" VerticalAlignment="Center" />
+                                </StackPanel>
+
+                                <TextBlock Text="{DynamicResource L.Ringtones.DropTitle}"
+                                           Style="{StaticResource Text.Body}"
+                                           FontSize="17" FontWeight="SemiBold"
+                                           HorizontalAlignment="Center" TextAlignment="Center" />
+
+                                <TextBlock Text="{DynamicResource L.Ringtones.DropHint}"
+                                           Style="{StaticResource Text.Caption}"
+                                           FontSize="13" Margin="0,6,0,22"
+                                           HorizontalAlignment="Center" TextAlignment="Center"
+                                           TextWrapping="Wrap" />
+
+                                <Button Style="{StaticResource Button.Primary}"
+                                        Content="{DynamicResource L.Ringtones.PickFile}"
+                                        Command="{Binding PickFileCommand}"
+                                        HorizontalAlignment="Center"
+                                        Padding="22,10" />
+
+                                <TextBlock Text="{DynamicResource L.Ringtones.FormatsLine}"
+                                           Style="{StaticResource Text.Caption}"
+                                           FontSize="11.5" Opacity="0.72"
+                                           Margin="0,16,0,0"
+                                           HorizontalAlignment="Center" TextAlignment="Center" />
+
+                                <!-- Loading indicator while decoding -->
+                                <StackPanel Margin="0,18,0,0" Width="220"
+                                            Visibility="{Binding IsLoadingTrack, Converter={StaticResource BoolToVis}}">
+                                    <ProgressBar Style="{StaticResource Progress.Slim}" IsIndeterminate="True" />
+                                    <TextBlock Text="{DynamicResource L.Ringtones.LoadingTrack}"
+                                               Style="{StaticResource Text.Caption}" FontSize="11.5"
+                                               HorizontalAlignment="Center" Margin="0,6,0,0" />
+                                </StackPanel>
+
+                                <!-- Error notice if file failed to load -->
+                                <TextBlock Text="{Binding TrackError}"
+                                           Foreground="{DynamicResource Brush.Danger}"
+                                           FontSize="12.5" TextWrapping="Wrap" TextAlignment="Center"
+                                           Margin="0,14,0,0"
+                                           Visibility="{Binding TrackError, Converter={StaticResource NullToCollapsed}}" />
+                            </StackPanel>
+                        </Grid>
+                    </Grid>
+
+                    <!-- STATE B: Loaded Waveform Studio -->
+                    <Grid Visibility="{Binding HasTrack, Converter={StaticResource BoolToVis}}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <!-- Row 0: Compact Track Bar -->
+                        <Grid Grid.Row="0" Margin="0,0,0,16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
+                                <Border CornerRadius="6" Padding="7,3" Margin="0,0,10,0"
+                                        Background="{DynamicResource Brush.AccentSoft}" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding TrackFormatBadge}" FontSize="11" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource Brush.Accent}" />
+                                </Border>
+                                <TextBlock Text="{Binding TrackFileName}"
+                                           Style="{StaticResource Text.Body}" FontWeight="SemiBold" FontSize="14.5"
+                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                            </StackPanel>
+
+                            <Button Grid.Column="1" Style="{StaticResource Button.Ghost}"
+                                    Content="{DynamicResource L.Ringtones.ChangeFile}"
+                                    Command="{Binding PickFileCommand}"
+                                    Padding="10,6" VerticalAlignment="Center" />
+                        </Grid>
+
+                        <!-- Row 1: Loading / Error inline strip when swapping track -->
+                        <StackPanel Grid.Row="1">
+                            <ProgressBar Style="{StaticResource Progress.Slim}" IsIndeterminate="True"
+                                         Margin="0,0,0,12"
+                                         Visibility="{Binding IsLoadingTrack, Converter={StaticResource BoolToVis}}" />
+                            <Border Margin="0,0,0,12" Padding="12,8" CornerRadius="8"
+                                    Background="{DynamicResource Brush.DangerSoft}"
+                                    Visibility="{Binding TrackError, Converter={StaticResource NullToCollapsed}}">
+                                <TextBlock Text="{Binding TrackError}"
+                                           Foreground="{DynamicResource Brush.Danger}"
+                                           FontSize="12" TextWrapping="Wrap" />
+                            </Border>
+                        </StackPanel>
+
+                        <!-- Row 2: Waveform Trimmer Stage -->
+                        <Grid Grid.Row="2" VerticalAlignment="Center">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <!-- Time readout above waveform -->
+                            <Grid Grid.Row="0" Margin="2,0,2,8">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="{Binding RangeDisplayText}"
+                                           Style="{StaticResource Text.Caption}" FontSize="12.5" FontWeight="SemiBold" />
+                                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                    <TextBlock Text="{Binding CursorDisplayText}"
+                                               Style="{StaticResource Text.Caption}" FontSize="12"
+                                               VerticalAlignment="Center" Margin="0,0,10,0" />
+                                    <Border CornerRadius="6" Padding="8,2"
+                                            Background="{DynamicResource Brush.AccentSoft}">
+                                        <TextBlock Text="{Binding DurationDisplayText}"
+                                                   FontSize="11.5" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource Brush.Accent}" />
+                                    </Border>
+                                </StackPanel>
+                            </Grid>
 
-                                <Border Grid.Column="0" Width="40" Height="40" CornerRadius="10"
-                                        Background="{DynamicResource Brush.Surface}"
-                                        BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1"
-                                        Margin="0,0,14,0">
-                                    <TextBlock Text="&#xE8D6;" FontFamily="Segoe MDL2 Assets" FontSize="17"
-                                               Foreground="{DynamicResource Brush.Accent}"
-                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                </Border>
+                            <!-- Interactive Waveform Canvas -->
+                            <Border Grid.Row="1" CornerRadius="10" ClipToBounds="True"
+                                    Background="{DynamicResource Brush.SurfaceHover}"
+                                    BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1"
+                                    Height="164">
+                                <Canvas x:Name="WaveCanvas"
+                                        Background="Transparent"
+                                        SizeChanged="WaveCanvas_SizeChanged"
+                                        MouseLeftButtonDown="WaveCanvas_MouseLeftButtonDown"
+                                        MouseMove="WaveCanvas_MouseMove"
+                                        MouseLeftButtonUp="WaveCanvas_MouseLeftButtonUp" />
+                            </Border>
 
-                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
-                                    <TextBlock Text="{DynamicResource L.Ringtones.DropTitle}"
-                                               Style="{StaticResource Text.Body}" FontWeight="SemiBold" FontSize="13.5" />
-                                    <TextBlock Text="{DynamicResource L.Ringtones.DropHint}"
-                                               Style="{StaticResource Text.Caption}" FontSize="12" Margin="0,2,0,0"
-                                               TextWrapping="Wrap" />
+                            <!-- Transport & Effects Bar -->
+                            <Grid Grid.Row="2" Margin="0,14,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+
+                                <!-- Left: Play + Auto-snap -->
+                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button Style="{StaticResource Button.Secondary}"
+                                            Command="{Binding TogglePreviewCommand}"
+                                            Padding="14,6" Margin="0,0,6,0" Height="32">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="11.5" Margin="0,0,7,0" VerticalAlignment="Center">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Text" Value="&#xE768;" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsPlaying}" Value="True">
+                                                                <Setter Property="Text" Value="&#xE71A;" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                            <TextBlock Text="{Binding PlayButtonLabel}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+
+                                    <Button Style="{StaticResource Button.Ghost}"
+                                            Content="{Binding AutoSnapLabel}"
+                                            Command="{Binding AutoSelectCenterCommand}"
+                                            Padding="10,6" Height="32" />
                                 </StackPanel>
 
-                                <Button Grid.Column="2" Style="{StaticResource Button.Secondary}"
-                                        Content="{DynamicResource L.Ringtones.PickFile}"
-                                        Command="{Binding PickFileCommand}"
-                                        VerticalAlignment="Center" Padding="14,8" />
+                                <!-- Right: Effect toggles -->
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                    <Button Command="{Binding ToggleFadeInCommand}" Margin="0,0,6,0">
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource EffectChipBtn}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding FadeIn}" Value="True">
+                                                        <Setter Property="Background" Value="{DynamicResource Brush.AccentSoft}" />
+                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Accent}" />
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                        <TextBlock Text="{DynamicResource L.Ringtones.FadeIn}" />
+                                    </Button>
+
+                                    <Button Command="{Binding ToggleFadeOutCommand}" Margin="0,0,6,0">
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource EffectChipBtn}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding FadeOut}" Value="True">
+                                                        <Setter Property="Background" Value="{DynamicResource Brush.AccentSoft}" />
+                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Accent}" />
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                        <TextBlock Text="{DynamicResource L.Ringtones.FadeOut}" />
+                                    </Button>
+
+                                    <Button Command="{Binding ToggleNormalizeCommand}">
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource EffectChipBtn}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding NormalizeVolume}" Value="True">
+                                                        <Setter Property="Background" Value="{DynamicResource Brush.AccentSoft}" />
+                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Accent}" />
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                        <TextBlock Text="{DynamicResource L.Ringtones.Normalize}" />
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
+                        </Grid>
+
+                        <!-- Row 3: Output Name & Primary CTA -->
+                        <Border Grid.Row="3" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,1,0,0"
+                                Margin="0,20,0,0" Padding="0,16,0,0">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                <TextBox Grid.Column="0" Style="{StaticResource Input.TextBox}"
+                                         Text="{Binding RingtoneName, UpdateSourceTrigger=PropertyChanged}"
+                                         Padding="12,9" Margin="0,0,10,0"
+                                         ToolTip="{DynamicResource L.Ringtones.NamePlaceholder}" />
+
+                                <Button Grid.Column="1" Style="{StaticResource Button.Secondary}"
+                                        Content="{DynamicResource L.Ringtones.SaveM4r}"
+                                        Command="{Binding SaveM4rCommand}"
+                                        IsEnabled="{Binding CanSaveM4r}"
+                                        Padding="14,9" Margin="0,0,8,0" />
+
+                                <Button Grid.Column="2" Style="{StaticResource Button.Primary}"
+                                        Command="{Binding InstallToDeviceCommand}"
+                                        IsEnabled="{Binding CanInstallToDevice}"
+                                        Padding="18,9">
+                                    <TextBlock Text="{DynamicResource L.Ringtones.InstallToPhone}" VerticalAlignment="Center" />
+                                </Button>
                             </Grid>
                         </Border>
 
-                        <!-- Loading indicator -->
-                        <StackPanel Margin="0,14,0,0"
-                                    Visibility="{Binding IsLoadingTrack, Converter={StaticResource BoolToVis}}">
-                            <ProgressBar Style="{StaticResource Progress.Slim}" IsIndeterminate="True" />
-                            <TextBlock Text="{DynamicResource L.Ringtones.LoadingTrack}"
-                                       Style="{StaticResource Text.Caption}" Margin="0,6,0,0" />
+                        <!-- Row 4: Install Progress -->
+                        <StackPanel Grid.Row="4" Margin="0,12,0,0"
+                                    Visibility="{Binding IsInstalling, Converter={StaticResource BoolToVis}}">
+                            <ProgressBar Style="{StaticResource Progress.Slim}"
+                                         Minimum="0" Maximum="100"
+                                         Value="{Binding InstallProgress, Mode=OneWay}" />
+                            <TextBlock Text="{Binding InstallStageText}"
+                                       Style="{StaticResource Text.Caption}" FontSize="12" Margin="0,6,0,0" />
                         </StackPanel>
-
-                        <!-- Error banner -->
-                        <Border Margin="0,12,0,0" Padding="12,9" CornerRadius="10"
-                                Background="{DynamicResource Brush.DangerSoft}"
-                                Visibility="{Binding TrackError, Converter={StaticResource NullToCollapsed}}">
-                            <TextBlock Text="{Binding TrackError}"
-                                       Foreground="{DynamicResource Brush.Danger}"
-                                       FontSize="12.5" TextWrapping="Wrap" />
-                        </Border>
-
-                        <!-- Waveform Studio Panel (visible once a track is loaded) -->
-                        <StackPanel Margin="0,16,0,0"
-                                    Visibility="{Binding HasTrack, Converter={StaticResource BoolToVis}}">
-                            <Border Background="{DynamicResource Brush.SurfaceHover}"
-                                    BorderBrush="{DynamicResource Brush.Border}"
-                                    BorderThickness="1" CornerRadius="14" Padding="14">
-                                <StackPanel>
-                                    <!-- Track filename & trim readout -->
-                                    <Grid Margin="0,0,0,10">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-
-                                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                                            <Border CornerRadius="6" Padding="7,2" Margin="0,0,8,0"
-                                                    Background="{DynamicResource Brush.AccentSoft}">
-                                                <TextBlock Text="{Binding TrackFormatBadge}" FontSize="11" FontWeight="SemiBold"
-                                                           Foreground="{DynamicResource Brush.Accent}" />
-                                            </Border>
-                                            <TextBlock Text="{Binding TrackFileName}"
-                                                       Style="{StaticResource Text.Body}" FontWeight="SemiBold" FontSize="13"
-                                                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                        </StackPanel>
-
-                                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding RangeDisplayText}"
-                                                       Style="{StaticResource Text.Caption}" FontWeight="SemiBold"
-                                                       VerticalAlignment="Center" Margin="0,0,8,0" />
-                                            <Border CornerRadius="999" Padding="8,2"
-                                                    Background="{DynamicResource Brush.AccentSoft}">
-                                                <TextBlock Text="{Binding DurationDisplayText}"
-                                                           FontSize="11.5" FontWeight="SemiBold"
-                                                           Foreground="{DynamicResource Brush.Accent}" />
-                                            </Border>
-                                        </StackPanel>
-                                    </Grid>
-
-                                    <!-- Interactive Waveform Canvas -->
-                                    <Border CornerRadius="10" ClipToBounds="True"
-                                            Background="{DynamicResource Brush.Surface}"
-                                            BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1"
-                                            Height="120">
-                                        <Canvas x:Name="WaveCanvas"
-                                                Background="Transparent"
-                                                SizeChanged="WaveCanvas_SizeChanged"
-                                                MouseLeftButtonDown="WaveCanvas_MouseLeftButtonDown"
-                                                MouseMove="WaveCanvas_MouseMove"
-                                                MouseLeftButtonUp="WaveCanvas_MouseLeftButtonUp" />
-                                    </Border>
-
-                                    <!-- Transport Row -->
-                                    <Grid Margin="0,12,0,0">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-
-                                        <StackPanel Grid.Column="0" Orientation="Horizontal">
-                                            <Button Style="{StaticResource Button.Secondary}"
-                                                    Command="{Binding TogglePreviewCommand}"
-                                                    Padding="14,7" Margin="0,0,8,0">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="12" Margin="0,0,7,0" VerticalAlignment="Center">
-                                                        <TextBlock.Style>
-                                                            <Style TargetType="TextBlock">
-                                                                <Setter Property="Text" Value="&#xE768;" />
-                                                                <Style.Triggers>
-                                                                    <DataTrigger Binding="{Binding IsPlaying}" Value="True">
-                                                                        <Setter Property="Text" Value="&#xE71A;" />
-                                                                    </DataTrigger>
-                                                                </Style.Triggers>
-                                                            </Style>
-                                                        </TextBlock.Style>
-                                                    </TextBlock>
-                                                    <TextBlock Text="{Binding PlayButtonLabel}" VerticalAlignment="Center" />
-                                                </StackPanel>
-                                            </Button>
-
-                                            <Button Style="{StaticResource Button.Ghost}"
-                                                    Content="{Binding AutoSnapLabel}"
-                                                    Command="{Binding AutoSelectCenterCommand}"
-                                                    Padding="10,6" />
-                                        </StackPanel>
-
-                                        <TextBlock Grid.Column="1" Text="{Binding CursorDisplayText}"
-                                                   Style="{StaticResource Text.Caption}" FontWeight="SemiBold"
-                                                   VerticalAlignment="Center" />
-                                    </Grid>
-                                </StackPanel>
-                            </Border>
-
-                            <!-- Effects Row -->
-                            <WrapPanel Margin="0,14,0,0">
-                                <Button Command="{Binding ToggleFadeInCommand}" Margin="0,0,8,6">
-                                    <Button.Style>
-                                        <Style TargetType="Button" BasedOn="{StaticResource EffectToggleBtn}">
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding FadeIn}" Value="True">
-                                                    <Setter Property="Background" Value="{DynamicResource Brush.AccentSoft}" />
-                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Accent}" />
-                                                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Button.Style>
-                                    <TextBlock Text="{DynamicResource L.Ringtones.FadeIn}" />
-                                </Button>
-
-                                <Button Command="{Binding ToggleFadeOutCommand}" Margin="0,0,8,6">
-                                    <Button.Style>
-                                        <Style TargetType="Button" BasedOn="{StaticResource EffectToggleBtn}">
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding FadeOut}" Value="True">
-                                                    <Setter Property="Background" Value="{DynamicResource Brush.AccentSoft}" />
-                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Accent}" />
-                                                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Button.Style>
-                                    <TextBlock Text="{DynamicResource L.Ringtones.FadeOut}" />
-                                </Button>
-
-                                <Button Command="{Binding ToggleNormalizeCommand}" Margin="0,0,0,6">
-                                    <Button.Style>
-                                        <Style TargetType="Button" BasedOn="{StaticResource EffectToggleBtn}">
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding NormalizeVolume}" Value="True">
-                                                    <Setter Property="Background" Value="{DynamicResource Brush.AccentSoft}" />
-                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Accent}" />
-                                                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Button.Style>
-                                    <TextBlock Text="{DynamicResource L.Ringtones.Normalize}" />
-                                </Button>
-                            </WrapPanel>
-
-                            <!-- Output name & Install CTA -->
-                            <Border BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,1,0,0"
-                                    Margin="0,12,0,0" Padding="0,14,0,0">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-
-                                    <TextBox Grid.Column="0" Style="{StaticResource Input.TextBox}"
-                                             Text="{Binding RingtoneName, UpdateSourceTrigger=PropertyChanged}"
-                                             Padding="12,8" Margin="0,0,10,0"
-                                             ToolTip="{DynamicResource L.Ringtones.NamePlaceholder}" />
-
-                                    <Button Grid.Column="1" Style="{StaticResource Button.Secondary}"
-                                            Content="{DynamicResource L.Ringtones.SaveM4r}"
-                                            Command="{Binding SaveM4rCommand}"
-                                            IsEnabled="{Binding CanSaveM4r}"
-                                            Padding="13,9" Margin="0,0,8,0" />
-
-                                    <Button Grid.Column="2" Style="{StaticResource Button.Primary}"
-                                            Command="{Binding InstallToDeviceCommand}"
-                                            IsEnabled="{Binding CanInstallToDevice}"
-                                            Padding="16,9">
-                                        <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="&#xE896;" FontFamily="Segoe MDL2 Assets" FontSize="13"
-                                                       Margin="0,0,7,0" VerticalAlignment="Center" />
-                                            <TextBlock Text="{DynamicResource L.Ringtones.InstallToPhone}" VerticalAlignment="Center" />
-                                        </StackPanel>
-                                    </Button>
-                                </Grid>
-                            </Border>
-
-                            <!-- Install Progress Bar -->
-                            <StackPanel Margin="0,12,0,0"
-                                        Visibility="{Binding IsInstalling, Converter={StaticResource BoolToVis}}">
-                                <ProgressBar Style="{StaticResource Progress.Slim}"
-                                             Minimum="0" Maximum="100"
-                                             Value="{Binding InstallProgress, Mode=OneWay}" />
-                                <TextBlock Text="{Binding InstallStageText}"
-                                           Style="{StaticResource Text.Caption}" Margin="0,6,0,0" />
-                            </StackPanel>
-                        </StackPanel>
-                    </StackPanel>
-                </Border>
-            </ScrollViewer>
+                    </Grid>
+                </Grid>
+            </Border>
 
             <!-- Right Column: Connected Device & Installed Ringtones -->
-            <Border Grid.Column="2" Style="{StaticResource Card}" Padding="18">
+            <Border Grid.Column="2" Style="{StaticResource Card}" Padding="20">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -408,43 +450,56 @@
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
-                    <!-- Device Header -->
+                    <!-- Device Header (Single device = clean typography; 2+ devices = ComboBox; 0 = muted empty) -->
                     <Border Grid.Row="0" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,0,1"
                             Padding="0,0,0,14" Margin="0,0,0,14">
                         <Grid>
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
 
-                            <Border Grid.Column="0" Width="38" Height="38" CornerRadius="10"
-                                    Background="{DynamicResource Brush.AccentSoft}" Margin="0,0,12,0">
-                                <TextBlock Text="&#xE8EA;" FontFamily="Segoe MDL2 Assets" FontSize="16"
-                                           Foreground="{DynamicResource Brush.Accent}"
-                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            </Border>
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0">
+                                <!-- Single device: crisp name + subtle USB/Wi-Fi pill -->
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center"
+                                            Visibility="{Binding HasSingleDevice, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Text="{Binding SelectedDeviceName}"
+                                               Style="{StaticResource Text.Body}" FontWeight="SemiBold" FontSize="15"
+                                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                    <Border CornerRadius="5" Padding="6,1.5" Margin="8,0,0,0"
+                                            Background="{DynamicResource Brush.SurfaceHover}"
+                                            BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1"
+                                            VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding SelectedDeviceLinkText}"
+                                                   FontSize="10.5" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource Brush.TextMuted}" />
+                                    </Border>
+                                </StackPanel>
 
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <!-- Multiple devices: clean ComboBox with fixed template -->
                                 <ComboBox Style="{StaticResource Input.ComboBox}"
                                           ItemsSource="{Binding ConnectedDevices}"
                                           SelectedItem="{Binding SelectedDevice}"
                                           DisplayMemberPath="Name"
-                                          Visibility="{Binding HasSelectedDevice, Converter={StaticResource BoolToVis}}"
-                                          Margin="0,0,6,2" />
+                                          Visibility="{Binding HasMultipleDevices, Converter={StaticResource BoolToVis}}"
+                                          Margin="0,0,0,4" />
+
+                                <!-- No device -->
                                 <TextBlock Text="{DynamicResource L.Ringtones.NoDeviceTitle}"
-                                           Style="{StaticResource Text.Body}" FontWeight="SemiBold"
+                                           Style="{StaticResource Text.Body}" FontWeight="SemiBold" FontSize="14.5"
                                            Visibility="{Binding HasSelectedDevice, Converter={StaticResource BoolToVis}, ConverterParameter=invert}" />
+
                                 <TextBlock Text="{Binding SelectedDeviceSubtitle}"
-                                           Style="{StaticResource Text.Caption}" FontSize="11.5"
+                                           Style="{StaticResource Text.Caption}" FontSize="12" Margin="0,3,0,0"
                                            TextTrimming="CharacterEllipsis" />
                             </StackPanel>
 
-                            <Button Grid.Column="2" Style="{StaticResource Button.Ghost}" Width="30" Height="30" Padding="0"
+                            <Button Grid.Column="1" Style="{StaticResource Button.Ghost}" Width="30" Height="30" Padding="0"
                                     Command="{Binding RefreshDeviceRingtonesCommand}"
                                     IsEnabled="{Binding HasSelectedDevice}"
+                                    VerticalAlignment="Top"
                                     ToolTip="{DynamicResource L.Refresh}">
-                                <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="12" />
+                                <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="12.5" />
                             </Button>
                         </Grid>
                     </Border>
@@ -456,22 +511,33 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Grid.Column="0" Text="{DynamicResource L.Ringtones.OnDeviceTitle}"
-                                   Style="{StaticResource Text.Body}" FontWeight="SemiBold" FontSize="14" />
+                                   Style="{StaticResource Text.Caption}" FontWeight="SemiBold" FontSize="12.5"
+                                   VerticalAlignment="Center" />
                         <TextBlock Grid.Column="1" Text="{Binding InstalledCountText}"
-                                   Style="{StaticResource Text.Caption}" VerticalAlignment="Center" />
+                                   Style="{StaticResource Text.Caption}" FontSize="12" VerticalAlignment="Center" />
                     </Grid>
 
-                    <!-- Installed Ringtones List -->
+                    <!-- Installed Ringtones List OR Clean Empty State -->
                     <Grid Grid.Row="2">
                         <ProgressBar Style="{StaticResource Progress.Slim}" IsIndeterminate="True"
                                      VerticalAlignment="Top"
                                      Visibility="{Binding IsLoadingDeviceRingtones, Converter={StaticResource BoolToVis}}" />
 
-                        <TextBlock Text="{DynamicResource L.Ringtones.EmptyDevice}"
-                                   Style="{StaticResource Text.Caption}" TextWrapping="Wrap"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
-                                   Visibility="{Binding HasInstalledRingtones, Converter={StaticResource BoolToVis}, ConverterParameter=invert}" />
+                        <!-- Calm centered empty state -->
+                        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="12"
+                                    Visibility="{Binding HasInstalledRingtones, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
+                            <TextBlock Text="&#xE8D6;" FontFamily="Segoe MDL2 Assets" FontSize="22"
+                                       Foreground="{DynamicResource Brush.TextMuted}" Opacity="0.45"
+                                       HorizontalAlignment="Center" Margin="0,0,0,10" />
+                            <TextBlock Text="{DynamicResource L.Ringtones.EmptyDevice}"
+                                       Style="{StaticResource Text.Body}" FontSize="13.5" FontWeight="SemiBold"
+                                       HorizontalAlignment="Center" TextAlignment="Center" />
+                            <TextBlock Text="{DynamicResource L.Ringtones.EmptyDeviceSub}"
+                                       Style="{StaticResource Text.Caption}" FontSize="12" Margin="0,5,0,0"
+                                       HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+                        </StackPanel>
 
+                        <!-- Installed list: clean hairline rows, no heavy box-in-box -->
                         <ListBox ItemsSource="{Binding InstalledRingtones}"
                                  Background="Transparent" BorderThickness="0"
                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"
@@ -480,11 +546,18 @@
                                 <Style TargetType="ListBoxItem">
                                     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                                     <Setter Property="Padding" Value="0" />
-                                    <Setter Property="Margin" Value="0,0,0,6" />
+                                    <Setter Property="Margin" Value="0" />
                                     <Setter Property="Template">
                                         <Setter.Value>
                                             <ControlTemplate TargetType="ListBoxItem">
-                                                <ContentPresenter />
+                                                <Border x:Name="RowBd" Background="Transparent" CornerRadius="8" Padding="8,9">
+                                                    <ContentPresenter />
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="RowBd" Property="Background" Value="{DynamicResource Brush.SurfaceHover}" />
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
                                             </ControlTemplate>
                                         </Setter.Value>
                                     </Setter>
@@ -492,48 +565,42 @@
                             </ListBox.ItemContainerStyle>
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
-                                    <Border CornerRadius="10" Padding="10,8"
-                                            Background="{DynamicResource Brush.SurfaceHover}">
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="Auto" />
-                                            </Grid.ColumnDefinitions>
-                                            <Border Grid.Column="0" Width="28" Height="28" CornerRadius="7"
-                                                    Background="{DynamicResource Brush.Surface}" Margin="0,0,10,0">
-                                                <TextBlock Text="&#xE8D6;" FontFamily="Segoe MDL2 Assets" FontSize="12"
-                                                           Foreground="{DynamicResource Brush.Accent}"
-                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                            </Border>
-                                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding Name}" Style="{StaticResource Text.Body}"
-                                                           FontWeight="SemiBold" FontSize="12.5" TextTrimming="CharacterEllipsis" />
-                                                <TextBlock Text="{Binding DetailsText}" Style="{StaticResource Text.Caption}"
-                                                           FontSize="11" />
-                                            </StackPanel>
-                                            <Button Grid.Column="2" Style="{StaticResource Button.Ghost}"
-                                                    Width="28" Height="28" Padding="0"
-                                                    Command="{Binding DataContext.DeleteDeviceRingtoneCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                    CommandParameter="{Binding}"
-                                                    IsEnabled="{Binding IsDeleting, Converter={StaticResource InverseBool}}"
-                                                    ToolTip="{DynamicResource L.Ringtones.DeleteHint}">
-                                                <TextBlock Text="&#xE74D;" FontFamily="Segoe MDL2 Assets" FontSize="12"
-                                                           Foreground="{DynamicResource Brush.Danger}" />
-                                            </Button>
-                                        </Grid>
-                                    </Border>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="&#xE8D6;" FontFamily="Segoe MDL2 Assets" FontSize="13"
+                                                   Foreground="{DynamicResource Brush.Accent}"
+                                                   VerticalAlignment="Center" Margin="0,0,10,0" />
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
+                                            <TextBlock Text="{Binding Name}" Style="{StaticResource Text.Body}"
+                                                       FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding DetailsText}" Style="{StaticResource Text.Caption}"
+                                                       FontSize="11.5" />
+                                        </StackPanel>
+                                        <Button Grid.Column="2" Style="{StaticResource Button.Ghost}"
+                                                Width="28" Height="28" Padding="0"
+                                                Command="{Binding DataContext.DeleteDeviceRingtoneCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}"
+                                                IsEnabled="{Binding IsDeleting, Converter={StaticResource InverseBool}}"
+                                                ToolTip="{DynamicResource L.Ringtones.DeleteHint}">
+                                            <TextBlock Text="&#xE74D;" FontFamily="Segoe MDL2 Assets" FontSize="12"
+                                                       Foreground="{DynamicResource Brush.TextMuted}" />
+                                        </Button>
+                                    </Grid>
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
                         </ListBox>
                     </Grid>
 
-                    <!-- Path Hint -->
-                    <Border Grid.Row="3" Margin="0,12,0,0" Padding="12,10" CornerRadius="11"
-                            Background="{DynamicResource Brush.SurfaceHover}">
-                        <TextBlock Text="{DynamicResource L.Ringtones.WhereHint}"
-                                   Style="{StaticResource Text.Caption}" FontSize="11.5" TextWrapping="Wrap" />
-                    </Border>
+                    <!-- Quiet 1-line path footnote (only when list has items, no gray box) -->
+                    <TextBlock Grid.Row="3" Margin="0,12,0,0"
+                               Text="{DynamicResource L.Ringtones.WhereHint}"
+                               Style="{StaticResource Text.Caption}" FontSize="11" Opacity="0.72"
+                               TextWrapping="Wrap"
+                               Visibility="{Binding HasInstalledRingtones, Converter={StaticResource BoolToVis}}" />
                 </Grid>
             </Border>
         </Grid>

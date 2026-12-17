@@ -160,4 +160,6 @@ public sealed class Device
             return parts.Count > 0 ? string.Join(" · ", parts) : DeviceClass;
         }
     }
+
+    public override string ToString() => string.IsNullOrWhiteSpace(Name) ? DisplayLabel : Name;
 }

@@ -56,6 +56,28 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.142",
+                    date: "18.12.2026",
+                    title: "Всегда доступное меню операций, обновлённый дизайн «Рингтонов» и исправление списка устройств",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "ОПЕРАЦИИ",
+                            "Меню выполняемых действий всегда на виду + отслеживание рингтонов",
+                            "Кружок «Текущие операции» в правом верхнем углу теперь всегда доступен на всех экранах (а не скрывается при пустом списке), а установка рингтона отображается в нём с живым прогрессом и возможностью отмены."),
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "РИНГТОНЫ",
+                            "Исправлен выбор устройства и совместимость Ringtones.plist с iOS 17–26",
+                            "Исправлен шаблон ComboBox (больше не выводится IPAStudio.Core.Models.Device), при одном устройстве показывается чистое имя и бейдж USB/Wi-Fi, список рингтонов всегда обновляется при входе, а в Ringtones.plist добавлены поля Media Kind (ringtone/tone) и Purchased + синхронизация Ringtone/Media через AirTraffic."),
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "ДИЗАЙН",
+                            "Чистый и собранный интерфейс студии рингтонов",
+                            "Убраны пустые блоки и лишние рамки: полноценная центрированная зона перетаскивания файла, аккуратная 7-полосная иконка волны, компактный редактор с центральной осью волны и спокойная панель устройства."),
+                    }),
+                new ReleaseNote(
                     version: "1.8.141",
                     date: "18.12.2026",
                     title: "Студия рингтонов, меню «Ещё» с закреплением и двухслойное колесо инструментов",
@@ -1712,6 +1734,28 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.142",
+                date: "12/18/2026",
+                title: "Always-visible Operations menu, cleaner Ringtones UI & device picker fix",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "OPERATIONS",
+                        "Operations circle always visible + Ringtone install tracking",
+                        "The top-right Operations circle now stays visible across all main screens even when idle, and ringtone installations are tracked live with progress and cancellation."),
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "RINGTONES",
+                        "Fixed device selector ComboBox & iOS 17–26 Ringtones.plist metadata",
+                        "Fixed Input.ComboBox template binding (no more IPAStudio.Core.Models.Device), show a clean device header when one device is connected, auto-refresh device ringtones on entry, and write Media Kind (ringtone/tone) + Purchased with Ringtone/Media AirTraffic sync."),
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "DESIGN",
+                        "Cleaner Ringtones Studio layout",
+                        "Replaced empty boxes with a full-height centered drop stage, minimalist waveform emblem, focused trimmer bar with center axis, and restrained device list."),
+                }),
             new ReleaseNote(
                 version: "1.8.141",
                 date: "12/18/2026",
