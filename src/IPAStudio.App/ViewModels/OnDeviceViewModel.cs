@@ -357,10 +357,46 @@ public sealed partial class CloudAppViewModel : ObservableObject
     public string? Version => App.Version;
     public string? StoreAccount => App.StoreAccount;
     public long? StoreItemId => App.StoreItemId;
+    public long? EffectiveStoreItemId => Item.EffectiveStoreItemId;
 
     public bool IsUnavailableInAppStore => Item.IsUnavailableInAppStore;
     public bool IsAvailableInAppStore => Item.Availability == CloudAppAvailability.AvailableInAppStore;
     public bool IsCheckFailed => Item.Availability == CloudAppAvailability.CheckFailed;
+
+    public bool IsOwnedBySignedInAccount => Item.IsOwnedBySignedInAccount;
+    public bool HasDeviceStoreAccount => !string.IsNullOrWhiteSpace(App.StoreAccount);
+    public bool ShowNotInPurchasesBadge =>
+        !IsOwnedBySignedInAccount && !HasDeviceStoreAccount && Item.WasCheckedAgainstPurchases;
+    public bool ShowOwnershipBadge =>
+        IsOwnedBySignedInAccount || HasDeviceStoreAccount || ShowNotInPurchasesBadge;
+
+    public string OwnershipBadgeText => IsOwnedBySignedInAccount
+        ? Loc.Format("L.OnDevice.Cloud.PurchasedByAccount", Item.PurchasedByAccount!)
+        : HasDeviceStoreAccount
+            ? Loc.Format("L.OnDevice.Cloud.DeviceAccountTag", App.StoreAccount!)
+            : ShowNotInPurchasesBadge
+                ? Loc.Get("L.OnDevice.Cloud.NotInPurchases")
+                : "";
+
+    public string OwnershipBadgeTooltip => IsOwnedBySignedInAccount
+        ? Loc.Format("L.OnDevice.Cloud.PurchasedByAccountHint", Item.PurchasedByAccount!, EffectiveStoreItemId ?? 0)
+        : HasDeviceStoreAccount
+            ? Loc.Format("L.OnDevice.Cloud.DeviceAccountHint", App.StoreAccount!)
+            : ShowNotInPurchasesBadge
+                ? Loc.Format("L.OnDevice.Cloud.NotInPurchasesHint", Item.PurchasesCheckedForAccount ?? "")
+                : "";
+
+    public void NotifyOwnershipChanged()
+    {
+        OnPropertyChanged(nameof(EffectiveStoreItemId));
+        OnPropertyChanged(nameof(IsOwnedBySignedInAccount));
+        OnPropertyChanged(nameof(HasDeviceStoreAccount));
+        OnPropertyChanged(nameof(ShowNotInPurchasesBadge));
+        OnPropertyChanged(nameof(ShowOwnershipBadge));
+        OnPropertyChanged(nameof(OwnershipBadgeText));
+        OnPropertyChanged(nameof(OwnershipBadgeTooltip));
+        OnPropertyChanged(nameof(Details));
+    }
 
     public string AvailabilityTagText => Item.Availability switch
     {
@@ -381,8 +417,8 @@ public sealed partial class CloudAppViewModel : ObservableObject
             var parts = new List<string>(4);
             if (!string.IsNullOrWhiteSpace(Version)) parts.Add(Version!);
             parts.Add(BundleId);
-            if (StoreItemId is > 0) parts.Add($"ID {StoreItemId}");
-            if (!string.IsNullOrWhiteSpace(StoreAccount)) parts.Add(StoreAccount!);
+            if (EffectiveStoreItemId is > 0) parts.Add($"ID {EffectiveStoreItemId}");
+            if (!string.IsNullOrWhiteSpace(StoreAccount) && !IsOwnedBySignedInAccount) parts.Add(StoreAccount!);
             return string.Join(" · ", parts);
         }
     }
@@ -543,6 +579,18 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
         {
             if (string.Equals(disconnected.Udid, _cloudLoadedForUdid, StringComparison.OrdinalIgnoreCase))
                 _cloudLoadedForUdid = null;
+        };
+
+        _auth.AccountChanged += (_, _) =>
+        {
+            System.Windows.Application.Current?.Dispatcher.InvokeAsync(() =>
+            {
+                OnPropertyChanged(nameof(IsSignedIn));
+                OnPropertyChanged(nameof(AccountEmail));
+                RefreshCloudBannerState();
+                if (IsCloudTab && CloudApps.Count > 0 && !IsScanningCloud && _auth.IsAuthenticated)
+                    _ = RefreshCloudPurchaseOwnershipAsync();
+            });
         };
     }
 
@@ -1002,7 +1050,14 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
                 && string.Equals(TargetDevice.Udid, _cloudLoadedForUdid, StringComparison.OrdinalIgnoreCase);
 
             if (!sameCloudDevice && !IsScanningCloud)
+            {
                 _ = ScanCloudAppsAsync();
+            }
+            else if (sameCloudDevice && !IsScanningCloud && CloudApps.Count > 0 && _auth.IsAuthenticated
+                     && !string.Equals(_auth.CurrentAccount?.Email, _cloudPurchasesCheckedForEmail, StringComparison.OrdinalIgnoreCase))
+            {
+                _ = RefreshCloudPurchaseOwnershipAsync();
+            }
             return;
         }
 
@@ -2089,6 +2144,8 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
 
     private CancellationTokenSource? _cloudScanCts;
     private string? _cloudLoadedForUdid;
+    private string? _cloudPurchasesCheckedForEmail;
+    private CancellationTokenSource? _cloudPurchasesCts;
     private Operation? _lastCloudRestoreOperation;
     private string? _lastCloudRestoreDeviceUdid;
     private readonly List<CloudAppViewModel> _dismissedCloudItems = new();
@@ -2224,7 +2281,11 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
         _cloudScanCts?.Cancel();
         _cloudScanCts?.Dispose();
         _cloudScanCts = null;
+        _cloudPurchasesCts?.Cancel();
+        _cloudPurchasesCts?.Dispose();
+        _cloudPurchasesCts = null;
         _cloudLoadedForUdid = null;
+        _cloudPurchasesCheckedForEmail = null;
         _dismissedCloudItems.Clear();
 
         foreach (var stale in CloudApps) stale.PropertyChanged -= OnCloudRowPropertyChanged;
@@ -2312,6 +2373,7 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
             if (ct.IsCancellationRequested || !ReferenceEquals(_cloudScanCts, cts)) return;
 
             _cloudLoadedForUdid = udid;
+            _cloudPurchasesCheckedForEmail = result.PurchasesCheckedForAccount;
 
             DetectedOwnerAppleId = result.DetectedOwnerAppleId;
             if (!string.IsNullOrWhiteSpace(result.DetectedOwnerAppleId))
@@ -2357,6 +2419,38 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
                 IsScanningCloud = false;
                 RefreshCloudStateProperties();
             }
+        }
+    }
+
+    private async Task RefreshCloudPurchaseOwnershipAsync()
+    {
+        if (CloudApps.Count == 0 || !_auth.IsAuthenticated) return;
+
+        _cloudPurchasesCts?.Cancel();
+        _cloudPurchasesCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        _cloudPurchasesCts = cts;
+        var ct = cts.Token;
+
+        var rows = CloudApps.ToList();
+        var items = rows.Select(r => r.Item).ToList();
+
+        try
+        {
+            var checkedEmail = await _cloudAppsService
+                .EnrichWithSignedInPurchasesAsync(items, forceRefresh: false, ct)
+                .ConfigureAwait(true);
+
+            if (ct.IsCancellationRequested || !ReferenceEquals(_cloudPurchasesCts, cts)) return;
+
+            _cloudPurchasesCheckedForEmail = checkedEmail;
+            foreach (var row in rows)
+                row.NotifyOwnershipChanged();
+        }
+        catch (OperationCanceledException) { /* superseded */ }
+        catch (Exception ex)
+        {
+            AppLog.Debug(() => $"Cloud purchases refresh skipped: {ex.Message}");
         }
     }
 

@@ -1,24 +1,35 @@
+using IPAStudio.Core.Diagnostics;
 using IPAStudio.Core.Models;
 
 namespace IPAStudio.Core.Services;
 
 /// <summary>
 /// Scans a connected device for offloaded / cloud-placeholder apps, checks which of them
-/// are unavailable in the public App Store, identifies the device owner's Apple ID, and
-/// prepares restore entries that try Apple's original binary first before falling back
-/// to manual catalog replacement.
+/// are unavailable in the public App Store, identifies the device owner's Apple ID,
+/// cross-references them against the signed-in Apple ID's purchase history so delisted
+/// apps resolve their exact numeric App Store ID, and prepares restore entries that try
+/// Apple's original binary first before falling back to manual catalog replacement.
 /// </summary>
 public sealed class CloudAppService
 {
     private readonly InstallService _install;
     private readonly CatalogService _catalog;
     private readonly DeviceService _devices;
+    private readonly AuthService? _auth;
+    private readonly DownloadService? _download;
 
-    public CloudAppService(InstallService install, CatalogService catalog, DeviceService devices)
+    public CloudAppService(
+        InstallService install,
+        CatalogService catalog,
+        DeviceService devices,
+        AuthService? auth = null,
+        DownloadService? download = null)
     {
         _install = install;
         _catalog = catalog;
         _devices = devices;
+        _auth = auth;
+        _download = download;
     }
 
     /// <summary>
@@ -77,7 +88,257 @@ public sealed class CloudAppService
             .CheckStoreAvailabilityAsync(ids, bundles, ct)
             .ConfigureAwait(false);
 
-        return BuildScanResult(udid, deviceScan.CloudApps, ownerAppleId, availability, _catalog);
+        var scanResult = BuildScanResult(udid, deviceScan.CloudApps, ownerAppleId, availability, _catalog);
+
+        // 2. For apps missing a numeric AppStoreId in the regional storefront (e.g. removed from
+        //    RU App Store but still listed in US like DJI Mimo), probe global storefronts ONLY to
+        //    resolve the numeric AppStoreId without changing Availability (stays UnavailableInAppStore).
+        var unresolvedBundles = scanResult.CloudApps
+            .Where(i => i.EffectiveStoreItemId is null && !string.IsNullOrWhiteSpace(i.DeviceApp.BundleId))
+            .Select(i => i.DeviceApp.BundleId)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (unresolvedBundles.Count > 0)
+        {
+            try
+            {
+                var globalLookup = await _catalog
+                    .CheckStoreAvailabilityAsync(
+                        Array.Empty<long>(),
+                        unresolvedBundles,
+                        ct,
+                        storefronts: ItunesStorefront.Candidates)
+                    .ConfigureAwait(false);
+
+                foreach (var item in scanResult.CloudApps)
+                {
+                    if (item.GlobalLookupStoreId is > 0) continue;
+                    if (globalLookup.FoundByBundleId.TryGetValue(item.DeviceApp.BundleId, out var globalEntry)
+                        && globalEntry.AppStoreId > 0)
+                    {
+                        item.GlobalLookupStoreId = globalEntry.AppStoreId;
+                    }
+                }
+            }
+            catch (OperationCanceledException) { throw; }
+            catch { /* optional best-effort */ }
+        }
+
+        // 3. Cross-reference with the currently signed-in Apple ID's full purchase history
+        //    (`list-purchases --all`) to (a) show which apps are owned by the signed-in Apple ID,
+        //    and (b) resolve exact numeric AppStoreIds for globally delisted apps (Au, MAX, banks)
+        //    so downloading uses `ipatool download -i <id>` identically to the Purchases tab.
+        string? checkedPurchasesEmail = null;
+        if (_auth is { IsAuthenticated: true } && _download is not null)
+        {
+            stageProgress?.Report("L.OnDevice.Cloud.StagePurchasesCheck");
+            checkedPurchasesEmail = await EnrichWithSignedInPurchasesAsync(
+                scanResult.CloudApps, forceRefresh: false, ct).ConfigureAwait(false);
+        }
+
+        return new CloudAppScanResult
+        {
+            Udid = scanResult.Udid,
+            CloudApps = scanResult.CloudApps,
+            DetectedOwnerAppleId = scanResult.DetectedOwnerAppleId,
+            StoreCheckSucceeded = scanResult.StoreCheckSucceeded,
+            PurchasesCheckedForAccount = checkedPurchasesEmail,
+        };
+    }
+
+    /// <summary>
+    /// Cross-references an existing list of <see cref="CloudAppItem"/>s against the currently
+    /// signed-in Apple ID's full purchase history without re-scanning the USB device.
+    /// Returns the checked account email if purchase history was loaded, otherwise null.
+    /// </summary>
+    public async Task<string?> EnrichWithSignedInPurchasesAsync(
+        IReadOnlyList<CloudAppItem> items,
+        bool forceRefresh = false,
+        CancellationToken ct = default)
+    {
+        if (items.Count == 0 || _auth is not { IsAuthenticated: true } || _download is null)
+            return null;
+
+        try
+        {
+            var (purchases, email, ok) = await _download
+                .GetCachedFullPurchasesAsync(forceRefresh, ct)
+                .ConfigureAwait(false);
+            if (!ok || string.IsNullOrWhiteSpace(email))
+                return null;
+
+            await _catalog.HydratePurchaseBundleIdsAsync(purchases, ct).ConfigureAwait(false);
+            ApplyPurchaseMatches(items, purchases, email);
+
+            var matchedCount = items.Count(i => i.IsOwnedBySignedInAccount);
+            AppLog.Info(
+                $"Cloud purchases match ({email}): {matchedCount}/{items.Count} cloud app(s) matched " +
+                $"against {purchases.Count} purchase(s)");
+
+            return email;
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex)
+        {
+            AppLog.Warn($"Cloud purchases enrichment skipped: {ex.Message}");
+            return null;
+        }
+    }
+
+    internal static void ApplyPurchaseMatches(
+        IReadOnlyList<CloudAppItem> items,
+        IReadOnlyList<PurchasedApp> purchases,
+        string accountEmail)
+    {
+        foreach (var item in items)
+        {
+            item.PurchasesCheckedForAccount = accountEmail;
+            item.PurchasedAppStoreId = null;
+            item.PurchasedByAccount = null;
+
+            var match = MatchPurchase(
+                item.DeviceApp.BundleId,
+                item.DeviceApp.Name,
+                item.EffectiveStoreItemId,
+                purchases);
+
+            if (match is not null && match.AppStoreId > 0)
+            {
+                item.PurchasedAppStoreId = match.AppStoreId;
+                item.PurchasedByAccount = accountEmail;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Matches a device/cloud app against an Apple ID's <see cref="PurchasedApp"/> history.
+    /// Tier 1: exact numeric AppStoreId.
+    /// Tier 2: exact BundleId (case-insensitive).
+    /// Tier 3: conservative normalized name matching (never overriding a conflicting known BundleId).
+    /// </summary>
+    internal static PurchasedApp? MatchPurchase(
+        string? bundleId,
+        string? appName,
+        long? knownStoreId,
+        IReadOnlyList<PurchasedApp> purchases)
+    {
+        if (purchases.Count == 0) return null;
+
+        // Tier 1: exact numeric AppStoreId
+        if (knownStoreId is > 0)
+        {
+            var byId = purchases.FirstOrDefault(p => p.AppStoreId == knownStoreId.Value);
+            if (byId is not null) return byId;
+        }
+
+        // Tier 2: exact BundleId (case-insensitive)
+        var cleanBundle = bundleId?.Trim();
+        if (!string.IsNullOrWhiteSpace(cleanBundle))
+        {
+            var byBundle = purchases.FirstOrDefault(p =>
+                !string.IsNullOrWhiteSpace(p.BundleId) &&
+                string.Equals(p.BundleId.Trim(), cleanBundle, StringComparison.OrdinalIgnoreCase));
+            if (byBundle is not null) return byBundle;
+        }
+
+        // Tier 3: normalized Name matching (strictly excluding purchases whose known BundleId conflicts)
+        var normAppName = NormalizeAppTitle(appName);
+        if (normAppName.Length < 2) return null;
+
+        bool BundleCompatible(PurchasedApp p) =>
+            string.IsNullOrWhiteSpace(cleanBundle)
+            || string.IsNullOrWhiteSpace(p.BundleId)
+            || string.Equals(p.BundleId.Trim(), cleanBundle, StringComparison.OrdinalIgnoreCase);
+
+        // 3a: exact normalized title match
+        var exactMatches = purchases
+            .Where(p => BundleCompatible(p)
+                        && string.Equals(NormalizeAppTitle(p.Name), normAppName, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        if (exactMatches.Count == 1) return exactMatches[0];
+        if (exactMatches.Count > 1)
+            return exactMatches.OrderByDescending(p => p.PurchaseDate ?? DateTimeOffset.MinValue).First();
+
+        // 3b: delimiter-bounded prefix match (e.g. "MAX: мессенджер" or "DJI Mimo — Editor" for "MAX" / "DJI Mimo")
+        var prefixMatches = purchases
+            .Where(p => BundleCompatible(p) && HasDelimitedTitlePrefix(NormalizeAppTitle(p.Name), normAppName))
+            .ToList();
+        if (prefixMatches.Count == 1) return prefixMatches[0];
+
+        // 3c: standalone token match inside title (e.g. "Авито (Аукцион Au.ru)" for "Au" / "org.reactjs.native.prod.AuReactNativeApp")
+        var tokenMatches = purchases
+            .Where(p => BundleCompatible(p) && ContainsStandaloneToken(p.Name, normAppName))
+            .ToList();
+        if (tokenMatches.Count == 1)
+        {
+            // For 2-char names (e.g. "Au", "VK", "OK"), require either exact prefix/suffix or BundleId corroboration
+            if (normAppName.Length >= 3 ||
+                (!string.IsNullOrWhiteSpace(cleanBundle) &&
+                 cleanBundle.Contains(normAppName, StringComparison.OrdinalIgnoreCase)))
+            {
+                return tokenMatches[0];
+            }
+        }
+
+        return null;
+    }
+
+    private static string NormalizeAppTitle(string? title)
+    {
+        if (string.IsNullOrWhiteSpace(title)) return "";
+        var sb = new System.Text.StringBuilder(title.Length);
+        var prevSpace = false;
+        foreach (var ch in title.Trim())
+        {
+            if (ch is '\u200E' or '\u200F' or '\u200B' or '\uFEFF') continue;
+            var c = ch == '\u00A0' ? ' ' : ch;
+            if (char.IsWhiteSpace(c))
+            {
+                if (!prevSpace)
+                {
+                    sb.Append(' ');
+                    prevSpace = true;
+                }
+            }
+            else
+            {
+                sb.Append(c);
+                prevSpace = false;
+            }
+        }
+        return sb.ToString().Trim();
+    }
+
+    private static bool HasDelimitedTitlePrefix(string candidateNorm, string needleNorm)
+    {
+        if (candidateNorm.Length <= needleNorm.Length) return false;
+        if (!candidateNorm.StartsWith(needleNorm, StringComparison.OrdinalIgnoreCase)) return false;
+
+        var rest = candidateNorm.AsSpan(needleNorm.Length);
+        var first = rest[0];
+        if (first is ':' or '-' or '–' or '—' or '(' or ',' or '.' or '/' or '|')
+            return true;
+
+        if (first == ' ')
+        {
+            var trimmed = rest.TrimStart();
+            if (trimmed.Length > 0 && trimmed[0] is ':' or '-' or '–' or '—' or '(' or '|' or '/')
+                return true;
+        }
+        return false;
+    }
+
+    private static bool ContainsStandaloneToken(string? title, string needleNorm)
+    {
+        if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(needleNorm)) return false;
+        var tokens = System.Text.RegularExpressions.Regex.Split(title, @"[^\p{L}\p{Nd}]+");
+        foreach (var t in tokens)
+        {
+            if (t.Length > 0 && string.Equals(t, needleNorm, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
     }
 
     internal static CloudAppScanResult BuildScanResult(
@@ -185,7 +446,7 @@ public sealed class CloudAppService
             };
         }
 
-        if (item.StoreEntry is not null)
+        if (item.StoreEntry is not null && item.PurchasedAppStoreId is not > 0)
         {
             return new AppEntry
             {
@@ -203,16 +464,22 @@ public sealed class CloudAppService
             };
         }
 
-        var storeId = item.DeviceApp.StoreItemId is > 0
-            ? item.DeviceApp.StoreItemId.Value
-            : (item.KnownCatalogStoreId ?? 0);
+        var storeId = item.EffectiveStoreItemId ?? 0;
 
         return new AppEntry
         {
-            Name = item.DeviceApp.Name,
+            Name = item.StoreEntry?.Name ?? item.DeviceApp.Name,
             AppStoreId = storeId,
-            BundleId = item.DeviceApp.BundleId,
-            LatestVersion = item.DeviceApp.Version,
+            BundleId = item.StoreEntry?.BundleId ?? item.DeviceApp.BundleId,
+            LatestVersion = item.StoreEntry?.LatestVersion ?? item.DeviceApp.Version,
+            IconUrl = item.StoreEntry?.IconUrl,
+            IconUrlLarge = item.StoreEntry?.IconUrlLarge,
+            CachedIconPath = item.StoreEntry?.CachedIconPath,
+            Developer = item.StoreEntry?.Developer,
+            Category = item.StoreEntry?.Category,
+            FileSizeBytes = item.StoreEntry?.FileSizeBytes,
+            MinimumOsVersion = item.StoreEntry?.MinimumOsVersion,
+            License = item.IsOwnedBySignedInAccount ? LicenseState.Owned : LicenseState.Unknown,
         };
     }
 

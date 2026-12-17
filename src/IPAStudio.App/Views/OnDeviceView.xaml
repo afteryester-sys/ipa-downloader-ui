@@ -1411,11 +1411,45 @@
                                             </Border>
 
                                             <!-- Demoted / Placeholder tag -->
-                                            <Border CornerRadius="6" Padding="6,2"
+                                            <Border CornerRadius="6" Padding="6,2" Margin="0,0,6,0"
                                                     Background="{DynamicResource Brush.SurfaceHover}"
                                                     VerticalAlignment="Center">
                                                 <TextBlock Text="{Binding StateTagText}" FontSize="10.5"
                                                            Foreground="{DynamicResource Brush.TextMuted}" />
+                                            </Border>
+
+                                            <!-- Apple ID / Purchase ownership badge -->
+                                            <Border CornerRadius="6" Padding="7,2" VerticalAlignment="Center"
+                                                    ToolTip="{Binding OwnershipBadgeTooltip}"
+                                                    Visibility="{Binding ShowOwnershipBadge, Converter={StaticResource BoolToVis}}">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Background" Value="{DynamicResource Brush.SurfaceHover}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsOwnedBySignedInAccount}" Value="True">
+                                                                <Setter Property="Background" Value="{DynamicResource Brush.SuccessSoft}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <TextBlock Text="&#xE73E;" FontFamily="Segoe MDL2 Assets" FontSize="10"
+                                                               Foreground="{DynamicResource Brush.Success}"
+                                                               VerticalAlignment="Center" Margin="0,0,4,0"
+                                                               Visibility="{Binding IsOwnedBySignedInAccount, Converter={StaticResource BoolToVis}}" />
+                                                    <TextBlock Text="{Binding OwnershipBadgeText}" FontSize="10.5" FontWeight="SemiBold">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsOwnedBySignedInAccount}" Value="True">
+                                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Success}" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                </StackPanel>
                                             </Border>
                                         </WrapPanel>
 

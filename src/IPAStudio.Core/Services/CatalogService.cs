@@ -1171,6 +1171,110 @@ public sealed class CatalogService
     }
 
     /// <summary>
+    /// Fast metadata-only hydration for <see cref="PurchasedApp"/> records (populates missing
+    /// <see cref="PurchasedApp.BundleId"/> from local catalog/cache and batched iTunes lookups
+    /// without downloading icons). Used when cross-referencing device cloud apps against
+    /// Apple ID purchase history.
+    /// </summary>
+    public async Task HydratePurchaseBundleIdsAsync(
+        IReadOnlyList<PurchasedApp> purchases,
+        CancellationToken ct = default)
+    {
+        if (purchases.Count == 0) return;
+        _tools.EnsureFolders();
+
+        var byId = new Dictionary<long, PurchasedApp>();
+        foreach (var p in purchases)
+            byId.TryAdd(p.AppStoreId, p);
+
+        try
+        {
+            foreach (var userApp in LoadUserCatalog())
+            {
+                if (!byId.TryGetValue(userApp.AppStoreId, out var target)) continue;
+                target.BundleId ??= userApp.BundleId;
+                target.Developer ??= userApp.Developer;
+                target.Version ??= userApp.LatestVersion;
+                target.Category ??= userApp.Category;
+                target.FileSizeBytes ??= userApp.FileSizeBytes;
+            }
+        }
+        catch { /* optional */ }
+
+        if (File.Exists(_tools.CatalogCacheFile))
+        {
+            try
+            {
+                await using var stream = File.OpenRead(_tools.CatalogCacheFile);
+                var cache = await JsonSerializer
+                    .DeserializeAsync<Dictionary<long, CachedMeta>>(stream, JsonOptions, ct)
+                    .ConfigureAwait(false);
+                if (cache is not null)
+                {
+                    foreach (var p in purchases)
+                    {
+                        if (!cache.TryGetValue(p.AppStoreId, out var meta)) continue;
+                        p.BundleId ??= meta.BundleId;
+                        p.Developer ??= meta.Developer;
+                        p.Version ??= meta.LatestVersion;
+                        p.Category ??= meta.Category;
+                        p.FileSizeBytes ??= meta.FileSizeBytes;
+                    }
+                }
+            }
+            catch { /* ignore corrupt cache */ }
+        }
+
+        var missingBundle = purchases
+            .Where(p => string.IsNullOrWhiteSpace(p.BundleId))
+            .Select(p => p.AppStoreId)
+            .Distinct()
+            .ToList();
+
+        for (var offset = 0; offset < missingBundle.Count; offset += LookupBatchSize)
+        {
+            ct.ThrowIfCancellationRequested();
+            var batch = missingBundle.Skip(offset).Take(LookupBatchSize).ToList();
+            var pending = new HashSet<long>(batch);
+
+            foreach (var storefront in ItunesStorefront.Candidates)
+            {
+                if (pending.Count == 0) break;
+                ct.ThrowIfCancellationRequested();
+
+                try
+                {
+                    var url = $"https://itunes.apple.com/lookup?id={string.Join(',', pending)}"
+                              + ItunesStorefront.CountryParam(storefront);
+                    using var response = await _http.GetAsync(url, ct).ConfigureAwait(false);
+                    response.EnsureSuccessStatusCode();
+
+                    await using var body = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+                    using var doc = await JsonDocument.ParseAsync(body, cancellationToken: ct).ConfigureAwait(false);
+
+                    if (doc.RootElement.TryGetProperty("results", out var results))
+                    {
+                        foreach (var item in results.EnumerateArray())
+                        {
+                            if (!item.TryGetProperty("trackId", out var trackId)) continue;
+                            var id = trackId.GetInt64();
+                            if (!byId.TryGetValue(id, out var target)) continue;
+                            if (!pending.Remove(id)) continue;
+
+                            target.BundleId ??= GetString(item, "bundleId");
+                            target.Developer ??= GetString(item, "sellerName");
+                            target.Version ??= GetString(item, "version");
+                            target.Category ??= GetString(item, "primaryGenreName");
+                        }
+                    }
+                }
+                catch (OperationCanceledException) { throw; }
+                catch { /* try next storefront */ }
+            }
+        }
+    }
+
+    /// <summary>
     /// Enriches a list of purchased apps with Bundle IDs, developers, versions and icons
     /// from the local caches first and then in batches from the iTunes Lookup API.
     /// Delisted apps that the Lookup API omits keep their purchase metadata untouched.

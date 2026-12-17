@@ -1693,6 +1693,13 @@
     <sys:String x:Key="L.OnDevice.Cloud.OpTitle">Восстановление приложений</sys:String>
     <sys:String x:Key="L.OnDevice.Cloud.StageDevice">Сканируем устройство на приложения с облачком…</sys:String>
     <sys:String x:Key="L.OnDevice.Cloud.StageStoreCheck">Проверяем доступность в App Store…</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.StagePurchasesCheck">Сверяем с историей покупок Apple ID…</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.PurchasedByAccount">Куплено · {0}</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.PurchasedByAccountHint">Приложение найдено в покупках Apple ID {0} (ID {1}) — скачается напрямую с серверов Apple.</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.DeviceAccountTag">Apple ID: {0}</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.DeviceAccountHint">Приложение установлено под Apple ID {0}.</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.NotInPurchases">Нет в покупках</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.NotInPurchasesHint">Не найдено в истории покупок текущего Apple ID ({0}) — возможно, установлено с другого аккаунта.</sys:String>
     <sys:String x:Key="L.OnDevice.Cloud.StoreCheckOffline">Не удалось связаться с App Store — показаны все найденные приложения с облачком.</sys:String>
     <sys:String x:Key="L.OnDevice.Cloud.TagUnavailable">Нет в App Store</sys:String>
     <sys:String x:Key="L.OnDevice.Cloud.TagAvailable">Есть в App Store</sys:String>

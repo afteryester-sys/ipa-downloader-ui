@@ -22,7 +22,45 @@ public sealed class CloudAppItem
     public AppEntry? StoreEntry { get; set; }
     public long? KnownCatalogStoreId { get; init; }
 
+    /// <summary>
+    /// Numeric App Store ID discovered via global storefronts (e.g. US) when the app is
+    /// unavailable in the user's regional storefront. Does not change <see cref="Availability"/>.
+    /// </summary>
+    public long? GlobalLookupStoreId { get; set; }
+
+    /// <summary>
+    /// Numeric App Store ID matched from the currently signed-in Apple ID's purchase history
+    /// (<c>list-purchases --all</c>). Enables downloading delisted apps via <c>-i &lt;id&gt;</c>
+    /// identically to the Purchases tab.
+    /// </summary>
+    public long? PurchasedAppStoreId { get; set; }
+
+    /// <summary>
+    /// Signed-in Apple ID email whose purchase history contains this app.
+    /// </summary>
+    public string? PurchasedByAccount { get; set; }
+
+    /// <summary>
+    /// Signed-in Apple ID email against whose purchase history this item was checked
+    /// (non-null even when the app was not found in that account's purchases).
+    /// </summary>
+    public string? PurchasesCheckedForAccount { get; set; }
+
     public bool IsUnavailableInAppStore => Availability == CloudAppAvailability.UnavailableInAppStore;
+    public bool IsOwnedBySignedInAccount => PurchasedAppStoreId is > 0 && !string.IsNullOrWhiteSpace(PurchasedByAccount);
+    public bool WasCheckedAgainstPurchases => !string.IsNullOrWhiteSpace(PurchasesCheckedForAccount);
+
+    /// <summary>
+    /// Best resolved numeric App Store ID across purchases, regional lookup, device metadata,
+    /// static catalog, and global lookup.
+    /// </summary>
+    public long? EffectiveStoreItemId =>
+        PurchasedAppStoreId is > 0 ? PurchasedAppStoreId
+        : StoreEntry is { AppStoreId: > 0 } ? StoreEntry.AppStoreId
+        : DeviceApp.StoreItemId is > 0 ? DeviceApp.StoreItemId
+        : KnownCatalogStoreId is > 0 ? KnownCatalogStoreId
+        : GlobalLookupStoreId is > 0 ? GlobalLookupStoreId
+        : null;
 }
 
 /// <summary>
@@ -45,7 +83,9 @@ public sealed class CloudAppScanResult
     public required IReadOnlyList<CloudAppItem> CloudApps { get; init; }
     public string? DetectedOwnerAppleId { get; init; }
     public bool StoreCheckSucceeded { get; init; }
+    public string? PurchasesCheckedForAccount { get; init; }
 
     public int TotalCloudCount => CloudApps.Count;
     public int UnavailableCount => CloudApps.Count(a => a.IsUnavailableInAppStore);
+    public int PurchasedMatchCount => CloudApps.Count(a => a.IsOwnedBySignedInAccount);
 }

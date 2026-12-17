@@ -43,6 +43,7 @@ public static class CloudAppRecoveryTests
         TestParseListingHandlesIntegerPlaceholderFailureReasonAndZero();
         TestParseListingHandlesDemotedInstallTypeAndHiddenAppTags();
         TestStoreAvailabilityScopedToRegionalStorefront();
+        TestCloudPurchaseMatchingAndOwnershipEnrichment();
     }
 
     private static void TestParseListingDetectsCloudPlaceholdersAndIgnoresAppClipsAndSystem()
@@ -736,6 +737,66 @@ public static class CloudAppRecoveryTests
         {
             try { if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true); } catch { }
         }
+    }
+
+    private static void TestCloudPurchaseMatchingAndOwnershipEnrichment()
+    {
+        var purchases = new List<PurchasedApp>
+        {
+            new() { AppStoreId = 1431720653, Name = "DJI Mimo", BundleId = "com.dji.mimo" },
+            new() { AppStoreId = 1467701468, Name = "Авито (Аукцион Au.ru)", BundleId = null },
+            new() { AppStoreId = 6741827600, Name = "MAX: мессенджер", BundleId = null },
+            new() { AppStoreId = 474500851, Name = "Яндекс Навигатор", BundleId = "ru.yandex.mobile.navigator" },
+            new() { AppStoreId = 555000111, Name = "Other MAX App", BundleId = "com.other.max" },
+        };
+
+        var dji = new CloudAppItem
+        {
+            DeviceApp = new InstalledApp { BundleId = "com.dji.mimo", Name = "DJI Mimo", IsDemoted = true, IsCloudPlaceholder = true },
+            Availability = CloudAppAvailability.UnavailableInAppStore,
+        };
+        var au = new CloudAppItem
+        {
+            DeviceApp = new InstalledApp { BundleId = "org.reactjs.native.prod.AuReactNativeApp", Name = "Au", IsDemoted = true, IsCloudPlaceholder = true },
+            Availability = CloudAppAvailability.UnavailableInAppStore,
+        };
+        var max = new CloudAppItem
+        {
+            DeviceApp = new InstalledApp { BundleId = "ru.oneme.app", Name = "MAX", IsDemoted = true, IsCloudPlaceholder = true },
+            Availability = CloudAppAvailability.UnavailableInAppStore,
+        };
+        var foreignApp = new CloudAppItem
+        {
+            DeviceApp = new InstalledApp { BundleId = "com.foreign.other", Name = "Other MAX App", IsDemoted = true, IsCloudPlaceholder = true },
+            Availability = CloudAppAvailability.UnavailableInAppStore,
+            GlobalLookupStoreId = 777888999,
+        };
+
+        var items = new[] { dji, au, max, foreignApp };
+        CloudAppService.ApplyPurchaseMatches(items, purchases, "sergei_axe@mail.ru");
+
+        AssertEqual(dji.IsOwnedBySignedInAccount, true, "DJI Mimo matched in purchases by BundleId");
+        AssertEqual(dji.PurchasedAppStoreId, 1431720653L, "DJI Mimo resolved numeric AppStoreId 1431720653");
+        AssertEqual(dji.PurchasedByAccount, "sergei_axe@mail.ru", "DJI Mimo records signed-in Apple ID");
+
+        AssertEqual(au.IsOwnedBySignedInAccount, true, "Au matched in purchases by token + BundleId corroboration");
+        AssertEqual(au.PurchasedAppStoreId, 1467701468L, "Au resolved numeric AppStoreId 1467701468");
+
+        AssertEqual(max.IsOwnedBySignedInAccount, true, "MAX matched in purchases by delimited prefix");
+        AssertEqual(max.PurchasedAppStoreId, 6741827600L, "MAX resolved numeric AppStoreId 6741827600");
+
+        // Conflicting BundleId ("com.other.max" vs "com.foreign.other") MUST NOT match by name
+        AssertEqual(foreignApp.IsOwnedBySignedInAccount, false, "Conflicting BundleId prevented false name match");
+        AssertEqual(foreignApp.WasCheckedAgainstPurchases, true, "Checked account recorded even when not purchased");
+        AssertEqual(foreignApp.EffectiveStoreItemId, 777888999L, "GlobalLookupStoreId used as EffectiveStoreItemId fallback");
+
+        // BuildRestoreEntry uses PurchasedAppStoreId + LicenseState.Owned (identical to Purchases tab)
+        var auEntry = CloudAppService.BuildRestoreEntry(au);
+        AssertEqual(auEntry.AppStoreId, 1467701468L, "BuildRestoreEntry uses PurchasedAppStoreId for -i download");
+        AssertEqual(auEntry.License, LicenseState.Owned, "BuildRestoreEntry marks purchased app as Owned");
+
+        var foreignEntry = CloudAppService.BuildRestoreEntry(foreignApp);
+        AssertEqual(foreignEntry.AppStoreId, 777888999L, "BuildRestoreEntry falls back to GlobalLookupStoreId");
     }
 
     private sealed class FakeHttpHandler : HttpMessageHandler
