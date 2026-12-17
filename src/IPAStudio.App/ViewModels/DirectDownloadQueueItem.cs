@@ -216,6 +216,11 @@ public sealed partial class DirectDownloadQueueItem : ObservableObject
             StatusText = Loc.Get("L.Direct.Queue.Cancelled");
             _onStateChanged?.Invoke(this);
         }
+        else if (State == DirectQueueState.Installing)
+        {
+            StatusText = Loc.Get("L.Direct.Queue.Cancelled");
+            IsIndeterminate = false;
+        }
     }
 
     [RelayCommand]
@@ -277,6 +282,7 @@ public sealed partial class DirectDownloadQueueItem : ObservableObject
             return;
 
         Cts = new CancellationTokenSource();
+        IsDevicePickerOpen = false;
         State = DirectQueueState.Installing;
         IsIndeterminate = false;
         Progress = 0;
@@ -369,9 +375,12 @@ public sealed partial class DirectDownloadQueueItem : ObservableObject
         }
         catch (OperationCanceledException)
         {
+            Progress = 0;
+            IsIndeterminate = false;
             State = DirectQueueState.Done;
             StatusText = Loc.Get("L.Direct.Queue.Cancelled");
             operation.Finish(OperationState.Cancelled);
+            _onStateChanged?.Invoke(this);
         }
         catch (Exception ex)
         {

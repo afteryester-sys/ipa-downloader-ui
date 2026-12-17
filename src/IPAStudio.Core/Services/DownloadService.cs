@@ -427,6 +427,29 @@ public sealed partial class DownloadService
     private static readonly TimeSpan PurchasesCacheTtl = TimeSpan.FromMinutes(15);
 
     /// <summary>
+    /// Fast non-blocking check for already-cached full purchases for the currently signed-in Apple ID.
+    /// Returns true immediately (0 ms) when the in-memory cache is warm and valid.
+    /// </summary>
+    public bool TryGetCachedFullPurchases(out IReadOnlyList<PurchasedApp> apps, out string? accountEmail)
+    {
+        var email = _auth.CurrentAccount?.Email?.Trim();
+        if (_auth.IsAuthenticated
+            && !string.IsNullOrWhiteSpace(email)
+            && _cachedPurchases is { } cached
+            && string.Equals(_cachedPurchasesEmail, email, StringComparison.OrdinalIgnoreCase)
+            && (DateTimeOffset.UtcNow - _cachedPurchasesAtUtc) < PurchasesCacheTtl)
+        {
+            apps = cached;
+            accountEmail = email;
+            return true;
+        }
+
+        apps = Array.Empty<PurchasedApp>();
+        accountEmail = null;
+        return false;
+    }
+
+    /// <summary>
     /// Returns the full purchase history (<c>list-purchases --all</c>) for the currently
     /// signed-in Apple ID, reusing a 15-minute in-memory cache per account so cloud-app
     /// matching and downloads do not repeatedly query Apple.

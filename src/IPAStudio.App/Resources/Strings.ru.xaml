@@ -1700,6 +1700,7 @@
     <sys:String x:Key="L.OnDevice.Cloud.DeviceAccountHint">Приложение установлено под Apple ID {0}.</sys:String>
     <sys:String x:Key="L.OnDevice.Cloud.NotInPurchases">Нет в покупках</sys:String>
     <sys:String x:Key="L.OnDevice.Cloud.NotInPurchasesHint">Не найдено в истории покупок текущего Apple ID ({0}) — возможно, установлено с другого аккаунта.</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.CheckingPurchases">Проверяем покупки…</sys:String>
     <sys:String x:Key="L.OnDevice.Cloud.StoreCheckOffline">Не удалось связаться с App Store — показаны все найденные приложения с облачком.</sys:String>
     <sys:String x:Key="L.OnDevice.Cloud.TagUnavailable">Нет в App Store</sys:String>
     <sys:String x:Key="L.OnDevice.Cloud.TagAvailable">Есть в App Store</sys:String>

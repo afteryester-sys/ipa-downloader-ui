@@ -1551,12 +1551,15 @@ public sealed partial class DirectDownloadViewModel : ObservableObject, IPageAwa
     // ---- Purchases side panel ----
 
     private readonly List<PurchasedApp> _allPurchasedApps = new();
+    private readonly Dictionary<long, PurchasedAppViewModel> _purchaseVmById = new();
+    private System.Windows.Threading.DispatcherTimer? _purchaseSearchDebounceTimer;
     private string? _purchasesLoadedForEmail;
     private bool _allPurchasesIncludesHistory;
     private PurchaseTimeFilter _previousFilterBeforeAllLoad = PurchaseTimeFilter.NinetyDays;
     private CancellationTokenSource? _purchasesCts;
 
-    public ObservableCollection<PurchasedAppViewModel> VisiblePurchases { get; } = new();
+    [ObservableProperty]
+    private ObservableCollection<PurchasedAppViewModel> _visiblePurchases = new();
 
     [ObservableProperty]
     private bool _isPurchasesOpen;
@@ -1574,7 +1577,31 @@ public sealed partial class DirectDownloadViewModel : ObservableObject, IPageAwa
     [ObservableProperty]
     private string _purchaseSearchText = "";
 
-    partial void OnPurchaseSearchTextChanged(string value) => ApplyPurchasesFilter();
+    partial void OnPurchaseSearchTextChanged(string value)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            _purchaseSearchDebounceTimer?.Stop();
+            ApplyPurchasesFilter();
+            return;
+        }
+
+        if (_purchaseSearchDebounceTimer is null)
+        {
+            _purchaseSearchDebounceTimer = new System.Windows.Threading.DispatcherTimer
+            {
+                Interval = TimeSpan.FromMilliseconds(120)
+            };
+            _purchaseSearchDebounceTimer.Tick += (_, _) =>
+            {
+                _purchaseSearchDebounceTimer?.Stop();
+                ApplyPurchasesFilter();
+            };
+        }
+
+        _purchaseSearchDebounceTimer.Stop();
+        _purchaseSearchDebounceTimer.Start();
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(PurchasesLoadingText))]
@@ -1625,7 +1652,8 @@ public sealed partial class DirectDownloadViewModel : ObservableObject, IPageAwa
             _purchasesLoadedForEmail = null;
             _allPurchasesIncludesHistory = false;
             _allPurchasedApps.Clear();
-            VisiblePurchases.Clear();
+            _purchaseVmById.Clear();
+            VisiblePurchases = new ObservableCollection<PurchasedAppViewModel>();
             IsLoadingPurchases = false;
             IsLoadingAllHistory = false;
             PurchasesError = null;
@@ -1859,7 +1887,16 @@ public sealed partial class DirectDownloadViewModel : ObservableObject, IPageAwa
 
         try
         {
-            var result = await _download.ListPurchasesAsync(includeAllHistory, ct).ConfigureAwait(false);
+            PurchasesResult result;
+            if (includeAllHistory && !forceRefresh
+                && _download.TryGetCachedFullPurchases(out var cachedApps, out _))
+            {
+                result = PurchasesResult.Ok(cachedApps);
+            }
+            else
+            {
+                result = await _download.ListPurchasesAsync(includeAllHistory, ct).ConfigureAwait(false);
+            }
             if (ct.IsCancellationRequested) return;
 
             if (!result.Success)
@@ -1900,6 +1937,12 @@ public sealed partial class DirectDownloadViewModel : ObservableObject, IPageAwa
                 if (!ReferenceEquals(_purchasesCts, cts)) return;
                 _allPurchasedApps.Clear();
                 _allPurchasedApps.AddRange(loaded);
+                _purchaseVmById.Clear();
+                foreach (var app in loaded)
+                {
+                    if (!_purchaseVmById.ContainsKey(app.AppStoreId))
+                        _purchaseVmById[app.AppStoreId] = new PurchasedAppViewModel(app);
+                }
                 _purchasesLoadedForEmail = accountEmail;
                 _allPurchasesIncludesHistory = includeAllHistory;
                 IsLoadingPurchases = false;
@@ -1909,15 +1952,16 @@ public sealed partial class DirectDownloadViewModel : ObservableObject, IPageAwa
 
             // Enrich bundle IDs, icons, developers and versions in background batches
             // so the list renders immediately and artwork streams in smoothly.
-            await _catalog.EnrichPurchasedAppsAsync(loaded, _ =>
+            await _catalog.EnrichPurchasedAppsAsync(loaded, updatedBatch =>
             {
                 if (ct.IsCancellationRequested) return;
                 RunOnUi(() =>
                 {
                     if (!ReferenceEquals(_purchasesCts, cts)) return;
-                    foreach (var vm in VisiblePurchases)
+                    foreach (var model in updatedBatch)
                     {
-                        vm.SyncFromModel();
+                        if (_purchaseVmById.TryGetValue(model.AppStoreId, out var vm))
+                            vm.SyncFromModel();
                     }
 
                     if (!string.IsNullOrWhiteSpace(PurchaseSearchText))
@@ -1932,7 +1976,7 @@ public sealed partial class DirectDownloadViewModel : ObservableObject, IPageAwa
                 RunOnUi(() =>
                 {
                     if (!ReferenceEquals(_purchasesCts, cts)) return;
-                    foreach (var vm in VisiblePurchases)
+                    foreach (var vm in _purchaseVmById.Values)
                     {
                         vm.SyncFromModel();
                     }
@@ -1973,11 +2017,19 @@ public sealed partial class DirectDownloadViewModel : ObservableObject, IPageAwa
     {
         var filtered = PurchasedApp.FilterList(_allPurchasedApps, PurchasesFilter, PurchaseSearchText);
 
-        VisiblePurchases.Clear();
+        var nextList = new List<PurchasedAppViewModel>(filtered.Count);
         foreach (var app in filtered)
         {
-            VisiblePurchases.Add(new PurchasedAppViewModel(app));
+            if (!_purchaseVmById.TryGetValue(app.AppStoreId, out var vm))
+            {
+                vm = new PurchasedAppViewModel(app);
+                _purchaseVmById[app.AppStoreId] = vm;
+            }
+            nextList.Add(vm);
         }
+
+        // Single collection swap triggers 1 virtualized layout pass instead of N per-item Add() events.
+        VisiblePurchases = new ObservableCollection<PurchasedAppViewModel>(nextList);
 
         SyncPurchaseQueueFlags();
         UpdatePurchaseSelectionMetrics();
@@ -1996,12 +2048,20 @@ public sealed partial class DirectDownloadViewModel : ObservableObject, IPageAwa
     private void SyncPurchaseQueueFlags()
     {
         if (VisiblePurchases.Count == 0) return;
+
+        var activeIds = new HashSet<long>();
+        var activeBundles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var q in DownloadQueue)
+        {
+            if (!q.IsQueued && !q.IsActive) continue;
+            if (q.App.AppStoreId > 0) activeIds.Add(q.App.AppStoreId);
+            if (!string.IsNullOrWhiteSpace(q.BundleId)) activeBundles.Add(q.BundleId!);
+        }
+
         foreach (var vm in VisiblePurchases)
         {
-            vm.IsInQueue = DownloadQueue.Any(q =>
-                (q.IsQueued || q.IsActive) &&
-                ((vm.AppStoreId > 0 && q.App.AppStoreId == vm.AppStoreId)
-                 || (!string.IsNullOrWhiteSpace(vm.BundleId) && string.Equals(q.BundleId, vm.BundleId, StringComparison.OrdinalIgnoreCase))));
+            vm.IsInQueue = (vm.AppStoreId > 0 && activeIds.Contains(vm.AppStoreId))
+                           || (!string.IsNullOrWhiteSpace(vm.BundleId) && activeBundles.Contains(vm.BundleId!));
         }
     }
 

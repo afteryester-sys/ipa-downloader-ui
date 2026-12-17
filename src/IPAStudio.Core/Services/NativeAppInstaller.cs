@@ -51,14 +51,43 @@ public sealed class NativeAppInstaller
     /// <summary>
     /// Stage A: Streams <paramref name="ipaPath"/> directly to /PublicStaging on the device
     /// using 512 KiB AFC writes and reports real-time upload progress (0% -> 48%).
+    /// Awaits cancellation + USB stall detection asynchronously so clicking Cancel or unplugging
+    /// the USB cable mid-copy never hangs the caller on a blocked native afc_file_write call.
     /// </summary>
-    internal Task<NativeUploadResult> UploadToStagingAsync(
+    internal async Task<NativeUploadResult> UploadToStagingAsync(
         string udid,
         string ipaPath,
         long totalBytes,
         IProgress<InstallProgress>? progress,
         CancellationToken ct)
-        => Task.Run(() =>
+    {
+        var lastActivityMs = Environment.TickCount64;
+        var uploadDone = 0;
+
+        using var stallCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+
+        // Watchdog: if afc_file_write blocks with 0 bytes written for 20s (dead USB socket
+        // after cable disconnect), unblock the caller instead of hanging forever at Copying X%.
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                while (Volatile.Read(ref uploadDone) == 0 && !stallCts.IsCancellationRequested)
+                {
+                    await Task.Delay(1000, stallCts.Token).ConfigureAwait(false);
+                    if (Volatile.Read(ref uploadDone) != 0) break;
+                    if (Environment.TickCount64 - Volatile.Read(ref lastActivityMs) > 20_000)
+                    {
+                        AppLog.Warn($"NativeInstaller: AFC upload stalled for >20s on {udid} (USB disconnected?) — aborting.");
+                        stallCts.Cancel();
+                        break;
+                    }
+                }
+            }
+            catch (OperationCanceledException) { }
+        }, CancellationToken.None);
+
+        var worker = Task.Run(() =>
         {
             if (string.IsNullOrWhiteSpace(udid) || !File.Exists(ipaPath))
                 return new NativeUploadResult(false, null, ShouldFallbackToCli: false, "Invalid device or IPA path.");
@@ -109,6 +138,7 @@ public sealed class NativeAppInstaller
                                 var sw = Stopwatch.StartNew();
                                 long lastReportMs = -500;
 
+                                Volatile.Write(ref lastActivityMs, Environment.TickCount64);
                                 progress?.Report(new InstallProgress(
                                     1,
                                     "Copying",
@@ -117,14 +147,14 @@ public sealed class NativeAppInstaller
 
                                 while (true)
                                 {
-                                    ct.ThrowIfCancellationRequested();
+                                    stallCts.Token.ThrowIfCancellationRequested();
                                     var read = fs.Read(buffer, 0, buffer.Length);
                                     if (read <= 0) break;
 
                                     var chunkOffset = 0;
                                     while (chunkOffset < read)
                                     {
-                                        ct.ThrowIfCancellationRequested();
+                                        stallCts.Token.ThrowIfCancellationRequested();
                                         byte[] writeSlice;
                                         uint toWrite;
                                         if (chunkOffset == 0 && read == buffer.Length)
@@ -144,6 +174,7 @@ public sealed class NativeAppInstaller
                                         if (wErr != AfcError.Success || written == 0)
                                             return new NativeUploadResult(false, null, ShouldFallbackToCli: false, $"AFC write error: {wErr}");
 
+                                        Volatile.Write(ref lastActivityMs, Environment.TickCount64);
                                         chunkOffset += (int)written;
                                         sent += written;
                                     }
@@ -166,10 +197,13 @@ public sealed class NativeAppInstaller
                             }
                             finally
                             {
-                                try { api.Afc.afc_file_close(afc, fileHandle); } catch { }
-                                if (!uploadedOk)
+                                if (!stallCts.IsCancellationRequested)
                                 {
-                                    try { api.Afc.afc_remove_path(afc, remotePath); } catch { }
+                                    try { api.Afc.afc_file_close(afc, fileHandle); } catch { }
+                                    if (!uploadedOk)
+                                    {
+                                        try { api.Afc.afc_remove_path(afc, remotePath); } catch { }
+                                    }
                                 }
                             }
                         }
@@ -185,7 +219,22 @@ public sealed class NativeAppInstaller
                 AppLog.Warn($"NativeInstaller: AFC upload error ({ex.Message})");
                 return new NativeUploadResult(false, null, ShouldFallbackToCli: true, ex.Message);
             }
-        }, ct);
+        }, CancellationToken.None);
+
+        try
+        {
+            return await worker.WaitAsync(stallCts.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return new NativeUploadResult(false, null, ShouldFallbackToCli: false, "USB connection lost during transfer.");
+        }
+        finally
+        {
+            Interlocked.Exchange(ref uploadDone, 1);
+            stallCts.Cancel();
+        }
+    }
 
     /// <summary>
     /// Stage B: Runs iOS installation_proxy (installd) on an already-uploaded staging path,
@@ -306,12 +355,14 @@ public sealed class NativeAppInstaller
                         }
                     }
                 }
-            }, ct).ConfigureAwait(false);
+            }, CancellationToken.None).WaitAsync(ct).ConfigureAwait(false);
         }
         finally
         {
-            // Best-effort cleanup of the staged file in case installd left it behind on error/cancel.
-            TryDeleteStagedFile(udid, remotePath);
+            // Best-effort cleanup of the staged file in case installd left it behind on error.
+            // Skip synchronous USB cleanup when cancelled so the Cancel button responds instantly.
+            if (!ct.IsCancellationRequested)
+                TryDeleteStagedFile(udid, remotePath);
         }
     }
 

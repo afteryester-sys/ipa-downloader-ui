@@ -1171,12 +1171,10 @@ public sealed class CatalogService
     }
 
     /// <summary>
-    /// Fast metadata-only hydration for <see cref="PurchasedApp"/> records (populates missing
-    /// <see cref="PurchasedApp.BundleId"/> from local catalog/cache and batched iTunes lookups
-    /// without downloading icons). Used when cross-referencing device cloud apps against
-    /// Apple ID purchase history.
+    /// Instant local-only hydration for <see cref="PurchasedApp"/> records from user catalog
+    /// and local catalog cache (0 network requests).
     /// </summary>
-    public async Task HydratePurchaseBundleIdsAsync(
+    public async Task HydratePurchaseBundleIdsLocalAsync(
         IReadOnlyList<PurchasedApp> purchases,
         CancellationToken ct = default)
     {
@@ -1224,6 +1222,28 @@ public sealed class CatalogService
             }
             catch { /* ignore corrupt cache */ }
         }
+    }
+
+    /// <summary>
+    /// Fast metadata-only hydration for <see cref="PurchasedApp"/> records (populates missing
+    /// <see cref="PurchasedApp.BundleId"/> from local catalog/cache and batched iTunes lookups
+    /// without downloading icons). Supports an optional early-stop predicate when matching a
+    /// small set of cloud apps so we stop querying iTunes the moment all targets are matched.
+    /// </summary>
+    public async Task HydratePurchaseBundleIdsAsync(
+        IReadOnlyList<PurchasedApp> purchases,
+        CancellationToken ct = default,
+        Func<bool>? shouldStopEarly = null)
+    {
+        if (purchases.Count == 0) return;
+        await HydratePurchaseBundleIdsLocalAsync(purchases, ct).ConfigureAwait(false);
+
+        if (shouldStopEarly?.Invoke() == true)
+            return;
+
+        var byId = new Dictionary<long, PurchasedApp>();
+        foreach (var p in purchases)
+            byId.TryAdd(p.AppStoreId, p);
 
         var missingBundle = purchases
             .Where(p => string.IsNullOrWhiteSpace(p.BundleId))
@@ -1233,6 +1253,9 @@ public sealed class CatalogService
 
         for (var offset = 0; offset < missingBundle.Count; offset += LookupBatchSize)
         {
+            if (shouldStopEarly?.Invoke() == true)
+                return;
+
             ct.ThrowIfCancellationRequested();
             var batch = missingBundle.Skip(offset).Take(LookupBatchSize).ToList();
             var pending = new HashSet<long>(batch);

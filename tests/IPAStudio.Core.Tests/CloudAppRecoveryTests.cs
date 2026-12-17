@@ -797,6 +797,14 @@ public static class CloudAppRecoveryTests
 
         var foreignEntry = CloudAppService.BuildRestoreEntry(foreignApp);
         AssertEqual(foreignEntry.AppStoreId, 777888999L, "BuildRestoreEntry falls back to GlobalLookupStoreId");
+
+        // Compact alphanumeric match handles hyphen/punctuation variants like "T-Birds" <-> "TBirds"
+        var hyphenPurchases = new List<PurchasedApp>
+        {
+            new() { AppStoreId = 6475807912, Name = "T-Birds", BundleId = null },
+        };
+        var tbirdsMatch = CloudAppService.MatchPurchase("com.birds.voices.app", "TBirds", null, hyphenPurchases);
+        AssertEqual(tbirdsMatch?.AppStoreId, 6475807912L, "Compact alphanumeric match resolves TBirds <-> T-Birds");
     }
 
     private sealed class FakeHttpHandler : HttpMessageHandler

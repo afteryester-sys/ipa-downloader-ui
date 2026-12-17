@@ -1702,6 +1702,7 @@
     <sys:String x:Key="L.OnDevice.Cloud.DeviceAccountHint">Installed under Apple ID {0}.</sys:String>
     <sys:String x:Key="L.OnDevice.Cloud.NotInPurchases">Not in purchases</sys:String>
     <sys:String x:Key="L.OnDevice.Cloud.NotInPurchasesHint">Not found in purchase history for the signed-in Apple ID ({0}) — may belong to another account.</sys:String>
+    <sys:String x:Key="L.OnDevice.Cloud.CheckingPurchases">Checking purchases…</sys:String>
     <sys:String x:Key="L.OnDevice.Cloud.StoreCheckOffline">Could not reach the App Store — showing all detected cloud apps.</sys:String>
     <sys:String x:Key="L.OnDevice.Cloud.TagUnavailable">Not in App Store</sys:String>
     <sys:String x:Key="L.OnDevice.Cloud.TagAvailable">In App Store</sys:String>

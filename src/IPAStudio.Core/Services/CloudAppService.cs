@@ -125,16 +125,23 @@ public sealed class CloudAppService
             catch { /* optional best-effort */ }
         }
 
-        // 3. Cross-reference with the currently signed-in Apple ID's full purchase history
-        //    (`list-purchases --all`) to (a) show which apps are owned by the signed-in Apple ID,
-        //    and (b) resolve exact numeric AppStoreIds for globally delisted apps (Au, MAX, banks)
-        //    so downloading uses `ipatool download -i <id>` identically to the Purchases tab.
+        // 3. Fast zero-wait check: if full purchase history is ALREADY warm in memory for the
+        //    signed-in Apple ID, match immediately (~0ms). Otherwise return the cloud app list
+        //    right away so the UI displays apps immediately and runs purchase checking in parallel
+        //    with an animated loading indicator on each row!
         string? checkedPurchasesEmail = null;
-        if (_auth is { IsAuthenticated: true } && _download is not null)
+        if (_auth is { IsAuthenticated: true } && _download is not null
+            && _download.TryGetCachedFullPurchases(out var cachedPurchases, out var cachedEmail)
+            && !string.IsNullOrWhiteSpace(cachedEmail))
         {
-            stageProgress?.Report("L.OnDevice.Cloud.StagePurchasesCheck");
-            checkedPurchasesEmail = await EnrichWithSignedInPurchasesAsync(
-                scanResult.CloudApps, forceRefresh: false, ct).ConfigureAwait(false);
+            await _catalog.HydratePurchaseBundleIdsLocalAsync(cachedPurchases, ct).ConfigureAwait(false);
+            ApplyPurchaseMatches(scanResult.CloudApps, cachedPurchases, cachedEmail!);
+            if (scanResult.CloudApps.All(i => i.IsOwnedBySignedInAccount))
+            {
+                checkedPurchasesEmail = cachedEmail;
+                AppLog.Info(
+                    $"Cloud purchases match (cached {cachedEmail}): {scanResult.CloudApps.Count}/{scanResult.CloudApps.Count} matched");
+            }
         }
 
         return new CloudAppScanResult
@@ -150,7 +157,8 @@ public sealed class CloudAppService
     /// <summary>
     /// Cross-references an existing list of <see cref="CloudAppItem"/>s against the currently
     /// signed-in Apple ID's full purchase history without re-scanning the USB device.
-    /// Returns the checked account email if purchase history was loaded, otherwise null.
+    /// Runs local hydration first and only queries iTunes for unmatched apps (stopping early
+    /// as soon as all cloud apps match).
     /// </summary>
     public async Task<string?> EnrichWithSignedInPurchasesAsync(
         IReadOnlyList<CloudAppItem> items,
@@ -168,8 +176,23 @@ public sealed class CloudAppService
             if (!ok || string.IsNullOrWhiteSpace(email))
                 return null;
 
-            await _catalog.HydratePurchaseBundleIdsAsync(purchases, ct).ConfigureAwait(false);
+            await _catalog.HydratePurchaseBundleIdsLocalAsync(purchases, ct).ConfigureAwait(false);
             ApplyPurchaseMatches(items, purchases, email);
+
+            // Only hit iTunes network batches if any cloud app is STILL unmatched after local + name matching,
+            // and stop early the moment every cloud app is matched!
+            if (items.Any(i => !i.IsOwnedBySignedInAccount))
+            {
+                await _catalog.HydratePurchaseBundleIdsAsync(
+                    purchases,
+                    ct,
+                    shouldStopEarly: () =>
+                    {
+                        ApplyPurchaseMatches(items, purchases, email);
+                        return items.All(i => i.IsOwnedBySignedInAccount);
+                    }).ConfigureAwait(false);
+                ApplyPurchaseMatches(items, purchases, email);
+            }
 
             var matchedCount = items.Count(i => i.IsOwnedBySignedInAccount);
             AppLog.Info(
@@ -251,7 +274,7 @@ public sealed class CloudAppService
             || string.IsNullOrWhiteSpace(p.BundleId)
             || string.Equals(p.BundleId.Trim(), cleanBundle, StringComparison.OrdinalIgnoreCase);
 
-        // 3a: exact normalized title match
+        // 3a: exact normalized title match (plus compact alphanumeric match for hyphen/space variants like "T-Birds" <-> "TBirds")
         var exactMatches = purchases
             .Where(p => BundleCompatible(p)
                         && string.Equals(NormalizeAppTitle(p.Name), normAppName, StringComparison.OrdinalIgnoreCase))
@@ -259,6 +282,16 @@ public sealed class CloudAppService
         if (exactMatches.Count == 1) return exactMatches[0];
         if (exactMatches.Count > 1)
             return exactMatches.OrderByDescending(p => p.PurchaseDate ?? DateTimeOffset.MinValue).First();
+
+        var compactAppName = CompactAlnum(normAppName);
+        if (compactAppName.Length >= 4)
+        {
+            var compactMatches = purchases
+                .Where(p => BundleCompatible(p)
+                            && string.Equals(CompactAlnum(p.Name), compactAppName, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            if (compactMatches.Count == 1) return compactMatches[0];
+        }
 
         // 3b: delimiter-bounded prefix match (e.g. "MAX: мессенджер" or "DJI Mimo — Editor" for "MAX" / "DJI Mimo")
         var prefixMatches = purchases
@@ -327,6 +360,18 @@ public sealed class CloudAppService
                 return true;
         }
         return false;
+    }
+
+    private static string CompactAlnum(string? title)
+    {
+        if (string.IsNullOrWhiteSpace(title)) return "";
+        var sb = new System.Text.StringBuilder(title.Length);
+        foreach (var ch in title)
+        {
+            if (char.IsLetterOrDigit(ch))
+                sb.Append(char.ToLowerInvariant(ch));
+        }
+        return sb.ToString();
     }
 
     private static bool ContainsStandaloneToken(string? title, string needleNorm)

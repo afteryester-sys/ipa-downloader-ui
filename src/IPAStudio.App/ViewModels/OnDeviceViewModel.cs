@@ -363,12 +363,17 @@ public sealed partial class CloudAppViewModel : ObservableObject
     public bool IsAvailableInAppStore => Item.Availability == CloudAppAvailability.AvailableInAppStore;
     public bool IsCheckFailed => Item.Availability == CloudAppAvailability.CheckFailed;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowOwnershipBadge))]
+    [NotifyPropertyChangedFor(nameof(ShowNotInPurchasesBadge))]
+    private bool _isCheckingPurchases;
+
     public bool IsOwnedBySignedInAccount => Item.IsOwnedBySignedInAccount;
     public bool HasDeviceStoreAccount => !string.IsNullOrWhiteSpace(App.StoreAccount);
     public bool ShowNotInPurchasesBadge =>
-        !IsOwnedBySignedInAccount && !HasDeviceStoreAccount && Item.WasCheckedAgainstPurchases;
+        !IsCheckingPurchases && !IsOwnedBySignedInAccount && !HasDeviceStoreAccount && Item.WasCheckedAgainstPurchases;
     public bool ShowOwnershipBadge =>
-        IsOwnedBySignedInAccount || HasDeviceStoreAccount || ShowNotInPurchasesBadge;
+        !IsCheckingPurchases && (IsOwnedBySignedInAccount || HasDeviceStoreAccount || ShowNotInPurchasesBadge);
 
     public string OwnershipBadgeText => IsOwnedBySignedInAccount
         ? Loc.Format("L.OnDevice.Cloud.PurchasedByAccount", Item.PurchasedByAccount!)
@@ -2397,6 +2402,13 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
                 CloudScanStatusText = "";
             }
 
+            // Kick off purchase history ownership check in parallel right away so the user sees
+            // the detected cloud apps immediately with a smooth loading pill in place of the badge.
+            if (_auth.IsAuthenticated && CloudApps.Count > 0 && result.PurchasesCheckedForAccount is null)
+            {
+                _ = RefreshCloudPurchaseOwnershipAsync();
+            }
+
             await LoadCloudIconsAsync(udid, ct).ConfigureAwait(true);
         }
         catch (OperationCanceledException)
@@ -2435,6 +2447,9 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
         var rows = CloudApps.ToList();
         var items = rows.Select(r => r.Item).ToList();
 
+        foreach (var row in rows)
+            row.IsCheckingPurchases = true;
+
         try
         {
             var checkedEmail = await _cloudAppsService
@@ -2445,12 +2460,29 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
 
             _cloudPurchasesCheckedForEmail = checkedEmail;
             foreach (var row in rows)
+            {
+                row.IsCheckingPurchases = false;
                 row.NotifyOwnershipChanged();
+            }
         }
         catch (OperationCanceledException) { /* superseded */ }
         catch (Exception ex)
         {
             AppLog.Debug(() => $"Cloud purchases refresh skipped: {ex.Message}");
+        }
+        finally
+        {
+            if (ReferenceEquals(_cloudPurchasesCts, cts))
+            {
+                foreach (var row in rows)
+                {
+                    if (row.IsCheckingPurchases)
+                    {
+                        row.IsCheckingPurchases = false;
+                        row.NotifyOwnershipChanged();
+                    }
+                }
+            }
         }
     }
 
