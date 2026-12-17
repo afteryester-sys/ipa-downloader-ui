@@ -478,6 +478,12 @@
     <sys:String x:Key="L.ToolWheel.Short.Transfer">Transfer</sys:String>
     <sys:String x:Key="L.ToolWheel.Short.Stats">Statistics</sys:String>
     <sys:String x:Key="L.ToolWheel.Short.Converter">Converter</sys:String>
+    <sys:String x:Key="L.ToolWheel.Short.Ringtones">Ringtones</sys:String>
+    <sys:String x:Key="L.ToolWheel.Short.Catalog">IPA Library</sys:String>
+    <sys:String x:Key="L.ToolWheel.Short.More">More</sys:String>
+    <sys:String x:Key="L.ToolWheel.LayerMore">More tools</sys:String>
+    <sys:String x:Key="L.ToolWheel.LayerBack">Back</sys:String>
+    <sys:String x:Key="L.ToolWheel.LayerPrimary">Primary</sys:String>
 
     <!-- PC-to-PC Batch Transfer -->
     <sys:String x:Key="L.DataTransfer.Batch.Start">Start</sys:String>
@@ -1616,6 +1622,63 @@
 
     <!-- Data Transfer tool -->
     <sys:String x:Key="L.Tools.DataTransfer">Data Transfer</sys:String>
+    <sys:String x:Key="L.Tools.Ringtones">Ringtones</sys:String>
+    <sys:String x:Key="L.Tools.IpaCatalogs">IPA Library</sys:String>
+    <sys:String x:Key="L.Tools.More">More</sys:String>
+    <sys:String x:Key="L.Tools.MoreTitle">Additional tools</sys:String>
+    <sys:String x:Key="L.Tools.PinHint">Pin to main toolbar</sys:String>
+    <sys:String x:Key="L.Tools.MoreFooter">Click pin to move a tool to the main bar</sys:String>
+    <sys:String x:Key="L.Tools.ResetPins">Reset</sys:String>
+    <sys:String x:Key="L.Tools.NewBadge">New</sys:String>
+    <sys:String x:Key="L.Tools.PinnedToast">“{0}” pinned to the main toolbar</sys:String>
+    <sys:String x:Key="L.Tools.ResetPinsToast">Toolbar layout reset to defaults</sys:String>
+    <sys:String x:Key="L.Tools.Desc.DownloadIpa">Direct IPA download &amp; Apple ID purchases</sys:String>
+    <sys:String x:Key="L.Tools.Desc.Firmware">IPSW catalog &amp; Apple TSS signing status</sys:String>
+    <sys:String x:Key="L.Tools.Desc.ICloud">Multi-session iCloud photos &amp; videos</sys:String>
+    <sys:String x:Key="L.Tools.Desc.MediaExport">Import photos from drives or Android</sys:String>
+    <sys:String x:Key="L.Tools.Desc.DataTransfer">Local QR server &amp; PC-to-PC transfer</sys:String>
+    <sys:String x:Key="L.Tools.Desc.Ringtones">Trim audio/video &amp; install .m4r on iPhone</sys:String>
+    <sys:String x:Key="L.Tools.Desc.MediaConverter">Convert HEIC, MOV, photos &amp; videos</sys:String>
+    <sys:String x:Key="L.Tools.Desc.Statistics">Connected device history &amp; analytics</sys:String>
+    <sys:String x:Key="L.Tools.Desc.IpaCatalogs">Local folders of saved .ipa files</sys:String>
+
+    <!-- Ringtones Studio -->
+    <sys:String x:Key="L.Ringtones.Title">Ringtones</sys:String>
+    <sys:String x:Key="L.Ringtones.Subtitle">Trim audio or extract sound from video and install directly to iPhone ringtones</sys:String>
+    <sys:String x:Key="L.Ringtones.ModeRingtone">Ringtone · up to 30s</sys:String>
+    <sys:String x:Key="L.Ringtones.ModeAlert">Alert · up to 5s</sys:String>
+    <sys:String x:Key="L.Ringtones.DropTitle">Drop an audio or video file here</sys:String>
+    <sys:String x:Key="L.Ringtones.DropHint">MP3, M4A, WAV, AAC, MP4, MOV (MKV/OGG/FLAC with FFmpeg) — video audio is extracted automatically</sys:String>
+    <sys:String x:Key="L.Ringtones.PickFile">Choose file</sys:String>
+    <sys:String x:Key="L.Ringtones.PickDialogTitle">Choose an audio or video file</sys:String>
+    <sys:String x:Key="L.Ringtones.LoadingTrack">Decoding audio and building waveform…</sys:String>
+    <sys:String x:Key="L.Ringtones.Preview">Preview selection</sys:String>
+    <sys:String x:Key="L.Ringtones.Stop">Stop</sys:String>
+    <sys:String x:Key="L.Ringtones.Auto30s">Auto 30s</sys:String>
+    <sys:String x:Key="L.Ringtones.Auto5s">Auto 5s</sys:String>
+    <sys:String x:Key="L.Ringtones.FadeIn">Fade in (1.5s)</sys:String>
+    <sys:String x:Key="L.Ringtones.FadeOut">Fade out (2s)</sys:String>
+    <sys:String x:Key="L.Ringtones.Normalize">Normalize volume</sys:String>
+    <sys:String x:Key="L.Ringtones.NamePlaceholder">Ringtone name on iPhone…</sys:String>
+    <sys:String x:Key="L.Ringtones.SaveM4r">Save .m4r</sys:String>
+    <sys:String x:Key="L.Ringtones.InstallToPhone">Install to iPhone</sys:String>
+    <sys:String x:Key="L.Ringtones.StageEncode">Encoding selection to AAC (.m4r)…</sys:String>
+    <sys:String x:Key="L.Ringtones.StageUpload">Uploading to /iTunes_Control/Ringtones via AFC…</sys:String>
+    <sys:String x:Key="L.Ringtones.StagePlist">Updating Ringtones.plist on device…</sys:String>
+    <sys:String x:Key="L.Ringtones.StageSync">Syncing with iOS (AirTraffic)…</sys:String>
+    <sys:String x:Key="L.Ringtones.StageDone">Ringtone installed on device</sys:String>
+    <sys:String x:Key="L.Ringtones.InstallSuccess">Ringtone “{0}” installed on {1}</sys:String>
+    <sys:String x:Key="L.Ringtones.InstallFailed">Failed to install ringtone to device.</sys:String>
+    <sys:String x:Key="L.Ringtones.SavedToPc">Saved to PC: {0}</sys:String>
+    <sys:String x:Key="L.Ringtones.OnDeviceTitle">On device</sys:String>
+    <sys:String x:Key="L.Ringtones.Count">{0} item(s)</sys:String>
+    <sys:String x:Key="L.Ringtones.SecShort">s</sys:String>
+    <sys:String x:Key="L.Ringtones.NoDeviceTitle">No device connected</sys:String>
+    <sys:String x:Key="L.Ringtones.NoDeviceHint">Connect an iPhone via USB to install ringtones</sys:String>
+    <sys:String x:Key="L.Ringtones.EmptyDevice">No custom ringtones on this device yet.</sys:String>
+    <sys:String x:Key="L.Ringtones.DeleteHint">Delete ringtone from iPhone</sys:String>
+    <sys:String x:Key="L.Ringtones.Deleted">Ringtone “{0}” removed from device</sys:String>
+    <sys:String x:Key="L.Ringtones.WhereHint">Where to find it: Settings → Sounds &amp; Haptics → Ringtone. Reopen Settings if it was already open.</sys:String>
     <sys:String x:Key="L.DataTransfer.Title">Data Transfer</sys:String>
     <sys:String x:Key="L.DataTransfer.Subtitle">Local network sharing and direct PC-to-PC transfer</sys:String>
     <sys:String x:Key="L.DataTransfer.TabLan">Local Web Server</sys:String>

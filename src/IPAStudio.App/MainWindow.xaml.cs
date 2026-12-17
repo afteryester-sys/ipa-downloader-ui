@@ -477,7 +477,9 @@ public partial class MainWindow : Window
             Content is FrameworkElement fe2 && fe2.ActualHeight > 0 ? fe2.ActualHeight : ActualHeight);
 
         ToolsWheelButton.Tag = "Open";
-        ToolWheel.Open(shell.Updater.ToolWheelIsLiquid, btnCenter, shell.CurrentPage, holdMode, hostSize);
+        var pinnedTools = (App.Services?.GetService(typeof(IPAStudio.Core.Services.SettingsService))
+            as IPAStudio.Core.Services.SettingsService)?.Current.PinnedHomeTools;
+        ToolWheel.Open(shell.Updater.ToolWheelIsLiquid, btnCenter, shell.CurrentPage, holdMode, hostSize, pinnedTools);
     }
 
     private void ToolWheel_PageSelected(object? sender, Page targetPage)

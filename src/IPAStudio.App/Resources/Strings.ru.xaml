@@ -392,6 +392,12 @@
     <sys:String x:Key="L.ToolWheel.Short.Transfer">Передача</sys:String>
     <sys:String x:Key="L.ToolWheel.Short.Stats">Статистика</sys:String>
     <sys:String x:Key="L.ToolWheel.Short.Converter">Конвертер</sys:String>
+    <sys:String x:Key="L.ToolWheel.Short.Ringtones">Рингтоны</sys:String>
+    <sys:String x:Key="L.ToolWheel.Short.Catalog">Каталог IPA</sys:String>
+    <sys:String x:Key="L.ToolWheel.Short.More">Ещё</sys:String>
+    <sys:String x:Key="L.ToolWheel.LayerMore">2-й слой</sys:String>
+    <sys:String x:Key="L.ToolWheel.LayerBack">Назад</sys:String>
+    <sys:String x:Key="L.ToolWheel.LayerPrimary">Основные</sys:String>
 
     <!-- Пакетная передача ПК ↔ ПК -->
     <sys:String x:Key="L.DataTransfer.Batch.Start">Старт</sys:String>
@@ -1614,6 +1620,63 @@
 
     <!-- Data Transfer tool -->
     <sys:String x:Key="L.Tools.DataTransfer">Передача данных</sys:String>
+    <sys:String x:Key="L.Tools.Ringtones">Рингтоны</sys:String>
+    <sys:String x:Key="L.Tools.IpaCatalogs">Каталог IPA</sys:String>
+    <sys:String x:Key="L.Tools.More">Ещё</sys:String>
+    <sys:String x:Key="L.Tools.MoreTitle">Дополнительные инструменты</sys:String>
+    <sys:String x:Key="L.Tools.PinHint">Закрепить на главной панели</sys:String>
+    <sys:String x:Key="L.Tools.MoreFooter">Нажмите булавку, чтобы вынести на панель</sys:String>
+    <sys:String x:Key="L.Tools.ResetPins">Сбросить</sys:String>
+    <sys:String x:Key="L.Tools.NewBadge">Новое</sys:String>
+    <sys:String x:Key="L.Tools.PinnedToast">«{0}» закреплён на главной панели</sys:String>
+    <sys:String x:Key="L.Tools.ResetPinsToast">Раскладка инструментов сброшена по умолчанию</sys:String>
+    <sys:String x:Key="L.Tools.Desc.DownloadIpa">Прямая загрузка и покупки Apple ID</sys:String>
+    <sys:String x:Key="L.Tools.Desc.Firmware">IPSW и статус подписи Apple TSS</sys:String>
+    <sys:String x:Key="L.Tools.Desc.ICloud">Многооконная загрузка фото и видео</sys:String>
+    <sys:String x:Key="L.Tools.Desc.MediaExport">Выгрузка фото с внешнего носителя</sys:String>
+    <sys:String x:Key="L.Tools.Desc.DataTransfer">Локальный QR-сервер и ПК ↔ ПК</sys:String>
+    <sys:String x:Key="L.Tools.Desc.Ringtones">Нарезка аудио/видео и установка .m4r на iPhone</sys:String>
+    <sys:String x:Key="L.Tools.Desc.MediaConverter">Конвертация HEIC, MOV, фото и видео</sys:String>
+    <sys:String x:Key="L.Tools.Desc.Statistics">История устройств и статистика установок</sys:String>
+    <sys:String x:Key="L.Tools.Desc.IpaCatalogs">Локальные папки с сохранёнными IPA</sys:String>
+
+    <!-- Студия рингтонов -->
+    <sys:String x:Key="L.Ringtones.Title">Рингтоны</sys:String>
+    <sys:String x:Key="L.Ringtones.Subtitle">Обрезка аудио и звука из видео с прямой установкой в рингтоны iPhone</sys:String>
+    <sys:String x:Key="L.Ringtones.ModeRingtone">Рингтон · до 30 сек</sys:String>
+    <sys:String x:Key="L.Ringtones.ModeAlert">Уведомление · до 5 сек</sys:String>
+    <sys:String x:Key="L.Ringtones.DropTitle">Перетащите аудио или видео файл сюда</sys:String>
+    <sys:String x:Key="L.Ringtones.DropHint">MP3, M4A, WAV, AAC, MP4, MOV (MKV/OGG/FLAC при наличии FFmpeg) — звук из видео извлечётся автоматически</sys:String>
+    <sys:String x:Key="L.Ringtones.PickFile">Выбрать файл</sys:String>
+    <sys:String x:Key="L.Ringtones.PickDialogTitle">Выберите аудио или видео файл</sys:String>
+    <sys:String x:Key="L.Ringtones.LoadingTrack">Декодирование аудио и построение волны…</sys:String>
+    <sys:String x:Key="L.Ringtones.Preview">Прослушать отрезок</sys:String>
+    <sys:String x:Key="L.Ringtones.Stop">Остановить</sys:String>
+    <sys:String x:Key="L.Ringtones.Auto30s">Авто 30 сек</sys:String>
+    <sys:String x:Key="L.Ringtones.Auto5s">Авто 5 сек</sys:String>
+    <sys:String x:Key="L.Ringtones.FadeIn">Плавный старт (1.5с)</sys:String>
+    <sys:String x:Key="L.Ringtones.FadeOut">Плавный финал (2с)</sys:String>
+    <sys:String x:Key="L.Ringtones.Normalize">Нормализация громкости</sys:String>
+    <sys:String x:Key="L.Ringtones.NamePlaceholder">Название рингтона на iPhone…</sys:String>
+    <sys:String x:Key="L.Ringtones.SaveM4r">Сохранить .m4r</sys:String>
+    <sys:String x:Key="L.Ringtones.InstallToPhone">Установить на iPhone</sys:String>
+    <sys:String x:Key="L.Ringtones.StageEncode">Кодирование фрагмента в AAC (.m4r)…</sys:String>
+    <sys:String x:Key="L.Ringtones.StageUpload">Загрузка в /iTunes_Control/Ringtones по AFC…</sys:String>
+    <sys:String x:Key="L.Ringtones.StagePlist">Обновление Ringtones.plist на устройстве…</sys:String>
+    <sys:String x:Key="L.Ringtones.StageSync">Синхронизация с iOS (AirTraffic)…</sys:String>
+    <sys:String x:Key="L.Ringtones.StageDone">Рингтон установлен на устройство</sys:String>
+    <sys:String x:Key="L.Ringtones.InstallSuccess">Рингтон «{0}» установлен на {1}</sys:String>
+    <sys:String x:Key="L.Ringtones.InstallFailed">Не удалось установить рингтон на устройство.</sys:String>
+    <sys:String x:Key="L.Ringtones.SavedToPc">Сохранено на ПК: {0}</sys:String>
+    <sys:String x:Key="L.Ringtones.OnDeviceTitle">На устройстве</sys:String>
+    <sys:String x:Key="L.Ringtones.Count">{0} шт.</sys:String>
+    <sys:String x:Key="L.Ringtones.SecShort">сек</sys:String>
+    <sys:String x:Key="L.Ringtones.NoDeviceTitle">Устройство не подключено</sys:String>
+    <sys:String x:Key="L.Ringtones.NoDeviceHint">Подключите iPhone по USB для установки рингтона</sys:String>
+    <sys:String x:Key="L.Ringtones.EmptyDevice">Пользовательских рингтонов на устройстве пока нет.</sys:String>
+    <sys:String x:Key="L.Ringtones.DeleteHint">Удалить рингтон с iPhone</sys:String>
+    <sys:String x:Key="L.Ringtones.Deleted">Рингтон «{0}» удалён с устройства</sys:String>
+    <sys:String x:Key="L.Ringtones.WhereHint">Куда попадёт рингтон: Настройки → Звуки и тактильные сигналы → Рингтон. Если список был открыт, закройте и откройте Настройки заново.</sys:String>
     <sys:String x:Key="L.DataTransfer.Title">Передача данных</sys:String>
     <sys:String x:Key="L.DataTransfer.Subtitle">Обмен файлами в локальной сети и между ПК через интернет</sys:String>
     <sys:String x:Key="L.DataTransfer.TabLan">Локальный сервер</sys:String>

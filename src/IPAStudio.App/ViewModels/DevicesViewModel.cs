@@ -4,12 +4,29 @@ using System.Windows;
 using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using IPAStudio.App.Services;
 using IPAStudio.Core.Diagnostics;
 using IPAStudio.Core.Localization;
 using IPAStudio.Core.Models;
 using IPAStudio.Core.Services;
 
 namespace IPAStudio.App.ViewModels;
+
+/// <summary>
+/// Bindable wrapper around <see cref="HomeToolDefinition"/> for the Home toolbar and "More" popover.
+/// </summary>
+public sealed class HomeToolItem
+{
+    public HomeToolDefinition Def { get; }
+    public HomeToolItem(HomeToolDefinition def) => Def = def;
+
+    public string Id => Def.Id;
+    public Page TargetPage => Def.TargetPage;
+    public string Title => Loc.Get(Def.TitleKey);
+    public string Description => Loc.Get(Def.DescriptionKey);
+    public string Glyph => Def.Glyph;
+    public bool IsNew => Def.IsNew;
+}
 
 /// <summary>Observable wrapper around a connected device for animated cards.</summary>
 public sealed partial class DeviceViewModel : ObservableObject
@@ -137,10 +154,18 @@ public sealed partial class DevicesViewModel : ObservableObject, IPageAware
     private readonly AuthService _auth;
     private readonly InstallService _install;
     private readonly StatisticsService _stats;
+    private readonly SettingsService _settings;
     private INavigator? _navigator;
     private bool _initialized;
 
     public ObservableCollection<DeviceViewModel> Devices { get; } = new();
+    public ObservableCollection<HomeToolItem> PrimaryTools { get; } = new();
+    public ObservableCollection<HomeToolItem> SecondaryTools { get; } = new();
+
+    [ObservableProperty]
+    private bool _isMoreToolsOpen;
+
+    public int SecondaryToolsCount => SecondaryTools.Count;
 
     /// <summary>Shared catalog list; also consumed by AppPickerViewModel.</summary>
     public List<AppEntry> Catalog { get; private set; } = new();
@@ -167,17 +192,25 @@ public sealed partial class DevicesViewModel : ObservableObject, IPageAware
     private bool _isScanningWifi;
 
     public DevicesViewModel(
-        DeviceService devices, CatalogService catalog, AuthService auth, InstallService install, StatisticsService stats)
+        DeviceService devices,
+        CatalogService catalog,
+        AuthService auth,
+        InstallService install,
+        StatisticsService stats,
+        SettingsService settings)
     {
         _devices = devices;
         _catalog = catalog;
         _auth = auth;
         _install = install;
         _stats = stats;
+        _settings = settings;
 
         _devices.DeviceConnected += OnDeviceConnected;
         _devices.DeviceDisconnected += OnDeviceDisconnected;
         _devices.DeviceUpdated += OnDeviceUpdated;
+        _settings.Changed += (_, _) => RunOnUi(RefreshToolSlots);
+        RefreshToolSlots();
     }
 
     public void OnNavigatedTo(INavigator navigator)
@@ -185,12 +218,29 @@ public sealed partial class DevicesViewModel : ObservableObject, IPageAware
         _navigator = navigator;
         IsSignedIn = _auth.IsAuthenticated;
         AccountEmail = _auth.CurrentAccount?.Email ?? "";
+        IsMoreToolsOpen = false;
+        RefreshToolSlots();
 
         if (_initialized) return;
         _initialized = true;
 
         _devices.StartMonitoring();
         _ = LoadCatalogAsync();
+    }
+
+    private void RefreshToolSlots()
+    {
+        var (primary, secondary) = HomeToolsRegistry.ResolveSplit(_settings.Current.PinnedHomeTools);
+
+        PrimaryTools.Clear();
+        foreach (var t in primary)
+            PrimaryTools.Add(new HomeToolItem(t));
+
+        SecondaryTools.Clear();
+        foreach (var t in secondary)
+            SecondaryTools.Add(new HomeToolItem(t));
+
+        OnPropertyChanged(nameof(SecondaryToolsCount));
     }
 
     private async Task LoadCatalogAsync()
@@ -304,6 +354,47 @@ public sealed partial class DevicesViewModel : ObservableObject, IPageAware
 
     [RelayCommand]
     private void OpenDataTransfer() => _navigator?.GoTo(Page.DataTransfer);
+
+    [RelayCommand]
+    private void OpenRingtones() => _navigator?.GoTo(Page.Ringtones);
+
+    [RelayCommand]
+    private void ToggleMoreTools() => IsMoreToolsOpen = !IsMoreToolsOpen;
+
+    [RelayCommand]
+    private void CloseMoreTools() => IsMoreToolsOpen = false;
+
+    [RelayCommand]
+    private void OpenTool(HomeToolItem? item)
+    {
+        if (item is null) return;
+        IsMoreToolsOpen = false;
+        _navigator?.GoTo(item.TargetPage);
+    }
+
+    [RelayCommand]
+    private void PinSecondaryTool(HomeToolItem? item)
+    {
+        if (item is null) return;
+        _settings.Current.PinnedHomeTools = HomeToolsRegistry.PinToolToPrimary(
+            _settings.Current.PinnedHomeTools, item.Id);
+        _settings.Save();
+        RefreshToolSlots();
+
+        if (App.Services?.GetService(typeof(ShellViewModel)) is ShellViewModel shell)
+            shell.ShowToast(Loc.Get("L.Tools.MoreTitle"), Loc.Format("L.Tools.PinnedToast", item.Title), "✓");
+    }
+
+    [RelayCommand]
+    private void ResetPinnedTools()
+    {
+        _settings.Current.PinnedHomeTools = null;
+        _settings.Save();
+        RefreshToolSlots();
+
+        if (App.Services?.GetService(typeof(ShellViewModel)) is ShellViewModel shell)
+            shell.ShowToast(Loc.Get("L.Tools.MoreTitle"), Loc.Get("L.Tools.ResetPinsToast"), "✓");
+    }
 
     [RelayCommand]
     private void SignIn() => _navigator?.GoTo(Page.Login);

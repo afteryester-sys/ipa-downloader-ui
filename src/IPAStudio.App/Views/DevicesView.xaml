@@ -216,141 +216,185 @@
             </Grid>
         </Border>
 
-        <!-- ===== Tools Toolbar ===== -->
-        <UniformGrid Grid.Row="2" Columns="7" Rows="1" Margin="-3,0,-3,18">
-            <!-- 1. Download IPA -->
-            <Button Style="{StaticResource ToolCardButton}" Command="{Binding OpenDirectDownloadCommand}"
-                    ToolTip="{DynamicResource L.Tools.DownloadIpa}">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <Border Grid.Column="0" Width="28" Height="28" CornerRadius="7" Background="{DynamicResource Brush.AccentSoft}"
-                            HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <TextBlock Text="&#xE896;" FontFamily="Segoe MDL2 Assets" FontSize="13.5" Foreground="{DynamicResource Brush.Accent}"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+        <!-- ===== Tools Toolbar (5 Primary Tools + Compact "More" Popover) ===== -->
+        <Grid Grid.Row="2" Margin="-3,0,-3,18">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <!-- 5 Pinned Primary Tools -->
+            <ItemsControl Grid.Column="0" ItemsSource="{Binding PrimaryTools}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <UniformGrid Columns="5" Rows="1" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Button Style="{StaticResource ToolCardButton}"
+                                Command="{Binding DataContext.OpenToolCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                CommandParameter="{Binding}"
+                                ToolTip="{Binding Description}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.Column="0" Width="28" Height="28" CornerRadius="7"
+                                        Background="{DynamicResource Brush.AccentSoft}"
+                                        HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Glyph}" FontFamily="Segoe MDL2 Assets" FontSize="13.5"
+                                               Foreground="{DynamicResource Brush.Accent}"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <TextBlock Grid.Column="1" Text="{Binding Title}"
+                                           Style="{StaticResource Text.Body}" FontWeight="SemiBold" FontSize="12"
+                                           VerticalAlignment="Center" Margin="8,0,0,0" TextTrimming="CharacterEllipsis" />
+                            </Grid>
+                        </Button>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <!-- Compact "More" Button for Secondary Tools -->
+            <Button x:Name="MoreToolsButton" Grid.Column="1"
+                    Style="{StaticResource ToolCardButton}"
+                    Command="{Binding ToggleMoreToolsCommand}"
+                    Padding="12,8" Margin="3,0,3,0"
+                    ToolTip="{DynamicResource L.Tools.MoreTitle}">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="&#xF0E2;" FontFamily="Segoe MDL2 Assets" FontSize="13"
+                               Foreground="{DynamicResource Brush.Accent}"
+                               VerticalAlignment="Center" Margin="0,0,7,0" />
+                    <TextBlock Text="{DynamicResource L.Tools.More}"
+                               Style="{StaticResource Text.Body}" FontWeight="SemiBold" FontSize="12"
+                               VerticalAlignment="Center" Margin="0,0,7,0" />
+                    <Border CornerRadius="999" Padding="6,1" Margin="0,0,6,0"
+                            Background="{DynamicResource Brush.SurfaceHover}" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding SecondaryToolsCount}" FontSize="11" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource Brush.TextMuted}" />
                     </Border>
-                    <TextBlock Grid.Column="1" Text="{DynamicResource L.Tools.DownloadIpa}"
-                               Style="{StaticResource Text.Body}" FontWeight="SemiBold" FontSize="11.5"
-                               VerticalAlignment="Center" Margin="7,0,0,0" TextTrimming="CharacterEllipsis" />
-                </Grid>
+                    <TextBlock Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="9.5"
+                               Foreground="{DynamicResource Brush.TextMuted}" VerticalAlignment="Center" />
+                </StackPanel>
             </Button>
 
-            <!-- 2. Firmware -->
-            <Button Style="{StaticResource ToolCardButton}" Command="{Binding OpenFirmwareCommand}"
-                    ToolTip="{DynamicResource L.Tools.Firmware}">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <Border Grid.Column="0" Width="28" Height="28" CornerRadius="7" Background="{DynamicResource Brush.AccentSoft}"
-                            HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <TextBlock Text="&#xE8EA;" FontFamily="Segoe MDL2 Assets" FontSize="13.5" Foreground="{DynamicResource Brush.Accent}"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
-                    <TextBlock Grid.Column="1" Text="{DynamicResource L.Tools.Firmware}"
-                               Style="{StaticResource Text.Body}" FontWeight="SemiBold" FontSize="11.5"
-                               VerticalAlignment="Center" Margin="7,0,0,0" TextTrimming="CharacterEllipsis" />
-                </Grid>
-            </Button>
+            <!-- Secondary Tools Popover -->
+            <Popup IsOpen="{Binding IsMoreToolsOpen, Mode=TwoWay}"
+                   PlacementTarget="{Binding ElementName=MoreToolsButton}"
+                   Placement="Bottom"
+                   HorizontalOffset="-240"
+                   VerticalOffset="6"
+                   StaysOpen="False"
+                   AllowsTransparency="True"
+                   PopupAnimation="Fade">
+                <Border Width="364" CornerRadius="16" Padding="10"
+                        Background="{DynamicResource Brush.Surface}"
+                        BorderBrush="{DynamicResource Brush.Border}"
+                        BorderThickness="1"
+                        Margin="8,2,8,12">
+                    <Border.Effect>
+                        <DropShadowEffect Color="#000000" Opacity="0.16" BlurRadius="26" ShadowDepth="8" Direction="270" />
+                    </Border.Effect>
+                    <StackPanel>
+                        <Grid Margin="8,4,8,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="{DynamicResource L.Tools.MoreTitle}"
+                                       FontSize="11.5" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource Brush.TextMuted}" VerticalAlignment="Center" />
+                            <Button Grid.Column="1" Content="{DynamicResource L.Tools.ResetPins}"
+                                    Style="{StaticResource Button.Ghost}" Padding="8,2" FontSize="11"
+                                    Command="{Binding ResetPinnedToolsCommand}" />
+                        </Grid>
 
-            <!-- 3. iCloud -->
-            <Button Style="{StaticResource ToolCardButton}" Command="{Binding OpenICloudCommand}"
-                    ToolTip="{DynamicResource L.Tools.ICloud}">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <Border Grid.Column="0" Width="28" Height="28" CornerRadius="7" Background="{DynamicResource Brush.AccentSoft}"
-                            HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <TextBlock Text="&#xE753;" FontFamily="Segoe MDL2 Assets" FontSize="13.5" Foreground="{DynamicResource Brush.Accent}"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
-                    <TextBlock Grid.Column="1" Text="{DynamicResource L.Tools.ICloud}"
-                               Style="{StaticResource Text.Body}" FontWeight="SemiBold" FontSize="11.5"
-                               VerticalAlignment="Center" Margin="7,0,0,0" TextTrimming="CharacterEllipsis" />
-                </Grid>
-            </Button>
+                        <ItemsControl ItemsSource="{Binding SecondaryTools}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border CornerRadius="11" Margin="0,2" Padding="8,7">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Background" Value="Transparent" />
+                                                <Style.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter Property="Background" Value="{DynamicResource Brush.SurfaceHover}" />
+                                                    </Trigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
 
-            <!-- 4. Media Export -->
-            <Button Style="{StaticResource ToolCardButton}" Command="{Binding OpenMediaExportCommand}"
-                    ToolTip="{DynamicResource L.Tools.MediaExport}">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <Border Grid.Column="0" Width="28" Height="28" CornerRadius="7" Background="{DynamicResource Brush.AccentSoft}"
-                            HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <TextBlock Text="&#xEB9F;" FontFamily="Segoe MDL2 Assets" FontSize="13.5" Foreground="{DynamicResource Brush.Accent}"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
-                    <TextBlock Grid.Column="1" Text="{DynamicResource L.Tools.MediaExport}"
-                               Style="{StaticResource Text.Body}" FontWeight="SemiBold" FontSize="11.5"
-                               VerticalAlignment="Center" Margin="7,0,0,0" TextTrimming="CharacterEllipsis" />
-                </Grid>
-            </Button>
+                                            <Button Grid.Column="0" Background="Transparent" BorderThickness="0"
+                                                    Cursor="Hand" HorizontalContentAlignment="Stretch" Padding="0"
+                                                    Command="{Binding DataContext.OpenToolCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                    CommandParameter="{Binding}">
+                                                <Button.Template>
+                                                    <ControlTemplate TargetType="Button">
+                                                        <ContentPresenter />
+                                                    </ControlTemplate>
+                                                </Button.Template>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <Border Grid.Column="0" Width="34" Height="34" CornerRadius="9"
+                                                            Background="{DynamicResource Brush.AccentSoft}" Margin="0,0,10,0"
+                                                            VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding Glyph}" FontFamily="Segoe MDL2 Assets" FontSize="14.5"
+                                                                   Foreground="{DynamicResource Brush.Accent}"
+                                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                    </Border>
+                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <TextBlock Text="{Binding Title}" Style="{StaticResource Text.Body}"
+                                                                       FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center" />
+                                                            <Border CornerRadius="999" Padding="6,1" Margin="6,0,0,0"
+                                                                    Background="{DynamicResource Brush.AccentSoft}"
+                                                                    Visibility="{Binding IsNew, Converter={StaticResource BoolToVis}}"
+                                                                    VerticalAlignment="Center">
+                                                                <TextBlock Text="{DynamicResource L.Tools.NewBadge}"
+                                                                           FontSize="9.5" FontWeight="SemiBold"
+                                                                           Foreground="{DynamicResource Brush.Accent}" />
+                                                            </Border>
+                                                        </StackPanel>
+                                                        <TextBlock Text="{Binding Description}" Style="{StaticResource Text.Caption}"
+                                                                   FontSize="11" TextTrimming="CharacterEllipsis" Margin="0,1,0,0" />
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Button>
 
-            <!-- 5. Media Converter -->
-            <Button Style="{StaticResource ToolCardButton}" Command="{Binding OpenMediaConverterCommand}"
-                    ToolTip="{DynamicResource L.Tools.MediaConverter}">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <Border Grid.Column="0" Width="28" Height="28" CornerRadius="7" Background="{DynamicResource Brush.AccentSoft}"
-                            HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <TextBlock Text="&#xE768;" FontFamily="Segoe MDL2 Assets" FontSize="13.5" Foreground="{DynamicResource Brush.Accent}"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
-                    <TextBlock Grid.Column="1" Text="{DynamicResource L.Tools.MediaConverter}"
-                               Style="{StaticResource Text.Body}" FontWeight="SemiBold" FontSize="11.5"
-                               VerticalAlignment="Center" Margin="7,0,0,0" TextTrimming="CharacterEllipsis" />
-                </Grid>
-            </Button>
+                                            <Button Grid.Column="1" Style="{StaticResource Button.Ghost}"
+                                                    Width="28" Height="28" Padding="0" Margin="6,0,0,0"
+                                                    VerticalAlignment="Center"
+                                                    ToolTip="{DynamicResource L.Tools.PinHint}"
+                                                    Command="{Binding DataContext.PinSecondaryToolCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                    CommandParameter="{Binding}">
+                                                <TextBlock Text="&#xE718;" FontFamily="Segoe MDL2 Assets" FontSize="11.5"
+                                                           Foreground="{DynamicResource Brush.TextMuted}" />
+                                            </Button>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
 
-            <!-- 6. Statistics -->
-            <Button Style="{StaticResource ToolCardButton}" Command="{Binding OpenStatisticsCommand}"
-                    ToolTip="{DynamicResource L.Tools.Statistics}">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <Border Grid.Column="0" Width="28" Height="28" CornerRadius="7" Background="{DynamicResource Brush.AccentSoft}"
-                            HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <TextBlock Text="&#xE9D9;" FontFamily="Segoe MDL2 Assets" FontSize="13.5" Foreground="{DynamicResource Brush.Accent}"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
-                    <TextBlock Grid.Column="1" Text="{DynamicResource L.Tools.Statistics}"
-                               Style="{StaticResource Text.Body}" FontWeight="SemiBold" FontSize="11.5"
-                               VerticalAlignment="Center" Margin="7,0,0,0" TextTrimming="CharacterEllipsis" />
-                </Grid>
-            </Button>
-
-            <!-- 7. Data Transfer -->
-            <Button Style="{StaticResource ToolCardButton}" Command="{Binding OpenDataTransferCommand}"
-                    ToolTip="{DynamicResource L.Tools.DataTransfer}">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <Border Grid.Column="0" Width="28" Height="28" CornerRadius="7" Background="{DynamicResource Brush.AccentSoft}"
-                            HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <TextBlock Text="&#xE8AB;" FontFamily="Segoe MDL2 Assets" FontSize="13.5" Foreground="{DynamicResource Brush.Accent}"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
-                    <TextBlock Grid.Column="1" Text="{DynamicResource L.Tools.DataTransfer}"
-                               Style="{StaticResource Text.Body}" FontWeight="SemiBold" FontSize="11.5"
-                               VerticalAlignment="Center" Margin="7,0,0,0" TextTrimming="CharacterEllipsis" />
-                </Grid>
-            </Button>
-        </UniformGrid>
+                        <Border BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,1,0,0"
+                                Margin="6,8,6,0" Padding="2,7,2,2">
+                            <TextBlock Text="{DynamicResource L.Tools.MoreFooter}"
+                                       FontSize="11" Foreground="{DynamicResource Brush.TextMuted}" />
+                        </Border>
+                    </StackPanel>
+                </Border>
+            </Popup>
+        </Grid>
 
         <!-- ===== Devices area (full width) ===== -->
         <Grid Grid.Row="3">

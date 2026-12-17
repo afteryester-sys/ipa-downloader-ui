@@ -119,6 +119,8 @@ public partial class App : Application
         services.AddSingleton<QuickTransferService>();
         services.AddSingleton<LocalWebTransferService>();
         services.AddSingleton<PeerTransferService>();
+        services.AddSingleton<RingtoneService>();
+        services.AddSingleton<RingtoneAudioEngine>();
         services.AddSingleton<ReleaseNotesService>();
 
         // The iTunes 12.6.5.3 fallback route. Shared, so the catalog and direct-download
@@ -149,6 +151,7 @@ public partial class App : Application
         services.AddSingleton<StatisticsViewModel>();
         services.AddSingleton<MediaConverterViewModel>();
         services.AddSingleton<DataTransferViewModel>();
+        services.AddSingleton<RingtonesViewModel>();
 
         Services = services.BuildServiceProvider();
 

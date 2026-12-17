@@ -48,6 +48,9 @@ public static class Program
             Console.WriteLine("\n--- NativePathHelperTests ---");
             NativePathHelperTests.RunAll();
 
+            Console.WriteLine("\n--- RingtoneServiceTests ---");
+            RingtoneServiceTests.RunAll();
+
             Console.WriteLine("\n[ALL C# TESTS PASSED SUCCESSFULLY]");
             return 0;
         }

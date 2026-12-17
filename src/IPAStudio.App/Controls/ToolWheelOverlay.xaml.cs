@@ -7,6 +7,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Shapes;
+using IPAStudio.App.Services;
 using IPAStudio.App.ViewModels;
 using IPAStudio.Core.Localization;
 using AppPage = IPAStudio.App.ViewModels.Page;
@@ -14,18 +15,20 @@ using AppPage = IPAStudio.App.ViewModels.Page;
 namespace IPAStudio.App.Controls;
 
 /// <summary>
-/// Dual-mode radial quick tool switcher:
-///   1. Apple Liquid mode (default): compact 7-sector wheel that flows like a liquid droplet
-///      directly out of the top-right tools icon with no fullscreen dimming.
+/// Dual-mode 2-layer radial quick tool switcher:
+///   1. Apple Liquid mode (default): compact 6-sector wheel (5 pinned primary tools + "More" folder)
+///      that flows like a liquid droplet directly out of the top-right tools icon.
 ///   2. Fullscreen GTA mode (secondary): large centered radial wheel with subtle dimmed backdrop.
-/// Both modes support click, GTA-style hold-drag-release, Tab hotkey, 1-7/0 shortcuts, and Esc.
+/// Clicking "More" smoothly switches to Layer 2 (Ringtones, Converter, Statistics, IPA Library);
+/// clicking the center hub on Layer 2 returns to Layer 1.
 /// </summary>
 public partial class ToolWheelOverlay : UserControl
 {
     private sealed record ToolSectorDef(
         AppPage TargetPage,
         string LabelKey,
-        string Glyph);
+        string Glyph,
+        bool IsMoreLayer = false);
 
     private sealed class SectorVisual
     {
@@ -40,23 +43,16 @@ public partial class ToolWheelOverlay : UserControl
         public required double PopDy { get; init; }
     }
 
-    private static readonly ToolSectorDef[] Sectors =
-    [
-        new(AppPage.DirectDownload, "L.ToolWheel.Short.Direct",      "\uE896"), // Download
-        new(AppPage.Firmware,       "L.ToolWheel.Short.Firmware",    "\uE8EA"), // Phone/Firmware
-        new(AppPage.ICloud,         "L.ToolWheel.Short.ICloud",      "\uE753"), // Cloud
-        new(AppPage.MediaExport,    "L.ToolWheel.Short.MediaExport", "\uEB9F"), // Photos from media
-        new(AppPage.DataTransfer,   "L.ToolWheel.Short.Transfer",    "\uE8AB"), // Transfer arrows
-        new(AppPage.Statistics,     "L.ToolWheel.Short.Stats",       "\uE9D2"), // Analytics chart
-        new(AppPage.MediaConverter, "L.ToolWheel.Short.Converter",   "\uE768"), // Media play/convert
-    ];
-
     private const double Cx = 210.0;
     private const double Cy = 210.0;
     private const double OuterR = 178.0;
     private const double InnerR = 72.0;
     private const double GapDeg = 3.6;
-    private static readonly double StepDeg = 360.0 / Sectors.Length;
+
+    private List<ToolSectorDef> _activeSectors = new();
+    private double _stepDeg = 60.0;
+    private int _currentLayer; // 0 = Primary + More, 1 = Secondary tools
+    private IReadOnlyList<string>? _pinnedIds;
 
     private readonly List<SectorVisual> _visuals = new();
 
@@ -86,8 +82,55 @@ public partial class ToolWheelOverlay : UserControl
     public ToolWheelOverlay()
     {
         InitializeComponent();
-        BuildWheelGeometry();
+        RebuildSectorsForLayer(layer: 0, animate: false);
         Unloaded += (_, _) => StopLiquidAnimation();
+    }
+
+    private void RebuildSectorsForLayer(int layer, bool animate)
+    {
+        _currentLayer = layer;
+        var (primary, secondary) = HomeToolsRegistry.ResolveSplit(_pinnedIds);
+
+        _activeSectors = new List<ToolSectorDef>();
+        if (layer == 0)
+        {
+            foreach (var t in primary)
+                _activeSectors.Add(new ToolSectorDef(t.TargetPage, t.ShortTitleKey, t.Glyph));
+            if (secondary.Count > 0)
+                _activeSectors.Add(new ToolSectorDef(AppPage.Devices, "L.ToolWheel.Short.More", "\uF0E2", IsMoreLayer: true));
+        }
+        else
+        {
+            foreach (var t in secondary)
+                _activeSectors.Add(new ToolSectorDef(t.TargetPage, t.ShortTitleKey, t.Glyph));
+        }
+
+        _stepDeg = _activeSectors.Count > 0 ? 360.0 / _activeSectors.Count : 60.0;
+        _hoveredIndex = -1;
+        BuildWheelGeometry();
+
+        foreach (var v in _visuals)
+        {
+            v.Label.Text = v.Def.IsMoreLayer
+                ? $"{Loc.Get(v.Def.LabelKey)} ({secondary.Count})"
+                : Loc.Get(v.Def.LabelKey);
+            v.ActiveDot.Opacity = !v.Def.IsMoreLayer && v.Def.TargetPage == _currentPage ? 1.0 : 0.0;
+        }
+
+        if (animate)
+        {
+            for (var i = 0; i < _visuals.Count; i++)
+            {
+                var g = _visuals[i].Group;
+                g.BeginAnimation(OpacityProperty, new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(160))
+                {
+                    BeginTime = TimeSpan.FromMilliseconds(16 * i),
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+                });
+            }
+        }
+
+        ApplyHoverVisuals(-1);
     }
 
     private void BuildWheelGeometry()
@@ -95,9 +138,11 @@ public partial class ToolWheelOverlay : UserControl
         SectorsHost.Children.Clear();
         _visuals.Clear();
 
+        if (_activeSectors.Count == 0) return;
+
         // Build inner magnetic pointer arc at r = 64
         const double arcR = 64.0;
-        var span = StepDeg * 0.56;
+        var span = Math.Min(56.0, _stepDeg * 0.56);
         var p1 = Polar(arcR, -90 - span / 2);
         var p2 = Polar(arcR, -90 + span / 2);
         var arcGeo = new StreamGeometry();
@@ -109,10 +154,10 @@ public partial class ToolWheelOverlay : UserControl
         arcGeo.Freeze();
         PointerArc.Data = arcGeo;
 
-        for (var i = 0; i < Sectors.Length; i++)
+        for (var i = 0; i < _activeSectors.Count; i++)
         {
-            var def = Sectors[i];
-            var centerDeg = -90.0 + i * StepDeg;
+            var def = _activeSectors[i];
+            var centerDeg = -90.0 + i * _stepDeg;
             var rad = centerDeg * Math.PI / 180.0;
 
             var pop = new TranslateTransform(0, 0);
@@ -204,10 +249,10 @@ public partial class ToolWheelOverlay : UserControl
         }
     }
 
-    private static Geometry BuildSectorGeometry(int index)
+    private Geometry BuildSectorGeometry(int index)
     {
-        var centerDeg = -90.0 + index * StepDeg;
-        var half = StepDeg / 2.0;
+        var centerDeg = -90.0 + index * _stepDeg;
+        var half = _stepDeg / 2.0;
         var startOuter = centerDeg - half + GapDeg / 2.0;
         var endOuter = centerDeg + half - GapDeg / 2.0;
         var innerGap = GapDeg * (OuterR / InnerR) * 0.52;
@@ -218,14 +263,15 @@ public partial class ToolWheelOverlay : UserControl
         var p2 = Polar(OuterR, endOuter);
         var p3 = Polar(InnerR, endInner);
         var p4 = Polar(InnerR, startInner);
+        var isLargeArc = (endOuter - startOuter) > 180.0;
 
         var geo = new StreamGeometry();
         using (var ctx = geo.Open())
         {
             ctx.BeginFigure(p1, isFilled: true, isClosed: true);
-            ctx.ArcTo(p2, new Size(OuterR, OuterR), 0, isLargeArc: false, SweepDirection.Clockwise, isStroked: true, isSmoothJoin: true);
+            ctx.ArcTo(p2, new Size(OuterR, OuterR), 0, isLargeArc: isLargeArc, SweepDirection.Clockwise, isStroked: true, isSmoothJoin: true);
             ctx.LineTo(p3, isStroked: true, isSmoothJoin: true);
-            ctx.ArcTo(p4, new Size(InnerR, InnerR), 0, isLargeArc: false, SweepDirection.Counterclockwise, isStroked: true, isSmoothJoin: true);
+            ctx.ArcTo(p4, new Size(InnerR, InnerR), 0, isLargeArc: isLargeArc, SweepDirection.Counterclockwise, isStroked: true, isSmoothJoin: true);
         }
         geo.Freeze();
         return geo;
@@ -238,21 +284,17 @@ public partial class ToolWheelOverlay : UserControl
     }
 
     /// <summary>Opens the radial wheel in either Apple Liquid mode or Fullscreen GTA mode.</summary>
-    public void Open(bool isLiquidMode, Point buttonCenter, AppPage currentPage, bool holdMode, Size hostSize)
+    public void Open(bool isLiquidMode, Point buttonCenter, AppPage currentPage, bool holdMode, Size hostSize, IReadOnlyList<string>? pinnedHomeTools = null)
     {
         _isLiquidMode = isLiquidMode;
         _isHoldMode = holdMode;
         _currentPage = currentPage;
         _buttonCenter = buttonCenter;
+        _pinnedIds = pinnedHomeTools;
         _isOpen = true;
         _hoveredIndex = -1;
 
-        // Refresh localized labels in case language changed
-        foreach (var v in _visuals)
-        {
-            v.Label.Text = Loc.Get(v.Def.LabelKey);
-            v.ActiveDot.Opacity = v.Def.TargetPage == currentPage ? 1.0 : 0.0;
-        }
+        RebuildSectorsForLayer(layer: 0, animate: false);
 
         Visibility = Visibility.Visible;
 
@@ -412,10 +454,11 @@ public partial class ToolWheelOverlay : UserControl
             return;
         }
 
+        if (_activeSectors.Count == 0) return;
         var angle = Math.Atan2(dy, dx) * 180.0 / Math.PI + 90.0;
         if (angle < 0) angle += 360.0;
-        var shifted = (angle + StepDeg / 2.0) % 360.0;
-        var idx = (int)Math.Floor(shifted / StepDeg) % Sectors.Length;
+        var shifted = (angle + _stepDeg / 2.0) % 360.0;
+        var idx = (int)Math.Floor(shifted / _stepDeg) % _activeSectors.Count;
         ApplyHoverVisuals(idx);
     }
 
@@ -424,7 +467,7 @@ public partial class ToolWheelOverlay : UserControl
     /// <summary>Activates whatever sector is currently highlighted (or returns false if neutral).</summary>
     public bool CommitHoveredSelection()
     {
-        if (_hoveredIndex == -2 || (_hoveredIndex >= 0 && _hoveredIndex < Sectors.Length))
+        if (_hoveredIndex == -2 || (_hoveredIndex >= 0 && _hoveredIndex < _activeSectors.Count))
         {
             SelectIndex(_hoveredIndex);
             return true;
@@ -436,14 +479,28 @@ public partial class ToolWheelOverlay : UserControl
     {
         if (index == -2)
         {
+            if (_currentLayer == 1)
+            {
+                _isHoldMode = false;
+                RebuildSectorsForLayer(layer: 0, animate: true);
+                return;
+            }
             Close();
             PageSelected?.Invoke(this, AppPage.Devices);
             return;
         }
 
-        if (index >= 0 && index < Sectors.Length)
+        if (index >= 0 && index < _activeSectors.Count)
         {
-            var page = Sectors[index].TargetPage;
+            var sector = _activeSectors[index];
+            if (sector.IsMoreLayer)
+            {
+                _isHoldMode = false;
+                RebuildSectorsForLayer(layer: 1, animate: true);
+                return;
+            }
+
+            var page = sector.TargetPage;
             Close();
             PageSelected?.Invoke(this, page);
             return;
@@ -488,10 +545,10 @@ public partial class ToolWheelOverlay : UserControl
             }
         }
 
-        if (idx >= 0)
+        if (idx >= 0 && idx < _activeSectors.Count)
         {
-            var def = Sectors[idx];
-            var targetAngle = idx * StepDeg;
+            var def = _activeSectors[idx];
+            var targetAngle = idx * _stepDeg;
             // Shortest rotational path so arc never spins 300° backwards across 0°
             var delta = ((targetAngle - _currentArcAngle + 540.0) % 360.0) - 180.0;
             var destAngle = _currentArcAngle + delta;
@@ -503,23 +560,43 @@ public partial class ToolWheelOverlay : UserControl
             SetHubStyle(homeHovered: false);
             HubGlyph.Text = def.Glyph;
             HubTitle.Text = Loc.Get(def.LabelKey);
-            HubSub.Text = string.Format(Loc.Get("L.ToolWheel.Go"), idx + 1);
+            HubSub.Text = def.IsMoreLayer
+                ? Loc.Get("L.ToolWheel.LayerMore")
+                : string.Format(Loc.Get("L.ToolWheel.Go"), idx + 1);
         }
         else if (idx == -2)
         {
             PointerArc.BeginAnimation(OpacityProperty, new DoubleAnimation(0.0, TimeSpan.FromMilliseconds(120)));
             SetHubStyle(homeHovered: true);
-            HubGlyph.Text = "\uE80F";
-            HubTitle.Text = Loc.Get("L.ToolWheel.Home");
-            HubSub.Text = Loc.Get("L.ToolWheel.Devices");
+            if (_currentLayer == 1)
+            {
+                HubGlyph.Text = "\uE72B";
+                HubTitle.Text = Loc.Get("L.ToolWheel.LayerBack");
+                HubSub.Text = Loc.Get("L.ToolWheel.LayerPrimary");
+            }
+            else
+            {
+                HubGlyph.Text = "\uE80F";
+                HubTitle.Text = Loc.Get("L.ToolWheel.Home");
+                HubSub.Text = Loc.Get("L.ToolWheel.Devices");
+            }
         }
         else
         {
             PointerArc.BeginAnimation(OpacityProperty, new DoubleAnimation(0.0, TimeSpan.FromMilliseconds(120)));
             SetHubStyle(homeHovered: false);
-            HubGlyph.Text = "\uE80F";
-            HubTitle.Text = Loc.Get("L.ToolWheel.Home");
-            HubSub.Text = _currentPage == AppPage.Devices ? Loc.Get("L.ToolWheel.Here") : Loc.Get("L.ToolWheel.Devices");
+            if (_currentLayer == 1)
+            {
+                HubGlyph.Text = "\uE72B";
+                HubTitle.Text = Loc.Get("L.ToolWheel.LayerBack");
+                HubSub.Text = Loc.Get("L.ToolWheel.LayerPrimary");
+            }
+            else
+            {
+                HubGlyph.Text = "\uE80F";
+                HubTitle.Text = Loc.Get("L.ToolWheel.Home");
+                HubSub.Text = _currentPage == AppPage.Devices ? Loc.Get("L.ToolWheel.Here") : Loc.Get("L.ToolWheel.Devices");
+            }
         }
     }
 

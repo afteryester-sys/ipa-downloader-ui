@@ -62,6 +62,9 @@ public enum Page
 
     /// <summary>Local web server and Internet PC-to-PC data transfer hub.</summary>
     DataTransfer,
+
+    /// <summary>Custom .m4r ringtone studio (audio/video trimmer + direct iPhone sync).</summary>
+    Ringtones,
 }
 
 /// <summary>
@@ -616,6 +619,7 @@ public sealed partial class ShellViewModel : ObservableObject, INavigator
             Page.Statistics => Resolve<StatisticsViewModel>(),
             Page.MediaConverter => Resolve<MediaConverterViewModel>(),
             Page.DataTransfer => Resolve<DataTransferViewModel>(),
+            Page.Ringtones => Resolve<RingtonesViewModel>(),
             _ => CurrentViewModel,
         };
 

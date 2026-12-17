@@ -79,6 +79,9 @@
         <DataTemplate DataType="{x:Type vm:DataTransferViewModel}">
             <views:DataTransferView />
         </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:RingtonesViewModel}">
+            <views:RingtonesView />
+        </DataTemplate>
 
         <!-- Clean macOS-style menu resources -->
         <Style x:Key="MenuGroupCard" TargetType="Border">

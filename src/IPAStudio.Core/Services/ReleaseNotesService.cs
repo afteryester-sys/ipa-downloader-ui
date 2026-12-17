@@ -56,6 +56,28 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.141",
+                    date: "18.12.2026",
+                    title: "Студия рингтонов, меню «Ещё» с закреплением и двухслойное колесо инструментов",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Feature,
+                            "РИНГТОНЫ",
+                            "Редактор рингтонов из аудио и видео с прямой установкой на iPhone",
+                            "Загружайте любой аудио- или видеофайл (MP3, M4A, WAV, AAC, MP4, MOV и др.), вырезайте нужный фрагмент на интерактивной волне (Рингтон 30 сек / Звук 5 сек), добавляйте плавный старт, затухание и нормализацию, прослушивайте и сразу устанавливайте на iPhone в «Настройки → Звуки»."),
+                        new ReleaseItem(
+                            ReleaseCategory.Feature,
+                            "ИНТЕРФЕЙС",
+                            "Компактное меню «Ещё» на главном экране и закрепление инструментов",
+                            "На главной панели остаются 5 ключевых инструментов и аккуратная кнопка «Ещё» со второстепенными разделами; любой инструмент можно закрепить на главной панели или сбросить раскладку по умолчанию."),
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "НАВИГАЦИЯ",
+                            "Двухслойное колесо инструментов",
+                            "В колесе быстрого перехода (как в режиме «Из кнопки», так и «Весь экран») появился 6-й сектор «Ещё», плавно переключающий колесо на 2-й слой инструментов с возвратом через центральную кнопку."),
+                    }),
+                new ReleaseNote(
                     version: "1.8.135",
                     date: "16.12.2026",
                     title: "Восстановление приложений «с облачком» и автоматическая установка обновлений",
@@ -1690,6 +1712,28 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.141",
+                date: "12/18/2026",
+                title: "Ringtones Studio, pinnable 'More' toolbar menu & 2-layer Tool Wheel",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Feature,
+                        "RINGTONES",
+                        "Audio & video ringtone trimmer with direct iPhone install",
+                        "Drop any audio or video file (MP3, M4A, WAV, AAC, MP4, MOV, etc.), trim visually on the interactive waveform (30s Ringtone / 5s Alert), enable Fade In, Fade Out, and Volume Normalization, preview live, export .m4r, or install directly onto connected iPhones."),
+                    new ReleaseItem(
+                        ReleaseCategory.Feature,
+                        "UI",
+                        "Compact 'More' menu on Home with custom tool pinning",
+                        "The Home toolbar now highlights 5 primary tools plus a 'More' popover for secondary tools; pin any tool onto the primary bar or reset the layout anytime."),
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "NAVIGATION",
+                        "2-layer radial Tool Wheel",
+                        "Both the Liquid and Fullscreen Tool Wheels now feature a 'More' sector that morphs into a second layer of secondary tools, with a center hub button to jump back."),
+                }),
             new ReleaseNote(
                 version: "1.8.135",
                 date: "12/16/2026",

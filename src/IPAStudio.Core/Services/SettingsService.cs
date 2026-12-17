@@ -486,6 +486,12 @@ public sealed class AppSettings
     /// the release notes popup is presented once at startup with a smooth entrance animation.
     /// </summary>
     public string? LastSeenReleaseNotesVersion { get; set; }
+
+    /// <summary>
+    /// Ordered list of 5 tool IDs pinned to the primary Home toolbar and Layer 1 of the Tool Wheel.
+    /// Null/empty uses the default primary set (DirectDownload, Firmware, ICloud, MediaExport, DataTransfer).
+    /// </summary>
+    public List<string>? PinnedHomeTools { get; set; }
 }
 
 /// <summary>Loads and saves settings as JSON in the local app data folder.</summary>
