@@ -56,6 +56,18 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.145",
+                    date: "19.12.2026",
+                    title: "Исправлена активация кнопок установки и сохранения в «Рингтонах»",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "РИНГТОНЫ",
+                            "Кнопки «Установить на iPhone» и «Сохранить .m4r» активируются сразу",
+                            "Добавлено обновление состояния команд (NotifyCanExecuteChanged) при загрузке трека, смене устройства и завершении операции — больше не нужно выходить и заново заходить во вкладку."),
+                    }),
+                new ReleaseNote(
                     version: "1.8.144",
                     date: "18.12.2026",
                     title: "Плавное переключение слоёв колеса инструментов и мгновенная отмена установки рингтонов",
@@ -1768,6 +1780,18 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.145",
+                date: "12/19/2026",
+                title: "Fixed button enablement in Ringtones Studio",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "RINGTONES",
+                        "'Install to iPhone' and 'Save .m4r' now enable immediately",
+                        "Added NotifyCanExecuteChanged notifications for track loading, device selection, and install state changes so buttons update right away without leaving and re-entering the tab."),
+                }),
             new ReleaseNote(
                 version: "1.8.144",
                 date: "12/18/2026",

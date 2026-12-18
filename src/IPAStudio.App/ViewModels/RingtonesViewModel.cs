@@ -107,11 +107,17 @@ public sealed partial class RingtonesViewModel : ObservableObject, IPageAware
     [NotifyPropertyChangedFor(nameof(HasTrack))]
     [NotifyPropertyChangedFor(nameof(CanInstallToDevice))]
     [NotifyPropertyChangedFor(nameof(CanSaveM4r))]
+    [NotifyCanExecuteChangedFor(nameof(InstallToDeviceCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SaveM4rCommand))]
     private LoadedAudioTrack? _loadedTrack;
 
     public bool HasTrack => LoadedTrack is not null;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanInstallToDevice))]
+    [NotifyPropertyChangedFor(nameof(CanSaveM4r))]
+    [NotifyCanExecuteChangedFor(nameof(InstallToDeviceCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SaveM4rCommand))]
     private bool _isLoadingTrack;
 
     [ObservableProperty]
@@ -194,6 +200,7 @@ public sealed partial class RingtonesViewModel : ObservableObject, IPageAware
     [NotifyPropertyChangedFor(nameof(HasSingleDevice))]
     [NotifyPropertyChangedFor(nameof(HasMultipleDevices))]
     [NotifyPropertyChangedFor(nameof(CanInstallToDevice))]
+    [NotifyCanExecuteChangedFor(nameof(InstallToDeviceCommand))]
     [NotifyPropertyChangedFor(nameof(SelectedDeviceName))]
     [NotifyPropertyChangedFor(nameof(SelectedDeviceSubtitle))]
     [NotifyPropertyChangedFor(nameof(SelectedDeviceLinkText))]
@@ -224,6 +231,8 @@ public sealed partial class RingtonesViewModel : ObservableObject, IPageAware
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanInstallToDevice))]
     [NotifyPropertyChangedFor(nameof(CanSaveM4r))]
+    [NotifyCanExecuteChangedFor(nameof(InstallToDeviceCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SaveM4rCommand))]
     private bool _isInstalling;
 
     [ObservableProperty]
@@ -607,6 +616,8 @@ public sealed partial class RingtonesViewModel : ObservableObject, IPageAware
         OnPropertyChanged(nameof(SelectedDeviceSubtitle));
         OnPropertyChanged(nameof(SelectedDeviceLinkText));
         OnPropertyChanged(nameof(CanInstallToDevice));
+        InstallToDeviceCommand.NotifyCanExecuteChanged();
+        SaveM4rCommand.NotifyCanExecuteChanged();
     }
 
     private async Task LoadInstalledRingtonesAsync(string udid)
