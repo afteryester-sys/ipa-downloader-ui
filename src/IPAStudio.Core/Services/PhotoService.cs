@@ -532,9 +532,6 @@ public sealed class PhotoService
     /// </summary>
     private static bool RequestPhotoIndexing(string udid)
     {
-        var np = LibiMobileDevice.Instance.NotificationProxy;
-        var idevice = LibiMobileDevice.Instance.iDevice;
-
         // Posted in order: the sync-ended pair is what makes the importer run on firmware that
         // reacts at all; the others put the device into and out of the same state as a sync.
         string[] notifications =
@@ -549,36 +546,12 @@ public sealed class PhotoService
             "com.apple.itunes-mobdev.syncDidFinish",
         ];
 
-        try
+        var accepted = NativeDevice.PostNotificationsBounded(udid, notifications, timeoutMs: 2500);
+        if (!accepted && !DeviceTransport.IsNetwork(udid))
         {
-            if (NativeDevice.Open(udid, out var device) != iDeviceError.Success) return false;
-            using (device)
-            {
-                if (np.np_client_start_service(device, out var client, "IPAStudio") != NotificationProxyError.Success)
-                {
-                    AppLog.Info("photos: the device did not open the notification service");
-                    return false;
-                }
-
-                using (client)
-                {
-                    var accepted = false;
-                    foreach (var name in notifications)
-                    {
-                        var error = np.np_post_notification(client, name);
-                        if (error == NotificationProxyError.Success) accepted = true;
-                        else AppLog.Info($"photos: the device rejected {name} ({error})");
-                    }
-
-                    return accepted;
-                }
-            }
+            AppLog.Info("photos: the device did not open or accept the notification service");
         }
-        catch (Exception ex)
-        {
-            AppLog.Warn($"photos: could not ask the device to re-scan ({ex.Message})");
-            return false;
-        }
+        return accepted;
     }
 
     /// <summary>

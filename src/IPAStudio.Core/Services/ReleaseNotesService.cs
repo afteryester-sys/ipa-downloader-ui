@@ -56,6 +56,28 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.146",
+                    date: "19.12.2026",
+                    title: "Полное исправление «Быстрого переноса» (по принципу iMazing)",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "БЫСТРЫЙ ПЕРЕНОС",
+                            "Устранён вечный поиск приложений по Wi-Fi",
+                            "Вместо поштучных проверок house_arrest теперь выполняется один быстрый запрос installation_proxy (~1.5 с даже по Wi-Fi) с кэшированием на 15 с."),
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "ФАЙЛЫ",
+                            "Файлы больше не теряются в скрытой папке /Downloads",
+                            "Документы, книги, аудио, архивы и папки теперь сохраняются в Documents выбранного или лучшего приложения с UIFileSharingEnabled и сразу видны в «Файлах» на iPhone с сохранением структуры папок."),
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "ФОТО И РИНГТОНЫ",
+                            "Поддержка iCloud Photos, .m4r рингтонов и умного выбора получателя",
+                            "При включённой «Медиатеке iCloud» фото/видео автоматически дублируются в «Файлы» → IPA Studio Photos. Файлы .m4r устанавливаются напрямую в системные рингтоны. Добавлены ограничение таймаутов notification_proxy/mobilesync по Wi-Fi и отображение прогресса в кружке операций."),
+                    }),
+                new ReleaseNote(
                     version: "1.8.145",
                     date: "19.12.2026",
                     title: "Исправлена активация кнопок установки и сохранения в «Рингтонах»",
@@ -1780,6 +1802,28 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.146",
+                date: "12/19/2026",
+                title: "Overhauled Quick Transfer (iMazing-style reliability)",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "QUICK TRANSFER",
+                        "Eliminated infinite app discovery hang over Wi-Fi",
+                        "Replaced per-app house_arrest VendDocuments probes with a single fast installation_proxy browse query (~1.5s over Wi-Fi) cached for 15s."),
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "FILES",
+                        "Files are no longer dropped into invisible /Downloads",
+                        "Documents, books, audio, archives, and folders now transfer directly into a visible UIFileSharingEnabled app's Documents folder with preserved folder hierarchy."),
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "PHOTOS & RINGTONES",
+                        "Added iCloud Photos fallback, direct .m4r ringtones, and Wi-Fi safety",
+                        "Mirrors photos/videos into Files → IPA Studio Photos when iCloud Photos is enabled, installs .m4r ringtones via RingtoneService, bounds notification_proxy/mobilesync on USB and skips them on Wi-Fi, and reports live progress in the Operations circle."),
+                }),
             new ReleaseNote(
                 version: "1.8.145",
                 date: "12/19/2026",

@@ -17,6 +17,10 @@ public static class QuickTransferTests
         TestRecommendations();
         TestVCardContactCounting();
         TestQuickTransferPayloadClassification();
+        TestBrowseXmlParsing();
+        TestFolderRelativeExpansion();
+        TestForceSelectedAppAndRingtoneRouting();
+        TestGeneralContainerPriorityOverRetail();
     }
 
     public static void TestClassification()
@@ -165,6 +169,104 @@ public static class QuickTransferTests
         var noAppPayloads = QuickTransferService.ClassifyPayloads(files, userSelectedApp: null, availableApps: Array.Empty<FileSharingApp>());
         var storageMkv = noAppPayloads.First(p => p.FullPath.EndsWith("documentary.mkv", StringComparison.OrdinalIgnoreCase));
         AssertEqual(storageMkv.TargetAppDisplayName, "iPhone Storage (Downloads)", "no app mkv routes to iPhone Storage (Downloads)");
+    }
+
+    public static void TestBrowseXmlParsing()
+    {
+        const string sampleXml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+            <plist version="1.0">
+            <array>
+                <dict>
+                    <key>CFBundleIdentifier</key><string>ru.yandex.mobile.search</string>
+                    <key>CFBundleDisplayName</key><string>Яндекс Браузер</string>
+                    <key>UIFileSharingEnabled</key><true/>
+                </dict>
+                <dict>
+                    <key>CFBundleIdentifier</key><string>com.example.nosharing</string>
+                    <key>CFBundleDisplayName</key><string>No Sharing App</string>
+                    <key>UIFileSharingEnabled</key><false/>
+                </dict>
+                <dict>
+                    <key>CFBundleIdentifier</key><string>com.apple.DocumentsApp</string>
+                    <key>CFBundleDisplayName</key><string>Files</string>
+                </dict>
+                <dict>
+                    <key>CFBundleIdentifier</key><string>com.legacy.app</string>
+                    <key>CFBundleName</key><string>LegacyApp</string>
+                    <key>FileSharingEnabled</key><string>YES</string>
+                </dict>
+            </array>
+            </plist>
+            """;
+
+        var parsed = FileSharingService.ParseFileSharingAppsFromBrowseXml(sampleXml);
+        AssertEqual(parsed.Count, 2, "Browse XML extracts only UIFileSharingEnabled/FileSharingEnabled apps");
+        AssertEqual(parsed[0].BundleId, "ru.yandex.mobile.search", "Browse XML parses display name app");
+        AssertEqual(parsed[0].Name, "Яндекс Браузер", "Browse XML preserves Unicode display name");
+        AssertEqual(parsed[1].BundleId, "com.legacy.app", "Browse XML parses legacy FileSharingEnabled=YES");
+        AssertEqual(parsed[1].Name, "LegacyApp", "Browse XML falls back to CFBundleName");
+    }
+
+    public static void TestFolderRelativeExpansion()
+    {
+        var tempRoot = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "IPAStudio_QT_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var nested = System.IO.Path.Combine(tempRoot, "Docs", "2026");
+            System.IO.Directory.CreateDirectory(nested);
+            var rootFile = System.IO.Path.Combine(tempRoot, "root.txt");
+            var nestedFile = System.IO.Path.Combine(nested, "report.pdf");
+            System.IO.File.WriteAllText(rootFile, "hello");
+            System.IO.File.WriteAllText(nestedFile, "pdf");
+
+            var expanded = QuickTransferService.ExpandPathsWithRelativeFolders(new[] { tempRoot });
+            AssertEqual(expanded.Count, 2, "Folder expansion finds both files");
+
+            var rootName = System.IO.Path.GetFileName(tempRoot);
+            var rootEntry = expanded.First(e => e.FullPath == rootFile);
+            var nestedEntry = expanded.First(e => e.FullPath == nestedFile);
+
+            AssertEqual(rootEntry.RelativeSubfolder, rootName, "Root file keeps folder name");
+            AssertEqual(nestedEntry.RelativeSubfolder, $"{rootName}/Docs/2026", "Nested file keeps full relative subfolder");
+        }
+        finally
+        {
+            if (System.IO.Directory.Exists(tempRoot)) System.IO.Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    public static void TestForceSelectedAppAndRingtoneRouting()
+    {
+        var yandex = new FileSharingApp("ru.yandex.mobile.search", "Яндекс Браузер");
+        var apps = new[] { yandex };
+        var files = new[] { "photo.jpg", "tone.m4r", "app.ipa", "song.mp3" };
+
+        // Auto mode routes .m4r to ringtones, .jpg to Photos, .ipa to install, .mp3 to best File Sharing app.
+        var autoPayloads = QuickTransferService.ClassifyPayloads(files, userSelectedApp: null, availableApps: apps, forceSelectedApp: false);
+        AssertEqual(autoPayloads.First(p => p.FileName == "tone.m4r").TargetAppDisplayName, "Рингтоны iPhone", "m4r routes to Ringtones in auto mode");
+        AssertEqual(autoPayloads.First(p => p.FileName == "photo.jpg").TargetAppDisplayName, "Photos Library (iPhone)", "jpg routes to Photos in auto mode");
+        AssertEqual(autoPayloads.First(p => p.FileName == "app.ipa").TargetAppDisplayName, "Install to iPhone", "ipa routes to Install in auto mode");
+        AssertEqual(autoPayloads.First(p => p.FileName == "song.mp3").TargetAppDisplayName, "Яндекс Браузер", "mp3 routes to Yandex Browser in auto mode");
+
+        // Forced app override sends ALL non-IPA files straight into selected app.
+        var forced = QuickTransferService.ClassifyPayloads(files, userSelectedApp: yandex, availableApps: apps, forceSelectedApp: true);
+        AssertEqual(forced.First(p => p.FileName == "photo.jpg").TargetAppDisplayName, "Яндекс Браузер", "jpg forced to selected app");
+        AssertEqual(forced.First(p => p.FileName == "tone.m4r").TargetAppDisplayName, "Яндекс Браузер", "m4r forced to selected app");
+        AssertEqual(forced.First(p => p.FileName == "app.ipa").TargetAppDisplayName, "Install to iPhone", "ipa always stays Install");
+    }
+
+    public static void TestGeneralContainerPriorityOverRetail()
+    {
+        var twoGis = new FileSharingApp("ru.doublegis.grym", "2ГИС");
+        var fixPrice = new FileSharingApp("ru.fixprice.app", "Fix Price");
+        var yandex = new FileSharingApp("ru.yandex.mobile.search", "Яндекс Браузер");
+        var apps = new[] { twoGis, fixPrice, yandex };
+
+        // Even with no files dropped yet, general browser ranks above retail apps.
+        var rankedEmpty = AppRecommendationEngine.RankApps(Array.Empty<TransferPayload>(), apps);
+        AssertEqual(rankedEmpty[0].BundleId, "ru.yandex.mobile.search", "Yandex Browser ranks above 2GIS and Fix Price when empty");
     }
 
     private static void AssertEqual<T>(T actual, T expected, string testName)

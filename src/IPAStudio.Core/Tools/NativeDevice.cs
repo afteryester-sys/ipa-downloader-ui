@@ -2,6 +2,7 @@ using IPAStudio.Core.Diagnostics;
 using iMobileDevice;
 using iMobileDevice.iDevice;
 using iMobileDevice.Lockdown;
+using iMobileDevice.NotificationProxy;
 
 namespace IPAStudio.Core.Tools;
 
@@ -161,6 +162,82 @@ public static class NativeDevice
         }
         catch
         {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Posts Darwin notifications through <c>com.apple.mobile.notification_proxy</c> with strict
+    /// Wi-Fi safety and timeout bounds. Over Wi-Fi, <c>np_client_start_service</c> can hang
+    /// indefinitely inside libimobiledevice on recent iOS versions, so network devices skip it
+    /// immediately; USB devices are bounded by <paramref name="timeoutMs"/>.
+    /// </summary>
+    public static bool PostNotificationsBounded(
+        string udid,
+        IReadOnlyList<string> notifications,
+        int timeoutMs = 2500,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(udid) || notifications == null || notifications.Count == 0)
+            return false;
+
+        if (DeviceTransport.IsNetwork(udid))
+        {
+            AppLog.Debug(() => $"notification_proxy: skipped over Wi-Fi for {Short(udid)}");
+            return false;
+        }
+
+        try
+        {
+            var task = Task.Run(() =>
+            {
+                try
+                {
+                    EnsureLoaded();
+                    var np = LibiMobileDevice.Instance.NotificationProxy;
+                    if (Open(udid, out var device) != iDeviceError.Success)
+                        return false;
+
+                    using (device)
+                    {
+                        if (np.np_client_start_service(device, out var client, "IPAStudio")
+                            != NotificationProxyError.Success)
+                            return false;
+
+                        using (client)
+                        {
+                            var accepted = false;
+                            foreach (var name in notifications)
+                            {
+                                if (ct.IsCancellationRequested) break;
+                                var err = np.np_post_notification(client, name);
+                                if (err == NotificationProxyError.Success) accepted = true;
+                                else AppLog.Debug(() => $"notification_proxy: rejected {name} ({err})");
+                            }
+                            return accepted;
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    AppLog.Debug(() => $"notification_proxy: failed for {Short(udid)}: {ex.Message}");
+                    return false;
+                }
+            }, ct);
+
+            if (task.Wait(timeoutMs, ct))
+                return task.Result;
+
+            AppLog.Warn($"notification_proxy: timed out after {timeoutMs}ms for {Short(udid)}");
+            return false;
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+        catch (Exception ex)
+        {
+            AppLog.Debug(() => $"notification_proxy: wrapper error for {Short(udid)}: {ex.Message}");
             return false;
         }
     }

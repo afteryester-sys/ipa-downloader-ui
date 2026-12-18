@@ -16,7 +16,7 @@ using iMobileDevice;
 using iMobileDevice.Afc;
 using iMobileDevice.iDevice;
 using iMobileDevice.MobileSync;
-using iMobileDevice.NotificationProxy;
+using iMobileDevice.Plist;
 
 /// <summary>
 /// Core orchestrator for Quick Transfer mode (iMazing-style):
@@ -31,15 +31,88 @@ public sealed class QuickTransferService
     private readonly FileSharingService _sharing;
     private readonly PhotoService? _photos;
     private readonly AirTrafficPhotoSyncService? _airTraffic;
+    private readonly RingtoneService? _ringtones;
 
     public QuickTransferService(
         FileSharingService sharing,
         PhotoService? photos = null,
-        AirTrafficPhotoSyncService? airTraffic = null)
+        AirTrafficPhotoSyncService? airTraffic = null,
+        RingtoneService? ringtones = null)
     {
         _sharing = sharing;
         _photos = photos;
         _airTraffic = airTraffic;
+        _ringtones = ringtones;
+    }
+
+    /// <summary>
+    /// Expands dropped paths (files and folders) while preserving relative subfolder paths for
+    /// directories so folders keep their hierarchy inside an app's <c>/Documents</c> folder.
+    /// </summary>
+    public static List<(string FullPath, string? RelativeSubfolder)> ExpandPathsWithRelativeFolders(
+        IEnumerable<string> paths)
+    {
+        var result = new List<(string FullPath, string? RelativeSubfolder)>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (paths is null) return result;
+
+        foreach (var raw in paths)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) continue;
+
+            if (Directory.Exists(raw))
+            {
+                var rootDir = raw.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                var rootName = Path.GetFileName(rootDir);
+                IEnumerable<string> files;
+                try
+                {
+                    files = Directory.EnumerateFiles(rootDir, "*", SearchOption.AllDirectories);
+                }
+                catch
+                {
+                    continue;
+                }
+
+                foreach (var file in files)
+                {
+                    if (!seen.Add(file)) continue;
+                    var relDir = Path.GetDirectoryName(Path.GetRelativePath(rootDir, file));
+                    string? subfolder;
+                    if (!string.IsNullOrWhiteSpace(relDir) && relDir != ".")
+                    {
+                        subfolder = string.IsNullOrWhiteSpace(rootName)
+                            ? relDir.Replace('\\', '/')
+                            : $"{rootName}/{relDir.Replace('\\', '/')}";
+                    }
+                    else
+                    {
+                        subfolder = string.IsNullOrWhiteSpace(rootName) ? null : rootName;
+                    }
+                    result.Add((file, subfolder));
+                }
+            }
+            else if (seen.Add(raw))
+            {
+                result.Add((raw, null));
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>Returns true when the file is an iOS ringtone (<c>.m4r</c>).</summary>
+    public static bool IsRingtoneFile(string? path)
+        => !string.IsNullOrWhiteSpace(path) &&
+           string.Equals(Path.GetExtension(path), ".m4r", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Returns true when the file is an Apple Books-compatible book (<c>.epub</c> or <c>.pdf</c>).</summary>
+    public static bool IsBookFile(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return false;
+        var ext = Path.GetExtension(path);
+        return string.Equals(ext, ".epub", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(ext, ".pdf", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>
@@ -70,11 +143,14 @@ public sealed class QuickTransferService
 
     /// <summary>
     /// Classifies an expanded list of file paths into UI payloads with designated target descriptions.
+    /// When <paramref name="forceSelectedApp"/> is true and <paramref name="userSelectedApp"/> is
+    /// provided, all non-IPA files route directly into that app's Documents folder.
     /// </summary>
     public static IReadOnlyList<TransferPayload> ClassifyPayloads(
         IEnumerable<string> paths,
         FileSharingApp? userSelectedApp,
-        IReadOnlyList<FileSharingApp>? availableApps)
+        IReadOnlyList<FileSharingApp>? availableApps,
+        bool forceSelectedApp = false)
     {
         var rawList = FileClassifier.ExpandPaths(paths).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (rawList.Count == 0) return Array.Empty<TransferPayload>();
@@ -97,6 +173,14 @@ public sealed class QuickTransferService
             if (category == FileCategory.App)
             {
                 targetName = Loc.Get("L.QuickTransfer.TargetInstall");
+            }
+            else if (forceSelectedApp && userSelectedApp != null)
+            {
+                targetName = userSelectedApp.Name;
+            }
+            else if (IsRingtoneFile(path))
+            {
+                targetName = "Рингтоны iPhone";
             }
             else if (category == FileCategory.Contact)
             {
@@ -125,43 +209,87 @@ public sealed class QuickTransferService
         IReadOnlyList<string> filePaths,
         FileSharingApp? userSelectedApp,
         IProgress<QuickTransferProgress>? progress = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        bool forceSelectedApp = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(udid);
         ArgumentNullException.ThrowIfNull(filePaths);
 
-        var allPaths = FileClassifier.ExpandPaths(filePaths)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
-
-        if (allPaths.Count == 0)
+        var expandedItems = ExpandPathsWithRelativeFolders(filePaths);
+        if (expandedItems.Count == 0)
         {
             return new QuickTransferResult(0, 0, 0, Array.Empty<string>(), true);
         }
 
+        var allPaths = expandedItems.Select(x => x.FullPath).ToList();
+        var subfolderByPath = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in expandedItems)
+        {
+            subfolderByPath[item.FullPath] = item.RelativeSubfolder;
+        }
+
         var ipaFiles = allPaths.Where(p => FileClassifier.Classify(p) == FileCategory.App).ToList();
-        var contactFiles = allPaths.Where(p => FileClassifier.Classify(p) == FileCategory.Contact).ToList();
-        var cameraRollFiles = allPaths.Where(p =>
-            FileClassifier.Classify(p) != FileCategory.App &&
-            FileClassifier.Classify(p) != FileCategory.Contact &&
-            FileClassifier.IsCameraRollMedia(p)).ToList();
+        var ringtoneFiles = (!forceSelectedApp && _ringtones != null)
+            ? allPaths.Where(IsRingtoneFile).ToList()
+            : new List<string>();
+        var contactFiles = (!forceSelectedApp)
+            ? allPaths.Where(p => FileClassifier.Classify(p) == FileCategory.Contact).ToList()
+            : new List<string>();
+        var cameraRollFiles = (!forceSelectedApp)
+            ? allPaths.Where(p =>
+                FileClassifier.Classify(p) != FileCategory.App &&
+                FileClassifier.Classify(p) != FileCategory.Contact &&
+                !IsRingtoneFile(p) &&
+                FileClassifier.IsCameraRollMedia(p)).ToList()
+            : new List<string>();
 
         var appFiles = allPaths.Where(p =>
             !ipaFiles.Contains(p) &&
+            !ringtoneFiles.Contains(p) &&
             !contactFiles.Contains(p) &&
             !cameraRollFiles.Contains(p)).ToList();
+
+        // Resolve a visible UIFileSharingEnabled destination app whenever we have non-IPA payloads.
+        FileSharingApp? activeApp = userSelectedApp;
+        if (activeApp == null && (appFiles.Count > 0 || contactFiles.Count > 0 || cameraRollFiles.Count > 0))
+        {
+            try
+            {
+                var scan = await _sharing.GetAvailableAppsAsync(udid, ct).ConfigureAwait(false);
+                var payloadDesc = allPaths.Select(p => FileClassifier.Describe(p)).ToList();
+                activeApp = AppRecommendationEngine.GetBestRecommendation(payloadDesc, scan.Apps);
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex)
+            {
+                AppLog.Warn($"QuickTransfer: failed to resolve File Sharing apps: {ex.Message}");
+            }
+        }
 
         int photosCopied = 0;
         int contactsCopied = 0;
         int appFilesCopied = 0;
-
+        int ringtonesInstalled = 0;
+        bool iCloudPhotosDetected = false;
+        var destinationLocations = new List<string>();
         var totalOperations = allPaths.Count;
         var currentOp = 0;
 
-        // 1. Photos and Native Videos to Photos Library
+        static void AddUniqueLocation(List<string> list, string location)
+        {
+            if (!string.IsNullOrWhiteSpace(location) &&
+                !list.Any(x => string.Equals(x, location, StringComparison.OrdinalIgnoreCase)))
+            {
+                list.Add(location);
+            }
+        }
+
+        // 1. Photos and Native Videos to Photos Library (plus iCloud Photos fallback into Files)
         if (cameraRollFiles.Count > 0)
         {
+            iCloudPhotosDetected = HasICloudPhotosEnabled(udid);
             var photoSynced = false;
+
             if (_airTraffic != null)
             {
                 try
@@ -187,20 +315,21 @@ public sealed class QuickTransferService
                     {
                         photosCopied = syncRes.Copied;
                         photoSynced = true;
+                        AddUniqueLocation(destinationLocations, "«Фото» (альбом «IPA Studio»)");
                     }
                     else
                     {
-                        AppLog.Warn($"QuickTransfer: AirTraffic sync returned success=false ({syncRes.ErrorMessage}), falling back to direct AFC import.");
+                        AppLog.Warn($"QuickTransfer: AirTraffic sync returned success=false ({syncRes.ErrorMessage}).");
                     }
                 }
                 catch (OperationCanceledException) { throw; }
                 catch (Exception ex)
                 {
-                    AppLog.Warn($"QuickTransfer: AirTraffic photo sync failed ({ex.Message}), falling back to direct AFC import.");
+                    AppLog.Warn($"QuickTransfer: AirTraffic photo sync failed ({ex.Message}).");
                 }
             }
 
-            if (!photoSynced && _photos != null)
+            if (!photoSynced && _photos != null && !iCloudPhotosDetected)
             {
                 try
                 {
@@ -221,85 +350,192 @@ public sealed class QuickTransferService
                     });
 
                     var importRes = await _photos.ImportAsync(udid, cameraRollFiles, photoProgress, ct).ConfigureAwait(false);
-                    photosCopied = importRes.Copied;
+                    if (importRes.Copied > 0)
+                    {
+                        photosCopied = importRes.Copied;
+                        photoSynced = true;
+                        AddUniqueLocation(destinationLocations, "«Фото» (iPhone)");
+                    }
                 }
                 catch (OperationCanceledException) { throw; }
                 catch (Exception ex)
                 {
                     AppLog.Warn($"QuickTransfer: Photo import fallback failed: {ex.Message}");
-                    throw;
                 }
             }
-            else if (!photoSynced && _photos == null)
+
+            // On devices with iCloud Photos enabled, Apple ignores AirTraffic photo albums.
+            // Always mirror into a visible File Sharing app subfolder so files are immediately accessible!
+            if ((iCloudPhotosDetected || !photoSynced) && activeApp != null)
             {
-                throw new InvalidOperationException("Photo transfer service is unavailable.");
+                var mirrorCount = 0;
+                for (var i = 0; i < cameraRollFiles.Count; i++)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    var file = cameraRollFiles[i];
+                    var fileName = Path.GetFileName(file);
+                    var rel = subfolderByPath.TryGetValue(file, out var sub) && !string.IsNullOrWhiteSpace(sub)
+                        ? $"IPA Studio Photos/{sub}"
+                        : "IPA Studio Photos";
+
+                    progress?.Report(new QuickTransferProgress(
+                        fileName,
+                        currentOp + i,
+                        totalOperations,
+                        totalOperations > 0 ? (double)(currentOp + i) / totalOperations * 100.0 : 0,
+                        StatusDetail: $"Копирование в «Файлы» → {activeApp.Name}: {fileName}"));
+
+                    await _sharing.UploadAsync(udid, activeApp, file, null, ct, relativeSubfolder: rel).ConfigureAwait(false);
+                    mirrorCount++;
+                }
+                if (photosCopied == 0) photosCopied = mirrorCount;
+                AddUniqueLocation(destinationLocations, $"«Файлы» → На моём iPhone → {activeApp.Name} → IPA Studio Photos");
+                photoSynced = true;
+            }
+            else if (!photoSynced)
+            {
+                throw new InvalidOperationException(
+                    "На iPhone включена «Медиатека iCloud» или импорт в «Фото» недоступен, а приложений с доступом к «Файлам» не найдено. " +
+                    "Установите Documents, VLC или другой файловый менеджер и повторите перенос.");
             }
             currentOp += cameraRollFiles.Count;
         }
 
-        // 2. Contacts (.vcf, .vcard) to iPhone Contacts & device storage
+        // 2. Ringtones (.m4r) -> native iOS Ringtones via RingtoneService
+        if (ringtoneFiles.Count > 0 && _ringtones != null)
+        {
+            for (var i = 0; i < ringtoneFiles.Count; i++)
+            {
+                ct.ThrowIfCancellationRequested();
+                var file = ringtoneFiles[i];
+                var fileName = Path.GetFileName(file);
+                var title = Path.GetFileNameWithoutExtension(file);
+
+                progress?.Report(new QuickTransferProgress(
+                    fileName,
+                    currentOp + i,
+                    totalOperations,
+                    totalOperations > 0 ? (double)(currentOp + i) / totalOperations * 100.0 : 0,
+                    StatusDetail: $"Установка рингтона {i + 1} из {ringtoneFiles.Count}: {fileName}"));
+
+                var rtRes = await _ringtones.InstallRingtoneAsync(
+                    udid, file, title, totalTimeMs: 30_000, progress: null, ct: ct).ConfigureAwait(false);
+                if (rtRes.Success)
+                {
+                    ringtonesInstalled++;
+                    AddUniqueLocation(destinationLocations, "Настройки → Звуки и тактильные сигналы → Рингтон");
+                }
+                else if (activeApp != null)
+                {
+                    AppLog.Warn($"QuickTransfer: ringtone install failed ({rtRes.Error}), falling back to {activeApp.Name}");
+                    await _sharing.UploadAsync(udid, activeApp, file, null, ct).ConfigureAwait(false);
+                    appFilesCopied++;
+                    AddUniqueLocation(destinationLocations, $"«Файлы» → На моём iPhone → {activeApp.Name}");
+                }
+                else
+                {
+                    throw new InvalidOperationException(rtRes.Error ?? $"Не удалось установить рингтон {fileName}.");
+                }
+            }
+            currentOp += ringtoneFiles.Count;
+        }
+
+        // 3. Contacts (.vcf, .vcard) to File Sharing app (for guaranteed 1-tap import) + best-effort MobileSync
         if (contactFiles.Count > 0)
         {
-            contactsCopied = await TransferContactsAsync(udid, contactFiles, userSelectedApp, progress, currentOp, totalOperations, ct).ConfigureAwait(false);
+            contactsCopied = await TransferContactsAsync(udid, contactFiles, activeApp, progress, currentOp, totalOperations, ct).ConfigureAwait(false);
+            if (activeApp != null)
+            {
+                AddUniqueLocation(destinationLocations, $"«Файлы» → На моём iPhone → {activeApp.Name} (нажмите на .vcf для импорта)");
+            }
             currentOp += contactFiles.Count;
         }
 
-        // 3. Third-party Documents / Media to app sandbox or device storage
+        // 4. Third-party Documents / Books / Audio / Archives / Folders -> visible File Sharing app sandbox
         if (appFiles.Count > 0)
         {
-            if (userSelectedApp != null)
+            if (activeApp == null)
             {
-                for (var i = 0; i < appFiles.Count; i++)
-                {
-                    ct.ThrowIfCancellationRequested();
-                    var file = appFiles[i];
-                    var sw = Stopwatch.StartNew();
-                    long lastBytes = 0;
-                    long lastTickMs = 0;
-
-                    var fileProgress = new Progress<FileSharingProgress>(p =>
-                    {
-                        var elapsedMs = sw.ElapsedMilliseconds;
-                        var dtSeconds = (elapsedMs - lastTickMs) / 1000.0;
-                        string speedText = string.Empty;
-                        if (dtSeconds >= 0.2 || p.BytesWritten == p.TotalBytes)
-                        {
-                            var bytesDiff = p.BytesWritten - lastBytes;
-                            var speed = dtSeconds > 0 ? bytesDiff / dtSeconds : 0;
-                            speedText = FormatSpeed(speed);
-                            lastBytes = p.BytesWritten;
-                            lastTickMs = elapsedMs;
-                        }
-
-                        progress?.Report(new QuickTransferProgress(
-                            p.FileName,
-                            currentOp + i,
-                            totalOperations,
-                            p.Percent,
-                            speedText));
-                    });
-
-                    await _sharing.UploadAsync(udid, userSelectedApp, file, fileProgress, ct).ConfigureAwait(false);
-                    appFilesCopied++;
-                }
+                return new QuickTransferResult(
+                    photosCopied,
+                    contactsCopied,
+                    appFilesCopied,
+                    ipaFiles,
+                    Success: false,
+                    ErrorMessage: "На устройстве не найдено ни одного приложения с поддержкой «Общих файлов» (UIFileSharingEnabled). " +
+                                  "Установите VLC, Documents или другой файловый менеджер, чтобы файлы появились в приложении «Файлы».",
+                    RingtonesInstalled: ringtonesInstalled,
+                    DestinationLocations: destinationLocations,
+                    ICloudPhotosDetected: iCloudPhotosDetected);
             }
-            else
+
+            var stagedBooks = new List<string>();
+            for (var i = 0; i < appFiles.Count; i++)
             {
-                // Fallback: stage in /Downloads on device Media partition
-                foreach (var file in appFiles)
+                ct.ThrowIfCancellationRequested();
+                var file = appFiles[i];
+                var sw = Stopwatch.StartNew();
+                long lastBytes = 0;
+                long lastTickMs = 0;
+                var relSub = subfolderByPath.TryGetValue(file, out var sub) ? sub : null;
+
+                var fileProgress = new Progress<FileSharingProgress>(p =>
                 {
-                    ct.ThrowIfCancellationRequested();
-                    if (StageFileOnDeviceMedia(udid, file, "/Downloads"))
+                    var elapsedMs = sw.ElapsedMilliseconds;
+                    var dtSeconds = (elapsedMs - lastTickMs) / 1000.0;
+                    string speedText = string.Empty;
+                    if (dtSeconds >= 0.2 || p.BytesWritten == p.TotalBytes)
                     {
-                        appFilesCopied++;
+                        var bytesDiff = p.BytesWritten - lastBytes;
+                        var speed = dtSeconds > 0 ? bytesDiff / dtSeconds : 0;
+                        speedText = FormatSpeed(speed);
+                        lastBytes = p.BytesWritten;
+                        lastTickMs = elapsedMs;
                     }
+
+                    var overallPct = totalOperations > 0
+                        ? ((currentOp + i) * 100.0 + p.Percent) / totalOperations
+                        : p.Percent;
+
+                    progress?.Report(new QuickTransferProgress(
+                        p.FileName,
+                        currentOp + i,
+                        totalOperations,
+                        Math.Clamp(overallPct, 0, 100),
+                        speedText,
+                        StatusDetail: $"Копирование в «Файлы» → {activeApp.Name}: {p.FileName}"));
+                });
+
+                await _sharing.UploadAsync(udid, activeApp, file, fileProgress, ct, relativeSubfolder: relSub).ConfigureAwait(false);
+                appFilesCopied++;
+
+                if (IsBookFile(file))
+                {
+                    stagedBooks.Add(file);
                 }
             }
+
+            AddUniqueLocation(destinationLocations, $"«Файлы» → На моём iPhone → {activeApp.Name}");
+
+            // Best-effort Apple Books staging for .epub / .pdf
+            if (stagedBooks.Count > 0)
+            {
+                if (TryStageBooksOnDevice(udid, stagedBooks))
+                {
+                    AddUniqueLocation(destinationLocations, "«Книги» (Apple Books)");
+                }
+            }
+
             currentOp += appFiles.Count;
         }
 
         // IPAs are returned in result for execution by the queue
-        var anythingMoved = photosCopied + contactsCopied + appFilesCopied + ipaFiles.Count > 0;
+        if (ipaFiles.Count > 0)
+        {
+            AddUniqueLocation(destinationLocations, "Установка IPA на главный экран");
+        }
+
+        var anythingMoved = photosCopied + contactsCopied + appFilesCopied + ringtonesInstalled + ipaFiles.Count > 0;
         var success = totalOperations == 0 || anythingMoved;
         return new QuickTransferResult(
             photosCopied,
@@ -307,7 +543,68 @@ public sealed class QuickTransferService
             appFilesCopied,
             ipaFiles,
             success,
-            success ? null : Loc.Get("L.Photos.ImportNothingCopied"));
+            success ? null : Loc.Get("L.Photos.ImportNothingCopied"),
+            RingtonesInstalled: ringtonesInstalled,
+            DestinationLocations: destinationLocations,
+            ICloudPhotosDetected: iCloudPhotosDetected);
+    }
+
+    private static bool HasICloudPhotosEnabled(string udid)
+    {
+        try
+        {
+            NativeDevice.EnsureLoaded();
+            var afc = LibiMobileDevice.Instance.Afc;
+            if (NativeDevice.Open(udid, out var device) != iDeviceError.Success) return false;
+            using (device)
+            {
+                if (afc.afc_client_start_service(device, out var client, "IPAStudio") != AfcError.Success)
+                    return false;
+                using (client)
+                {
+                    return afc.afc_get_file_info(client, "/PhotoData/CPL/storage/store.cloudphotodb", out _) == AfcError.Success;
+                }
+            }
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static bool TryStageBooksOnDevice(string udid, IReadOnlyList<string> bookFiles)
+    {
+        try
+        {
+            NativeDevice.EnsureLoaded();
+            var afc = LibiMobileDevice.Instance.Afc;
+            if (NativeDevice.Open(udid, out var device) != iDeviceError.Success) return false;
+
+            using (device)
+            {
+                if (afc.afc_client_start_service(device, out var client, "IPAStudio") != AfcError.Success)
+                    return false;
+                using (client)
+                {
+                    afc.afc_make_directory(client, "/Books");
+                    afc.afc_make_directory(client, "/Books/Purchases");
+                    var stagedAny = false;
+                    foreach (var book in bookFiles)
+                    {
+                        if (!File.Exists(book)) continue;
+                        var fileName = Path.GetFileName(book);
+                        StageAfcFile(afc, client, book, $"/Books/Purchases/{fileName}");
+                        stagedAny = true;
+                    }
+                    return stagedAny;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn($"QuickTransfer: Apple Books staging failed: {ex.Message}");
+            return false;
+        }
     }
 
     /// <summary>
@@ -373,58 +670,77 @@ public sealed class QuickTransferService
 
     private static bool TryMobileSyncContacts(string udid)
     {
+        if (DeviceTransport.IsNetwork(udid))
+        {
+            AppLog.Debug(() => "QuickTransfer: mobilesync skipped over Wi-Fi");
+            return false;
+        }
+
         try
         {
-            NativeDevice.EnsureLoaded();
-            if (NativeDevice.Open(udid, out var device) != iDeviceError.Success)
-                return false;
-
-            using (device)
+            var task = Task.Run(() =>
             {
-                var ms = LibiMobileDevice.Instance.MobileSync;
-                if (ms == null) return false;
-
-                var err = ms.mobilesync_client_start_service(device, out var client, "IPAStudio");
-                if (err != MobileSyncError.Success || client.IsInvalid)
+                try
                 {
-                    AppLog.Info($"QuickTransfer: mobilesync service probe: {err}");
-                    return false;
-                }
+                    NativeDevice.EnsureLoaded();
+                    if (NativeDevice.Open(udid, out var device) != iDeviceError.Success)
+                        return false;
 
-                using (client)
-                {
-                    AppLog.Info("QuickTransfer: mobilesync client started for contacts");
-                    try
+                    using (device)
                     {
-                        var syncType = default(MobileSyncSyncType);
-                        ulong devVer = 0;
-                        string errDesc = string.Empty;
-                        var anchorErr = ms.mobilesync_anchors_new("0", "1", out var anchors);
-                        if (anchorErr == MobileSyncError.Success && !anchors.IsInvalid)
+                        var ms = LibiMobileDevice.Instance.MobileSync;
+                        if (ms == null) return false;
+
+                        var err = ms.mobilesync_client_start_service(device, out var client, "IPAStudio");
+                        if (err != MobileSyncError.Success || client.IsInvalid)
                         {
+                            AppLog.Info($"QuickTransfer: mobilesync service probe: {err}");
+                            return false;
+                        }
+
+                        using (client)
+                        {
+                            AppLog.Info("QuickTransfer: mobilesync client started for contacts");
                             try
                             {
-                                var dataClass = System.Text.Encoding.UTF8.GetBytes("com.apple.Contacts\0");
-                                ms.mobilesync_start(client, dataClass, anchors, 100, ref syncType, ref devVer, out errDesc);
-                                ms.mobilesync_finish(client);
+                                var syncType = default(MobileSyncSyncType);
+                                ulong devVer = 0;
+                                string errDesc = string.Empty;
+                                var anchorErr = ms.mobilesync_anchors_new("0", "1", out var anchors);
+                                if (anchorErr == MobileSyncError.Success && !anchors.IsInvalid)
+                                {
+                                    try
+                                    {
+                                        var dataClass = System.Text.Encoding.UTF8.GetBytes("com.apple.Contacts\0");
+                                        ms.mobilesync_start(client, dataClass, anchors, 100, ref syncType, ref devVer, out errDesc);
+                                        ms.mobilesync_finish(client);
+                                    }
+                                    finally
+                                    {
+                                        ms.mobilesync_anchors_free(anchors.DangerousGetHandle());
+                                    }
+                                }
                             }
-                            finally
+                            catch (Exception ex)
                             {
-                                ms.mobilesync_anchors_free(anchors.DangerousGetHandle());
+                                AppLog.Info($"QuickTransfer: mobilesync handshake detail: {ex.Message}");
                             }
+                            return true;
                         }
                     }
-                    catch (Exception ex)
-                    {
-                        AppLog.Info($"QuickTransfer: mobilesync handshake detail: {ex.Message}");
-                    }
-                    return true;
                 }
-            }
+                catch (Exception ex)
+                {
+                    AppLog.Warn($"QuickTransfer: mobilesync exception: {ex.Message}");
+                    return false;
+                }
+            });
+
+            return task.Wait(2500) && task.Result;
         }
         catch (Exception ex)
         {
-            AppLog.Warn($"QuickTransfer: mobilesync exception: {ex.Message}");
+            AppLog.Warn($"QuickTransfer: mobilesync wrapper exception: {ex.Message}");
             return false;
         }
     }
@@ -534,27 +850,7 @@ public sealed class QuickTransferService
             "com.apple.itunes-mobdev.syncDidFinish"
         ];
 
-        try
-        {
-            NativeDevice.EnsureLoaded();
-            var np = LibiMobileDevice.Instance.NotificationProxy;
-            if (NativeDevice.Open(udid, out var device) != iDeviceError.Success) return;
-
-            using (device)
-            {
-                if (np.np_client_start_service(device, out var client, "IPAStudio") != NotificationProxyError.Success)
-                    return;
-
-                using (client)
-                {
-                    foreach (var n in notifications)
-                    {
-                        np.np_post_notification(client, n);
-                    }
-                }
-            }
-        }
-        catch { }
+        NativeDevice.PostNotificationsBounded(udid, notifications, timeoutMs: 2500);
     }
 
     private static string FormatSpeed(double bytesPerSec)

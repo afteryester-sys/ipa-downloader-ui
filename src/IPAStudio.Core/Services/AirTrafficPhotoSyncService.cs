@@ -863,30 +863,7 @@ public sealed class AirTrafficPhotoSyncService
             "com.apple.itunes-mobdev.syncDidFinish",
         ];
 
-        try
-        {
-            NativeDevice.EnsureLoaded();
-            var np = LibiMobileDevice.Instance.NotificationProxy;
-            if (NativeDevice.Open(udid, out var device) != iDeviceError.Success) return;
-
-            using (device)
-            {
-                if (np.np_client_start_service(device, out var client, "IPAStudio") != NotificationProxyError.Success)
-                    return;
-
-                using (client)
-                {
-                    foreach (var n in notifications)
-                    {
-                        np.np_post_notification(client, n);
-                    }
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            AppLog.Warn($"AirTraffic: failed to post sync notifications: {ex.Message}");
-        }
+        NativeDevice.PostNotificationsBounded(udid, notifications, timeoutMs: 2500);
     }
 
     private static AfcSession OpenAfcSession(string udid)

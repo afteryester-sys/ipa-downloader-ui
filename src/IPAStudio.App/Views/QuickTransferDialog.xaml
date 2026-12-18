@@ -35,7 +35,8 @@
                 </Grid.ColumnDefinitions>
                 <StackPanel>
                     <TextBlock Text="{DynamicResource L.QuickTransfer.Destination}" Style="{StaticResource Text.Caption}" />
-                    <ComboBox x:Name="DestinationPicker" Margin="0,6,12,0" MinHeight="36"
+                    <ComboBox x:Name="DestinationPicker" Style="{StaticResource Input.ComboBox}"
+                              Margin="0,6,12,0" MinHeight="36"
                               SelectionChanged="OnDestinationChanged">
                         <ComboBox.ItemTemplate>
                             <DataTemplate>
@@ -44,7 +45,7 @@
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Text="{Binding DisplayName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Style="{StaticResource Text.Body}" />
+                                    <TextBlock Text="{Binding Label}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Style="{StaticResource Text.Body}" />
                                     <Border Grid.Column="1" Visibility="{Binding IsRecommended, Converter={StaticResource BoolToVis}}"
                                             Background="{DynamicResource Brush.AccentSoft}" CornerRadius="4" Padding="6,2" Margin="10,0,4,0">
                                         <TextBlock Text="{DynamicResource L.QuickTransfer.RecommendedTag}" FontSize="11"

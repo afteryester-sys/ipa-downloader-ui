@@ -66,7 +66,10 @@ public sealed record QuickTransferResult(
     int AppFilesCopied,
     IReadOnlyList<string> IpaFiles,
     bool Success,
-    string? ErrorMessage = null);
+    string? ErrorMessage = null,
+    int RingtonesInstalled = 0,
+    IReadOnlyList<string>? DestinationLocations = null,
+    bool ICloudPhotosDetected = false);
 
 /// <summary>
 /// Live progress reported during Quick Transfer.

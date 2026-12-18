@@ -26,6 +26,13 @@ namespace IPAStudio.App.Views;
 /// </summary>
 public partial class QuickTransferDialog : Window
 {
+    private sealed record DestinationOption(
+        string Label,
+        FileSharingApp? App,
+        bool IsRecommended,
+        string MatchReason,
+        bool IsAuto);
+
     private readonly Device _device;
     private readonly FileSharingService _sharing;
     private readonly OperationService _operations;
@@ -36,6 +43,7 @@ public partial class QuickTransferDialog : Window
     private List<string> _rawFilePaths = new();
     private IReadOnlyList<FileSharingApp> _availableApps = Array.Empty<FileSharingApp>();
     private FileSharingApp? _userSelectedApp;
+    private bool _forceSelectedApp;
     private bool _isBusy;
     private bool _isRefreshing;
     private bool _isClosed;
@@ -74,7 +82,7 @@ public partial class QuickTransferDialog : Window
             if (_isClosed) return;
             _availableApps = scan.Apps;
 
-            DestinationPicker.IsEnabled = _availableApps.Count > 0;
+            DestinationPicker.IsEnabled = true;
             RefreshState();
 
             if (_availableApps.Count == 0)
@@ -150,22 +158,36 @@ public partial class QuickTransferDialog : Window
         if (_isBusy) return;
         _rawFilePaths.Clear();
         _userSelectedApp = null;
+        _forceSelectedApp = false;
         RefreshState();
     }
 
     private void SetFiles(IEnumerable<string> paths)
     {
-        _rawFilePaths = FileClassifier.ExpandPaths(paths).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        _userSelectedApp = null; // Reset to allow smart recommendation for newly dropped set
+        _rawFilePaths = paths
+            .Where(p => !string.IsNullOrWhiteSpace(p))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        _userSelectedApp = null;
+        _forceSelectedApp = false;
         RefreshState();
     }
 
     private void OnDestinationChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_isRefreshing) return;
-        if (DestinationPicker.SelectedItem is AppMatchScore score)
+        if (DestinationPicker.SelectedItem is DestinationOption option)
         {
-            _userSelectedApp = score.App;
+            if (option.IsAuto || option.App == null)
+            {
+                _userSelectedApp = null;
+                _forceSelectedApp = false;
+            }
+            else
+            {
+                _userSelectedApp = option.App;
+                _forceSelectedApp = true;
+            }
             RefreshState();
         }
     }
@@ -177,64 +199,56 @@ public partial class QuickTransferDialog : Window
 
         try
         {
-            // Evaluate payloads preliminarily with current manual app if any
-            var preliminary = _rawFilePaths
+            var expanded = QuickTransferService.ExpandPathsWithRelativeFolders(_rawFilePaths)
+                .Select(x => x.FullPath)
+                .ToList();
+
+            var preliminary = expanded
                 .Select(p => FileClassifier.Describe(p, _userSelectedApp?.Name))
                 .ToList();
 
-            // Rank available apps by compatibility with the dropped files
             var ranked = AppRecommendationEngine.RankApps(preliminary, _availableApps);
 
-            // Determine active target app
-            FileSharingApp? activeApp = null;
-            if (_userSelectedApp != null)
+            var options = new List<DestinationOption>
             {
-                activeApp = _availableApps.FirstOrDefault(a =>
+                new("Автоматически (умный выбор по типу файла)", null, false,
+                    "Фото, рингтоны и IPA идут в системные разделы; документы, книги и аудио — в лучшее приложение «Файлы».",
+                    IsAuto: true)
+            };
+
+            foreach (var score in ranked)
+            {
+                options.Add(new DestinationOption(
+                    $"Файлы → {score.DisplayName}",
+                    score.App,
+                    score.IsRecommended,
+                    score.MatchReason,
+                    IsAuto: false));
+            }
+
+            FileSharingApp? activeApp = _forceSelectedApp && _userSelectedApp != null
+                ? _availableApps.FirstOrDefault(a =>
                     string.Equals(a.BundleId, _userSelectedApp.BundleId, StringComparison.OrdinalIgnoreCase))
-                    ?? (ranked.Count > 0 ? ranked[0].App : null);
-            }
-            else
-            {
-                activeApp = ranked.Count > 0 ? ranked[0].App : null;
-            }
+                  ?? _userSelectedApp
+                : (ranked.Count > 0 ? ranked[0].App : null);
 
-            // Build final payloads with specific target display names
-            var finalPayloads = new List<TransferPayload>();
-            foreach (var path in _rawFilePaths)
-            {
-                var category = FileClassifier.Classify(path);
-                string targetName;
-
-                if (category == FileCategory.App)
-                {
-                    targetName = Loc.Get("L.QuickTransfer.TargetInstall");
-                }
-                else if (category == FileCategory.Contact)
-                {
-                    targetName = Loc.Get("L.QuickTransfer.TargetContacts");
-                }
-                else if (FileClassifier.IsCameraRollMedia(path))
-                {
-                    targetName = Loc.Get("L.QuickTransfer.TargetPhotos");
-                }
-                else
-                {
-                    targetName = activeApp?.Name ?? Loc.Get("L.QuickTransfer.DeviceDownloads");
-                }
-
-                finalPayloads.Add(FileClassifier.Describe(path, targetName));
-            }
+            var finalPayloads = QuickTransferService.ClassifyPayloads(
+                _rawFilePaths,
+                _forceSelectedApp ? _userSelectedApp : null,
+                _availableApps,
+                forceSelectedApp: _forceSelectedApp);
 
             FilesList.ItemsSource = finalPayloads;
-            DestinationPicker.ItemsSource = ranked;
+            DestinationPicker.ItemsSource = options;
 
-            if (activeApp != null)
+            if (_forceSelectedApp && _userSelectedApp != null)
             {
-                var matchingScore = ranked.FirstOrDefault(s =>
-                    string.Equals(s.BundleId, activeApp.BundleId, StringComparison.OrdinalIgnoreCase));
-                DestinationPicker.SelectedItem = matchingScore ?? (ranked.Count > 0 ? ranked[0] : null);
+                var matchingOption = options.FirstOrDefault(o =>
+                    !o.IsAuto && o.App != null &&
+                    string.Equals(o.App.BundleId, _userSelectedApp.BundleId, StringComparison.OrdinalIgnoreCase));
+                DestinationPicker.SelectedItem = matchingOption ?? options[0];
             }
-            else if (ranked.Count > 0)
+            else
             {
                 DestinationPicker.SelectedIndex = 0;
             }
@@ -242,30 +256,36 @@ public partial class QuickTransferDialog : Window
             // Update destination hint text
             var hasOnlyCameraRoll = finalPayloads.Count > 0 && finalPayloads.All(p => FileClassifier.IsCameraRollMedia(p.FullPath));
             var hasOnlyIpa = finalPayloads.Count > 0 && finalPayloads.All(p => p.Category == FileCategory.App);
+            var hasOnlyRingtones = finalPayloads.Count > 0 && finalPayloads.All(p => QuickTransferService.IsRingtoneFile(p.FullPath));
             var hasOnlyContacts = finalPayloads.Count > 0 && finalPayloads.All(p => p.Category == FileCategory.Contact);
 
-            if (hasOnlyIpa)
+            if (_forceSelectedApp && _userSelectedApp != null)
+            {
+                DestinationHint.Text = $"Все выбранные файлы (кроме IPA) будут сохранены в «Файлы» → На моём iPhone → {_userSelectedApp.Name}.";
+            }
+            else if (hasOnlyIpa)
             {
                 DestinationHint.Text = Loc.Get("L.QuickTransfer.TargetInstall") + " — " + Loc.Get("L.QuickTransfer.Supported");
             }
-            else if (hasOnlyCameraRoll && _userSelectedApp == null)
+            else if (hasOnlyRingtones)
             {
-                DestinationHint.Text = Loc.Get("L.QuickTransfer.TargetPhotos") + " — " + Loc.Get("L.QuickTransfer.Supported");
+                DestinationHint.Text = "Рингтоны .m4r установятся прямо в Настройки → Звуки и тактильные сигналы → Рингтон.";
             }
-            else if (hasOnlyContacts && _userSelectedApp == null)
+            else if (hasOnlyCameraRoll)
             {
-                DestinationHint.Text = Loc.Get("L.QuickTransfer.TargetContacts") + " — " + Loc.Get("L.QuickTransfer.ContactImportHint");
+                DestinationHint.Text = activeApp != null
+                    ? $"Импорт в «Фото». Если на iPhone включена «Медиатека iCloud», файлы также появятся в «Файлы» → На моём iPhone → {activeApp.Name} → IPA Studio Photos."
+                    : Loc.Get("L.QuickTransfer.TargetPhotos") + " — " + Loc.Get("L.QuickTransfer.Supported");
             }
-            else if (DestinationPicker.SelectedItem is AppMatchScore selectedScore)
+            else if (hasOnlyContacts)
             {
-                if (selectedScore.IsRecommended && !string.IsNullOrWhiteSpace(selectedScore.MatchReason))
-                {
-                    DestinationHint.Text = selectedScore.MatchReason;
-                }
-                else
-                {
-                    DestinationHint.Text = Loc.Get("L.QuickTransfer.FileSharingHint");
-                }
+                DestinationHint.Text = activeApp != null
+                    ? $"Контакты .vcf сохранятся в «Файлы» → На моём iPhone → {activeApp.Name} (нажмите для импорта в 1 тап)."
+                    : Loc.Get("L.QuickTransfer.TargetContacts") + " — " + Loc.Get("L.QuickTransfer.ContactImportHint");
+            }
+            else if (activeApp != null)
+            {
+                DestinationHint.Text = $"Файлы будут записаны и проверены в «Файлы» → На моём iPhone → {activeApp.Name}.";
             }
             else if (_availableApps.Count == 0)
             {
@@ -298,33 +318,48 @@ public partial class QuickTransferDialog : Window
         ResultState.Visibility = Visibility.Collapsed;
         ProgressState.Visibility = Visibility.Visible;
 
+        var op = _operations.Start(new Operation(
+            OperationKind.Transfer,
+            ViewModels.Page.Devices,
+            "Быстрый перенос",
+            _device.Name,
+            _device,
+            cancel: () => { try { _cts.Cancel(); } catch (ObjectDisposedException) { } }));
+
         try
         {
-            var destination = _userSelectedApp ?? (DestinationPicker.SelectedItem as AppMatchScore)?.App;
+            var destination = _forceSelectedApp ? _userSelectedApp : null;
             var quickTransfer = _quickTransfer ??= new QuickTransferService(
                 _sharing,
                 _photos,
-                App.Services?.GetService(typeof(AirTrafficPhotoSyncService)) as AirTrafficPhotoSyncService);
+                App.Services?.GetService(typeof(AirTrafficPhotoSyncService)) as AirTrafficPhotoSyncService,
+                App.Services?.GetService(typeof(RingtoneService)) as RingtoneService);
 
             var transferProgress = new Progress<QuickTransferProgress>(p =>
             {
                 if (_isClosed) return;
                 ProgressBarControl.Value = p.Percent;
+                op.Progress = p.Percent;
                 var currentNum = Math.Min(p.CompletedCount + 1, Math.Max(1, p.TotalCount));
                 if (!string.IsNullOrWhiteSpace(p.StatusDetail))
                 {
                     ProgressLabel.Text = p.StatusDetail;
                     ProgressSpeedLabel.Text = p.SpeedText;
+                    op.Detail = p.StatusDetail;
                 }
                 else if (!string.IsNullOrWhiteSpace(p.SpeedText))
                 {
-                    ProgressLabel.Text = Loc.Format("L.QuickTransfer.CopyingFile", currentNum, p.TotalCount, p.CurrentFile, destination?.Name ?? Loc.Get("L.QuickTransfer.DeviceDownloads"));
+                    var line = Loc.Format("L.QuickTransfer.CopyingFile", currentNum, p.TotalCount, p.CurrentFile, destination?.Name ?? Loc.Get("L.QuickTransfer.DeviceDownloads"));
+                    ProgressLabel.Text = line;
                     ProgressSpeedLabel.Text = p.SpeedText;
+                    op.Detail = line;
                 }
                 else
                 {
-                    ProgressLabel.Text = Loc.Format("L.QuickTransfer.ImportingFile", currentNum, p.TotalCount);
+                    var line = Loc.Format("L.QuickTransfer.ImportingFile", currentNum, p.TotalCount);
+                    ProgressLabel.Text = line;
                     ProgressSpeedLabel.Text = p.CurrentFile;
+                    op.Detail = line;
                 }
             });
 
@@ -333,9 +368,15 @@ public partial class QuickTransferDialog : Window
                 _rawFilePaths,
                 destination,
                 transferProgress,
-                _cts.Token);
+                _cts.Token,
+                forceSelectedApp: _forceSelectedApp);
 
-            if (_isClosed) return;
+            if (_isClosed)
+            {
+                if (result.Success) op.Finish(OperationState.Done);
+                else op.Finish(OperationState.Failed, result.ErrorMessage);
+                return;
+            }
 
             if (result.IpaFiles.Count > 0)
             {
@@ -346,6 +387,7 @@ public partial class QuickTransferDialog : Window
 
             if (!result.Success && !string.IsNullOrWhiteSpace(result.ErrorMessage))
             {
+                op.Finish(OperationState.Failed, result.ErrorMessage);
                 ProgressBarControl.Value = 0;
                 ProgressSpeedLabel.Text = string.Empty;
                 ProgressLabel.Text = Loc.Format("L.QuickTransfer.TransferFailed", result.ErrorMessage);
@@ -354,31 +396,56 @@ public partial class QuickTransferDialog : Window
                 return;
             }
 
+            op.Finish(OperationState.Done);
             ProgressBarControl.Value = 100;
             ProgressSpeedLabel.Text = string.Empty;
-            ProgressLabel.Text = Loc.Format("L.QuickTransfer.VerifiedAllFull",
-                result.PhotosCopied,
-                result.ContactsCopied,
-                result.AppFilesCopied,
-                result.IpaFiles.Count);
+
+            var summaryParts = new List<string>();
+            if (result.PhotosCopied > 0) summaryParts.Add($"фото/видео: {result.PhotosCopied}");
+            if (result.RingtonesInstalled > 0) summaryParts.Add($"рингтонов: {result.RingtonesInstalled}");
+            if (result.ContactsCopied > 0) summaryParts.Add($"контактов: {result.ContactsCopied}");
+            if (result.AppFilesCopied > 0) summaryParts.Add($"файлов: {result.AppFilesCopied}");
+            if (result.IpaFiles.Count > 0) summaryParts.Add($"IPA в очереди: {result.IpaFiles.Count}");
+
+            var summary = summaryParts.Count > 0
+                ? $"Готово ({string.Join(", ", summaryParts)})."
+                : Loc.Format("L.QuickTransfer.VerifiedAllFull",
+                    result.PhotosCopied,
+                    result.ContactsCopied,
+                    result.AppFilesCopied,
+                    result.IpaFiles.Count);
+
+            if (result.DestinationLocations != null && result.DestinationLocations.Count > 0)
+            {
+                summary += "\n\nГде искать на iPhone:\n• " + string.Join("\n• ", result.DestinationLocations);
+            }
+            if (result.ICloudPhotosDetected && result.PhotosCopied > 0)
+            {
+                summary += "\n\nНа iPhone включена «Медиатека iCloud» — откройте файлы в приложении «Файлы» и при желании нажмите «Сохранить изображение / видео».";
+            }
+
+            ProgressLabel.Text = summary;
             CancelButton.Content = Loc.Get("L.QuickTransfer.CloseAfterError");
             CancelButton.IsEnabled = true;
 
             if (App.Services?.GetService(typeof(ViewModels.ShellViewModel)) is ViewModels.ShellViewModel shell)
             {
-                shell.ShowToast(Loc.Get("L.QuickTransfer.Title"), ProgressLabel.Text, "✓");
+                shell.ShowToast(Loc.Get("L.QuickTransfer.Title"), summaryParts.Count > 0 ? $"Готово: {string.Join(", ", summaryParts)}" : summary, "✓");
             }
         }
         catch (OperationCanceledException)
         {
+            op.Finish(OperationState.Cancelled);
             if (!_isClosed) Close();
         }
         catch (ObjectDisposedException)
         {
+            op.Finish(OperationState.Cancelled);
             if (!_isClosed) Close();
         }
         catch (Exception ex)
         {
+            op.Finish(OperationState.Failed, ex.Message);
             IPAStudio.Core.Diagnostics.AppLog.Warn($"QuickTransfer dialog error: {ex.Message}");
             if (!_isClosed)
             {

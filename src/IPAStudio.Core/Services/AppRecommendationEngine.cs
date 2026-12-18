@@ -62,7 +62,71 @@ public static class AppRecommendationEngine
             FileCategory.Document, FileCategory.Archive
         },
         ["com.unzip.app"] = new[] { FileCategory.Archive, FileCategory.Document },
+
+        // General-purpose browsers, office hubs, and messengers with File Sharing
+        ["ru.yandex.mobile.search"] = new[]
+        {
+            FileCategory.Photo, FileCategory.Video, FileCategory.Audio,
+            FileCategory.Book, FileCategory.Document, FileCategory.Archive, FileCategory.Other
+        },
+        ["com.microsoft.officemobile"] = new[]
+        {
+            FileCategory.Document, FileCategory.Book, FileCategory.Photo, FileCategory.Archive
+        },
+        ["com.google.chrome.ios"] = new[]
+        {
+            FileCategory.Document, FileCategory.Book, FileCategory.Photo,
+            FileCategory.Video, FileCategory.Audio, FileCategory.Archive
+        },
+        ["com.brave.ios.browser"] = new[]
+        {
+            FileCategory.Document, FileCategory.Book, FileCategory.Photo,
+            FileCategory.Video, FileCategory.Audio, FileCategory.Archive
+        },
+        ["org.telegram.Telegram-iOS"] = new[]
+        {
+            FileCategory.Photo, FileCategory.Video, FileCategory.Audio,
+            FileCategory.Document, FileCategory.Archive, FileCategory.Other
+        },
+        ["nya.asami.ksign"] = new[] { FileCategory.Archive, FileCategory.Other },
+        ["com.vox.vox-ios"] = new[] { FileCategory.Audio },
+        ["com.apple.mobilegarageband"] = new[] { FileCategory.Audio },
     };
+
+    private static readonly HashSet<string> PreferredContainerBundles = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "com.readdle.ReaddleDocsIPad",
+        "com.skyjos.fileexplorer",
+        "org.videolan.vlc-ios",
+        "com.firecore.infuse",
+        "ru.yandex.mobile.search",
+        "com.microsoft.officemobile",
+        "com.microsoft.Office.Powerpoint",
+        "com.microsoft.Office.Word",
+        "com.microsoft.Office.Excel",
+        "org.telegram.Telegram-iOS",
+        "com.google.chrome.ios",
+        "com.brave.ios.browser",
+        "nya.asami.ksign",
+        "com.adobe.Adobe-Reader",
+        "com.apple.iBooks",
+    };
+
+    private static int GetContainerBaselineBonus(FileSharingApp app)
+    {
+        if (PreferredContainerBundles.Contains(app.BundleId)) return 25;
+        var nameLower = (app.Name + " " + app.BundleId).ToLowerInvariant();
+        if (nameLower.Contains("document") || nameLower.Contains("files") ||
+            nameLower.Contains("readdle") || nameLower.Contains("explorer") ||
+            nameLower.Contains("browser") || nameLower.Contains("браузер") ||
+            nameLower.Contains("copilot") || nameLower.Contains("vlc") ||
+            nameLower.Contains("infuse") || nameLower.Contains("telegram") ||
+            nameLower.Contains("office") || nameLower.Contains("reader"))
+        {
+            return 25;
+        }
+        return 5;
+    }
 
     /// <summary>
     /// Ranks installed FileSharingApp instances according to their match score for the given files.
@@ -134,8 +198,8 @@ public static class AppRecommendationEngine
     {
         if (categoryCounts.Count == 0)
         {
-            // No specific file category dropped: neutral container score
-            return (10, Loc.Get("L.QuickTransfer.FileSharingHint"));
+            // No specific file category dropped: prioritize general file-friendly containers over retail apps
+            return (GetContainerBaselineBonus(app), Loc.Get("L.QuickTransfer.FileSharingHint"));
         }
 
         var totalScore = 0;
@@ -175,14 +239,8 @@ public static class AppRecommendationEngine
             totalScore += 20;
         }
 
-        // General file managers always offer good baseline compatibility (e.g. Documents by Readdle)
-        if (nameLower.Contains("document") || nameLower.Contains("files") || nameLower.Contains("readdle") || nameLower.Contains("explorer"))
-        {
-            totalScore += 10;
-        }
-
-        // Base container score for having file sharing enabled
-        totalScore += 5;
+        // General file managers / browsers / office apps offer better baseline compatibility than retail apps
+        totalScore += GetContainerBaselineBonus(app);
 
         string reason;
         if (hasExactCategorySupport || totalScore >= 100)
