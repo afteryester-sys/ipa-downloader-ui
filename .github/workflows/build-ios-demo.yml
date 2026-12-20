@@ -1,0 +1,51 @@
+name: Build iOS Demo IPA
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "ios-demo/**"
+      - ".github/workflows/build-ios-demo.yml"
+
+jobs:
+  build-ipa:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install xcodegen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: ios-demo/IPAStudioDemo
+        run: xcodegen generate
+
+      - name: Build unsigned Release app
+        working-directory: ios-demo/IPAStudioDemo
+        run: |
+          xcodebuild \
+            -project IPAStudioDemo.xcodeproj \
+            -scheme IPAStudioDemo \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            clean build
+
+      - name: Package unsigned IPA
+        working-directory: ios-demo/IPAStudioDemo
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/IPAStudioDemo.app Payload/
+          zip -r IPAStudioDemo-unsigned.ipa Payload
+          ls -lh IPAStudioDemo-unsigned.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: IPAStudioDemo-unsigned
+          path: ios-demo/IPAStudioDemo/IPAStudioDemo-unsigned.ipa
+          retention-days: 30
