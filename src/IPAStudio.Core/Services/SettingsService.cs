@@ -476,6 +476,18 @@ public sealed class AppSettings
     public bool AutoInstallUpdates { get; set; } = true;
 
     /// <summary>
+    /// Continuous app inactivity window (in minutes) required before an auto-downloaded update
+    /// is silently installed. Clamped to 1..240 minutes when evaluated.
+    /// </summary>
+    public int AutoUpdateIdleMinutes { get; set; } = 30;
+
+    /// <summary>Last selected .p12 certificate path in the custom IPA signer.</summary>
+    public string? LastSignerCertPath { get; set; }
+
+    /// <summary>Last selected .mobileprovision profile path in the custom IPA signer.</summary>
+    public string? LastSignerProvisionPath { get; set; }
+
+    /// <summary>
     /// Color mode for the Windows taskbar progress indicator: "green" (default Windows system progress) or "amber" (warm accent progress).
     /// </summary>
     public string TaskbarProgressColorMode { get; set; } = "green";

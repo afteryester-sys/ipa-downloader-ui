@@ -635,7 +635,7 @@ public sealed partial class UpdaterViewModel : ObservableObject
                 return;
             }
 
-            var eval = _activity.EvaluateAutoUpdate(_settings.Current.AutoInstallUpdates, UpdateReady);
+            var eval = _activity.EvaluateAutoUpdate(_settings.Current.AutoInstallUpdates, UpdateReady, ConfiguredIdleThreshold);
             if (eval.State == AutoUpdateGateState.ReadyToInstall)
             {
                 _autoInstallIdlePollTimer?.Stop();
@@ -659,7 +659,7 @@ public sealed partial class UpdaterViewModel : ObservableObject
         if (!_settings.Current.AutoInstallUpdates || !UpdateReady || _autoInstallCountdownTimer is not null)
             return;
 
-        var eval = _activity.EvaluateAutoUpdate(_settings.Current.AutoInstallUpdates, UpdateReady);
+        var eval = _activity.EvaluateAutoUpdate(_settings.Current.AutoInstallUpdates, UpdateReady, ConfiguredIdleThreshold);
         if (eval.State == AutoUpdateGateState.BusyWithWork)
         {
             StatusText = Str("L.Update.WaitingForIdle");
@@ -679,7 +679,7 @@ public sealed partial class UpdaterViewModel : ObservableObject
             if (!_notifiedWaitingForIdle)
             {
                 _notifiedWaitingForIdle = true;
-                AppLog.Info($"Auto-update: update ready; waiting for 30 min idle ({SmartAutoUpdatePolicy.RemainingWholeMinutes(eval.RemainingIdle)} min remaining).");
+                AppLog.Info($"Auto-update: update ready; waiting for {(int)ConfiguredIdleThreshold.TotalMinutes} min idle ({SmartAutoUpdatePolicy.RemainingWholeMinutes(eval.RemainingIdle)} min remaining).");
                 AutoInstallNotice?.Invoke(StatusText);
             }
             EnsureIdleWatcherRunning();
@@ -710,7 +710,7 @@ public sealed partial class UpdaterViewModel : ObservableObject
                 return;
             }
 
-            var liveEval = _activity.EvaluateAutoUpdate(_settings.Current.AutoInstallUpdates, UpdateReady);
+            var liveEval = _activity.EvaluateAutoUpdate(_settings.Current.AutoInstallUpdates, UpdateReady, ConfiguredIdleThreshold);
             if (liveEval.State != AutoUpdateGateState.ReadyToInstall)
             {
                 _autoInstallCountdownTimer?.Stop();
@@ -735,6 +735,9 @@ public sealed partial class UpdaterViewModel : ObservableObject
         };
         _autoInstallCountdownTimer.Start();
     }
+
+    private TimeSpan ConfiguredIdleThreshold =>
+        TimeSpan.FromMinutes(Math.Clamp(_settings.Current.AutoUpdateIdleMinutes, 1, 240));
 
     private static string FormatWaitingForInactivity(TimeSpan remaining)
     {
@@ -768,7 +771,7 @@ public sealed partial class UpdaterViewModel : ObservableObject
     private void InstallSilent()
     {
         // Final safety gate immediately before launching the silent installer.
-        var finalEval = _activity.EvaluateAutoUpdate(_settings.Current.AutoInstallUpdates, UpdateReady);
+        var finalEval = _activity.EvaluateAutoUpdate(_settings.Current.AutoInstallUpdates, UpdateReady, ConfiguredIdleThreshold);
         if (finalEval.State != AutoUpdateGateState.ReadyToInstall)
         {
             AppLog.Info($"Auto-update: final gate deferred install ({finalEval.State}, busy='{finalEval.BusyReason ?? "none"}').");

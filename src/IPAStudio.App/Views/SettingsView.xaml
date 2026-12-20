@@ -646,7 +646,29 @@
                     <TextBlock Text="{DynamicResource L.Settings.Updates.AutoInstallHint}"
                                Style="{StaticResource Text.Caption}"
                                TextWrapping="Wrap"
-                               Margin="0,0,0,12" />
+                               Margin="0,0,0,10" />
+
+                    <Grid Margin="0,0,0,12"
+                          IsEnabled="{Binding AutoInstallUpdates}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{DynamicResource L.Settings.Updates.IdleDelayLabel}"
+                                   Style="{StaticResource Text.Caption}"
+                                   VerticalAlignment="Center" Margin="0,0,12,0" />
+                        <ComboBox Grid.Column="1"
+                                  Style="{StaticResource Input.ComboBox}"
+                                  ItemsSource="{Binding AutoUpdateIdlePresets}"
+                                  SelectedItem="{Binding AutoUpdateIdleMinutes}"
+                                  Width="110" Height="32">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding StringFormat={}{0} мин}" Style="{StaticResource Text.Body}" FontSize="12.5" VerticalAlignment="Center" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                    </Grid>
 
                     <StackPanel Orientation="Horizontal">
                         <Button Content="{DynamicResource L.Update.Check}" Style="{StaticResource Button.Secondary}"

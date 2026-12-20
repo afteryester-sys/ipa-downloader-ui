@@ -1531,7 +1531,8 @@
     <sys:String x:Key="L.Settings.Updates.AutoDownload">Автоматически скачивать обновления</sys:String>
     <sys:String x:Key="L.Settings.Updates.AutoDownloadHint">Скачивать установщик в фоне при выходе новой версии. Установка по-прежнему запускается вручную.</sys:String>
     <sys:String x:Key="L.Settings.Updates.AutoInstall">Автоматическое скачивание и установка обновлений</sys:String>
-    <sys:String x:Key="L.Settings.Updates.AutoInstallHint">При выходе новой версии программа скачает обновление и установит его автоматически, только если нет активных задач и программа бездействует не менее 30 минут.</sys:String>
+    <sys:String x:Key="L.Settings.Updates.AutoInstallHint">При выходе новой версии программа скачает обновление и установит его автоматически, только если нет активных задач и истекло выбранное время неактивности.</sys:String>
+    <sys:String x:Key="L.Settings.Updates.IdleDelayLabel">Устанавливать после неактивности:</sys:String>
     <sys:String x:Key="L.Menu.AutoInstallUpdates">Автоскачивание и установка</sys:String>
     <sys:String x:Key="L.Update.AutoInstallingSoon">Обновление загружено — автоматическая установка через 5 сек…</sys:String>
     <sys:String x:Key="L.Update.AutoInstallingCountdown">Обновление загружено — установка через {0} сек…</sys:String>

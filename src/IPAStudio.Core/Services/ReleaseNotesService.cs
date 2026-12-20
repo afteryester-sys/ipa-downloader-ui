@@ -56,6 +56,28 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.148",
+                    date: "21.12.2026",
+                    title: "Подпись самописных IPA, переподпись по Wi-Fi и настройка таймера автообновлений",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Feature,
+                            "ПОДПИСЬ IPA",
+                            "Вкладка «Подпись IPA» с поддержкой .p12 и .mobileprovision (zsign)",
+                            "В инструменте FairPlay появился переключатель вкладок: теперь можно подписывать самописные .ipa своим сертификатом и профилем, видеть срок действия и совпадение UDID, скачивать zsign в 1 клик и сразу устанавливать по USB или Wi-Fi."),
+                        new ReleaseItem(
+                            ReleaseCategory.Feature,
+                            "WI-FI",
+                            "История подписанных приложений и переподпись по Wi-Fi",
+                            "Программа сохраняет подписанные приложения и позволяет переподписывать и устанавливать их заново в 1 клик при подключении iPhone по Wi-Fi."),
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "ОБНОВЛЕНИЯ",
+                            "Настройка времени неактивности перед автообновлением",
+                            "В Настройках → Обновления добавлен выбор задержки (5, 10, 15, 30, 60 или 120 минут) перед автоматической установкой скачанного обновления."),
+                    }),
+                new ReleaseNote(
                     version: "1.8.147",
                     date: "21.12.2026",
                     title: "Добавлен инструмент FairPlay (3uFPSync) в меню «Ещё»",
@@ -1819,6 +1841,28 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.148",
+                date: "12/21/2026",
+                title: "Custom IPA signing, Wi-Fi re-signing & configurable auto-update idle delay",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Feature,
+                        "IPA SIGNING",
+                        "New 'Подпись IPA' tab with .p12 + .mobileprovision (zsign)",
+                        "Sign custom/self-written IPAs directly inside the FairPlay tool with live provisioning profile parsing (expiry, team, UDID check), 1-click zsign download, and direct USB/Wi-Fi installation."),
+                    new ReleaseItem(
+                        ReleaseCategory.Feature,
+                        "WI-FI",
+                        "Signed-app history with 1-click Wi-Fi re-signing",
+                        "Remembers signed apps so you can re-sign and push updates over Wi-Fi in one click."),
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "UPDATES",
+                        "Configurable inactivity delay for auto-updates",
+                        "Added a selector in Settings → Updates (5, 10, 15, 30, 60, or 120 minutes) for how long the app must stay idle before installing a downloaded update."),
+                }),
             new ReleaseNote(
                 version: "1.8.147",
                 date: "12/21/2026",

@@ -14,6 +14,8 @@ public static class FairPlaySyncServiceTests
         TestStep3BuildAndParse();
         TestAtcPlistBuildersAndParsers();
         TestAccountFileParser();
+        TestMobileProvisionParser();
+        TestCustomAutoUpdateIdleDelay();
     }
 
     private static void TestCrc16Xmodem()
@@ -126,6 +128,66 @@ public static class FairPlaySyncServiceTests
             """;
         AssertEqual(FairPlaySyncService.ParseAuthNumbersFromAccountFile(sample), "1,2,3,4,5,7,10,14,19,32,36", "3utools.acc auth parsed");
         AssertEqual(FairPlaySyncService.ParseAuthNumbersFromAccountFile(""), null, "empty 3utools.acc returns null");
+    }
+
+    private static void TestMobileProvisionParser()
+    {
+        var futureIso = DateTimeOffset.UtcNow.AddDays(300).ToString("yyyy-MM-ddTHH:mm:ssZ");
+        var sampleCms =
+            "FAKE_CMS_HEADER_BYTES\0\x01\x02" +
+            $"""
+            <?xml version="1.0" encoding="UTF-8"?>
+            <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+            <plist version="1.0">
+            <dict>
+              <key>Name</key><string>My Dev Profile</string>
+              <key>TeamName</key><string>After Team</string>
+              <key>TeamIdentifier</key><array><string>ABCDE12345</string></array>
+              <key>ExpirationDate</key><date>{futureIso}</date>
+              <key>Entitlements</key>
+              <dict>
+                <key>application-identifier</key><string>ABCDE12345.com.after.myapp</string>
+              </dict>
+              <key>ProvisionedDevices</key>
+              <array>
+                <string>00008120-000E6C613650C01E</string>
+              </array>
+            </dict>
+            </plist>
+            """ +
+            "\0\x03FAKE_SIGNATURE";
+
+        var info = IpaSignerService.ParseMobileProvisionBytes(Encoding.UTF8.GetBytes(sampleCms));
+        AssertEqual(info != null, true, "mobileprovision parsed from CMS wrapper");
+        AssertEqual(info!.Name, "My Dev Profile", "mobileprovision Name");
+        AssertEqual(info.TeamName, "After Team", "mobileprovision TeamName");
+        AssertEqual(info.TeamIdentifier, "ABCDE12345", "mobileprovision TeamIdentifier");
+        AssertEqual(info.ApplicationIdentifier, "ABCDE12345.com.after.myapp", "mobileprovision app-id");
+        AssertEqual(info.IsExpired, false, "mobileprovision not expired");
+        AssertEqual(info.SupportsUdid("00008120-000E6C613650C01E"), true, "mobileprovision matches registered UDID");
+        AssertEqual(info.SupportsUdid("00000000-0000000000000000"), false, "mobileprovision rejects unknown UDID");
+    }
+
+    private static void TestCustomAutoUpdateIdleDelay()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var waiting = SmartAutoUpdatePolicy.Evaluate(
+            autoInstallEnabled: true,
+            updateReady: true,
+            hasActiveWork: false,
+            lastActivityUtc: now.AddMinutes(-4),
+            nowUtc: now,
+            idleThreshold: TimeSpan.FromMinutes(5));
+        AssertEqual(waiting.State, AutoUpdateGateState.WaitingForIdle, "custom 5-min idle waits at 4 min");
+
+        var ready = SmartAutoUpdatePolicy.Evaluate(
+            autoInstallEnabled: true,
+            updateReady: true,
+            hasActiveWork: false,
+            lastActivityUtc: now.AddMinutes(-5),
+            nowUtc: now,
+            idleThreshold: TimeSpan.FromMinutes(5));
+        AssertEqual(ready.State, AutoUpdateGateState.ReadyToInstall, "custom 5-min idle triggers at 5 min");
     }
 
     private static void AssertEqual<T>(T actual, T expected, string testName)

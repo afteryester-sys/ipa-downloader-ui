@@ -247,7 +247,8 @@ public sealed partial class InstallService
         CancellationToken ct = default,
         string? deviceAppleId = null,
         string? bundleId = null,
-        bool allowAccountMismatch = false)
+        bool allowAccountMismatch = false,
+        bool skipLicenseCheck = false)
     {
         if (!File.Exists(ipaPath))
             return InstallResult.Fail($"IPA file not found: {ipaPath}");
@@ -255,56 +256,63 @@ public sealed partial class InstallService
         long totalBytes = 0;
         try { totalBytes = new FileInfo(ipaPath).Length; } catch { /* size is cosmetic */ }
 
-        // ---- Phase 0: is this archive even licensed? --------------------------------
-        // An App Store IPA is FairPlay-encrypted, and the key material travels beside the
-        // bundle rather than inside it (iTunesMetadata.plist plus one SC_Info/*.sinf per
-        // encrypted binary). installd verifies only Apple's signature, which is intact
-        // either way, so an archive with no licence installs successfully and the app then
-        // dies the instant it is launched — the exact "installs fine, will not open"
-        // complaint. Reading the zip directory costs milliseconds, so it is checked before
-        // several hundred megabytes are pushed over the cable rather than after.
-        var license = IpaLicense.Inspect(ipaPath);
-        AppLog.Info($"Install licence check: {license.Describe()}");
-
-        if (license.IsDefinitelyUnlicensed)
+        if (!skipLicenseCheck)
         {
-            // Refused rather than attempted. Installing it would report success and leave an
-            // app on the home screen that cannot start, which is a worse outcome than a clear
-            // message: the user would have no way to tell that from a broken phone.
-            return InstallResult.NoLicense(
-                $"IPA has no FairPlay licence ({license.Describe()})");
-        }
+            // ---- Phase 0: is this archive even licensed? --------------------------------
+            // An App Store IPA is FairPlay-encrypted, and the key material travels beside the
+            // bundle rather than inside it (iTunesMetadata.plist plus one SC_Info/*.sinf per
+            // encrypted binary). installd verifies only Apple's signature, which is intact
+            // either way, so an archive with no licence installs successfully and the app then
+            // dies the instant it is launched — the exact "installs fine, will not open"
+            // complaint. Reading the zip directory costs milliseconds, so it is checked before
+            // several hundred megabytes are pushed over the cable rather than after.
+            var license = IpaLicense.Inspect(ipaPath);
+            AppLog.Info($"Install licence check: {license.Describe()}");
 
-        // A licence is issued to one Apple ID. An archive fetched as somebody else installs
-        // just as cleanly, and then the kernel refuses to decrypt it, the launch dies as an
-        // authentication error, and the phone spends minutes asking the store for a licence
-        // it will never be given — because it can only ask on behalf of its own account.
-        // Refused here rather than diagnosed afterwards from a log, unless allowAccountMismatch is true.
-        if (!string.IsNullOrWhiteSpace(deviceAppleId)
-            && !string.IsNullOrWhiteSpace(license.AppleId)
-            && !string.Equals(license.AppleId, deviceAppleId, StringComparison.OrdinalIgnoreCase))
-        {
-            if (allowAccountMismatch)
+            if (license.IsDefinitelyUnlicensed)
             {
-                AppLog.Info($"Installing despite account mismatch (allowed): IPA is licensed to {license.AppleId}, " +
-                            $"device is signed in as {deviceAppleId}");
+                // Refused rather than attempted. Installing it would report success and leave an
+                // app on the home screen that cannot start, which is a worse outcome than a clear
+                // message: the user would have no way to tell that from a broken phone.
+                return InstallResult.NoLicense(
+                    $"IPA has no FairPlay licence ({license.Describe()})");
             }
-            else
+
+            // A licence is issued to one Apple ID. An archive fetched as somebody else installs
+            // just as cleanly, and then the kernel refuses to decrypt it, the launch dies as an
+            // authentication error, and the phone spends minutes asking the store for a licence
+            // it will never be given — because it can only ask on behalf of its own account.
+            // Refused here rather than diagnosed afterwards from a log, unless allowAccountMismatch is true.
+            if (!string.IsNullOrWhiteSpace(deviceAppleId)
+                && !string.IsNullOrWhiteSpace(license.AppleId)
+                && !string.Equals(license.AppleId, deviceAppleId, StringComparison.OrdinalIgnoreCase))
             {
-                AppLog.Warn($"Install refused: IPA is licensed to {license.AppleId}, " +
-                            $"device is signed in as {deviceAppleId}");
-                return InstallResult.WrongAccount(license.AppleId!, deviceAppleId!);
+                if (allowAccountMismatch)
+                {
+                    AppLog.Info($"Installing despite account mismatch (allowed): IPA is licensed to {license.AppleId}, " +
+                                $"device is signed in as {deviceAppleId}");
+                }
+                else
+                {
+                    AppLog.Warn($"Install refused: IPA is licensed to {license.AppleId}, " +
+                                $"device is signed in as {deviceAppleId}");
+                    return InstallResult.WrongAccount(license.AppleId!, deviceAppleId!);
+                }
+            }
+
+            if (license.IsPartiallyLicensed)
+            {
+                // The archive has blobs but not the one the manifest names for the main
+                // executable. That should stop it launching, yet it is only logged: the previous
+                // version of this check was itself too eager, and refusing an app that turns out
+                // to run is worse than a line in the log.
+                AppLog.Warn("IPA is missing the blob its manifest names for the main binary; " +
+                            $"it may not launch: {license.Describe()}");
             }
         }
-
-        if (license.IsPartiallyLicensed)
+        else
         {
-            // The archive has blobs but not the one the manifest names for the main
-            // executable. That should stop it launching, yet it is only logged: the previous
-            // version of this check was itself too eager, and refusing an app that turns out
-            // to run is worse than a line in the log.
-            AppLog.Warn("IPA is missing the blob its manifest names for the main binary; " +
-                        $"it may not launch: {license.Describe()}");
+            AppLog.Info($"Install licence check skipped (custom signed IPA): {Path.GetFileName(ipaPath)}");
         }
 
         // Bundle gate taken first everywhere, so the same app never overlaps on one device.

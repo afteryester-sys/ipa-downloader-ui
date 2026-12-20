@@ -184,6 +184,24 @@ public sealed partial class SettingsViewModel : ObservableObject, IPageAware
     [ObservableProperty]
     private bool _autoInstallUpdates = true;
 
+    public int[] AutoUpdateIdlePresets { get; } = [5, 10, 15, 30, 60, 120];
+
+    [ObservableProperty]
+    private int _autoUpdateIdleMinutes = 30;
+
+    partial void OnAutoUpdateIdleMinutesChanged(int value)
+    {
+        var clamped = Math.Clamp(value, 1, 240);
+        if (clamped != value)
+        {
+            AutoUpdateIdleMinutes = clamped;
+            return;
+        }
+        if (_settings.Current.AutoUpdateIdleMinutes == clamped) return;
+        _settings.Current.AutoUpdateIdleMinutes = clamped;
+        _settings.Save();
+    }
+
     partial void OnAutoInstallUpdatesChanged(bool value)
     {
         if (_settings.Current.AutoInstallUpdates == value) return;
@@ -534,6 +552,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IPageAware
         _settings.Changed += (_, _) =>
         {
             AutoInstallUpdates = _settings.Current.AutoInstallUpdates;
+        AutoUpdateIdleMinutes = Math.Clamp(_settings.Current.AutoUpdateIdleMinutes, 1, 240);
             AutoDownloadUpdates = _settings.Current.AutoDownloadUpdates;
         };
     }
@@ -643,6 +662,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IPageAware
         TaskCompletionNotificationsEnabled = _settings.Current.TaskCompletionNotificationsEnabled;
         AutoDownloadUpdates = _settings.Current.AutoDownloadUpdates;
         AutoInstallUpdates = _settings.Current.AutoInstallUpdates;
+        AutoUpdateIdleMinutes = Math.Clamp(_settings.Current.AutoUpdateIdleMinutes, 1, 240);
         MaxParallelInstallsPerDevice = _settings.Current.MaxParallelInstallsPerDevice;
         AccountEmail = _auth.CurrentAccount?.Email ?? "";
         ToolsFolder = _tools.ToolsRoot;
@@ -986,6 +1006,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IPageAware
         _settings.Current.TaskCompletionNotificationsEnabled = TaskCompletionNotificationsEnabled;
         _settings.Current.AutoDownloadUpdates = AutoDownloadUpdates;
         _settings.Current.AutoInstallUpdates = AutoInstallUpdates;
+        _settings.Current.AutoUpdateIdleMinutes = Math.Clamp(AutoUpdateIdleMinutes, 1, 240);
         _settings.Current.MaxParallelInstallsPerDevice = Math.Clamp(MaxParallelInstallsPerDevice, 1, 4);
         _settings.Current.InstallMode = InstallMode;
         _settings.Current.ResumeMode = ResumeMode;
