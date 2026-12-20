@@ -56,6 +56,23 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.149",
+                    date: "21.12.2026",
+                    title: "Подпись самописных IPA через свой Apple ID и полировка интерфейса",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Feature,
+                            "ПОДПИСЬ IPA",
+                            "Режим «Apple ID (7 дней)» через plumesign",
+                            "Внутри вкладки «Подпись IPA» добавлен переключатель между своим Apple ID (plumesign с входом, поддержкой 2FA и автоскачиванием в 1 клик) и сертификатом .p12 (zsign)."),
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "ПРОИЗВОДИТЕЛЬНОСТЬ",
+                            "Убраны лаги и наведён порядок во вкладке «Подпись и FairPlay»",
+                            "Убраны бесконечные фоновые анимации и лишние повторные запросы к iPhone, кэшируются пути к plumesign/zsign, обновлён заголовок и аккуратная вёрстка карточек."),
+                    }),
+                new ReleaseNote(
                     version: "1.8.148",
                     date: "21.12.2026",
                     title: "Подпись самописных IPA, переподпись по Wi-Fi и настройка таймера автообновлений",
@@ -1841,6 +1858,23 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.149",
+                date: "12/21/2026",
+                title: "Apple ID signing mode & FairPlay/Signer UI polish",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Feature,
+                        "IPA SIGNING",
+                        "New 'Apple ID (7 days)' mode powered by plumesign",
+                        "Switch seamlessly between signing with your own Apple ID (with 1-click plumesign download and inline 2FA prompt) and .p12 + .mobileprovision certificates (zsign)."),
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "PERFORMANCE",
+                        "Removed lag and polished the FairPlay / Signer screen",
+                        "Removed infinite Storyboard loops and duplicate device queries, cached tool paths, simplified the header, and tightened card layout."),
+                }),
             new ReleaseNote(
                 version: "1.8.148",
                 date: "12/21/2026",

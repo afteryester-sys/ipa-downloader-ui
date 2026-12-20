@@ -28,6 +28,14 @@ public partial class FairPlayView : UserControl
         }
     }
 
+    private void AppleIdPasswordBox_PasswordChanged(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is FairPlayViewModel vm && sender is PasswordBox pb)
+        {
+            vm.AppleIdPasswordInput = pb.Password;
+        }
+    }
+
     private void OnFileDragOver(object sender, DragEventArgs e)
     {
         var hasFiles = e.Data.GetDataPresent(DataFormats.FileDrop);
@@ -52,11 +60,13 @@ public partial class FairPlayView : UserControl
             {
                 vm.CertPath = file;
                 vm.ActiveTabIndex = 1;
+                vm.SignModeIndex = 1;
             }
             else if (file.EndsWith(".mobileprovision", StringComparison.OrdinalIgnoreCase))
             {
                 vm.ProvisionPath = file;
                 vm.ActiveTabIndex = 1;
+                vm.SignModeIndex = 1;
             }
         }
     }

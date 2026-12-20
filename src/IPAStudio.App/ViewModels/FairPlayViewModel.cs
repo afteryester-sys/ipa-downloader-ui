@@ -64,14 +64,17 @@ public sealed class SignedAppRow
 }
 
 /// <summary>
-/// ViewModel for the FairPlay & Custom IPA Signing tool:
-///   Tab 0 — 3uTools FairPlay (AirFair) keybag sync for c1f2 / permasigned App Store IPAs.
-///   Tab 1 — Custom IPA signing (.p12 + .mobileprovision via zsign) with 1-click Wi-Fi re-signing.
+/// Unified ViewModel for FairPlay &amp; IPA Signing:
+///   Tab 0 — FairPlay (3uFPSync): 3uTools AirFair keybag sync for c1f2 / permasigned App Store IPAs.
+///   Tab 1 — Подпись IPA:
+///     • Mode 0 — Apple ID (plumesign, free 7-day or paid 1-year, with inline 2FA support).
+///     • Mode 1 — Certificate .p12 + .mobileprovision (zsign) with 1-click Wi-Fi re-signing.
 /// </summary>
 public sealed partial class FairPlayViewModel : ObservableObject, IPageAware
 {
     private readonly FairPlaySyncService _fairPlay;
     private readonly IpaSignerService _signer;
+    private readonly AppleIdSignerService _appleIdSigner;
     private readonly DeviceService _devices;
     private readonly OperationService _operations;
     private readonly SettingsService _settings;
@@ -80,6 +83,7 @@ public sealed partial class FairPlayViewModel : ObservableObject, IPageAware
     private CancellationTokenSource? _statusCts;
     private CancellationTokenSource? _syncCts;
     private CancellationTokenSource? _signCts;
+    private string? _lastStatusUdid;
 
     public ObservableCollection<Device> ConnectedDevices { get; } = new();
     public ObservableCollection<FairPlayStepItem> Steps { get; } = new();
@@ -88,6 +92,7 @@ public sealed partial class FairPlayViewModel : ObservableObject, IPageAware
     public FairPlayViewModel(
         FairPlaySyncService fairPlay,
         IpaSignerService signer,
+        AppleIdSignerService appleIdSigner,
         DeviceService devices,
         OperationService operations,
         SettingsService settings,
@@ -95,14 +100,16 @@ public sealed partial class FairPlayViewModel : ObservableObject, IPageAware
     {
         _fairPlay = fairPlay;
         _signer = signer;
+        _appleIdSigner = appleIdSigner;
         _devices = devices;
         _operations = operations;
         _settings = settings;
-        activity?.RegisterBusyProbe("fairplay", () => IsSyncing || IsSigning || IsDownloadingZsign);
+        activity?.RegisterBusyProbe("fairplay", () => IsSyncing || IsSigning || IsDownloadingZsign || IsDownloadingPlumesign || IsAppleIdLoggingIn);
 
         InitSteps();
         LoadSavedSignerPaths();
-        RefreshZsignState();
+        RefreshToolPaths(force: false);
+        RefreshSavedAppleId();
         ReloadSignedHistory();
 
         _devices.DeviceConnected += (_, _) => RunOnUi(RefreshConnectedDevices);
@@ -110,7 +117,7 @@ public sealed partial class FairPlayViewModel : ObservableObject, IPageAware
         _devices.DeviceUpdated += (_, _) => RunOnUi(RefreshConnectedDevices);
     }
 
-    // ────────────────────────── Tab Mode ──────────────────────────
+    // ────────────────────────── Navigation Tabs ──────────────────────────
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsFairPlayTab))]
@@ -125,6 +132,29 @@ public sealed partial class FairPlayViewModel : ObservableObject, IPageAware
     {
         if (int.TryParse(indexStr, out var idx) && idx is 0 or 1)
             ActiveTabIndex = idx;
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsAppleIdMode))]
+    [NotifyPropertyChangedFor(nameof(IsP12Mode))]
+    [NotifyPropertyChangedFor(nameof(CanSignOnly))]
+    [NotifyPropertyChangedFor(nameof(CanSignAndInstall))]
+    [NotifyCanExecuteChangedFor(nameof(SignOnlyCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SignAndInstallCommand))]
+    private int _signModeIndex; // 0 = Apple ID, 1 = .p12
+
+    public bool IsAppleIdMode => SignModeIndex == 0;
+    public bool IsP12Mode => SignModeIndex == 1;
+
+    [RelayCommand]
+    private void SetSignMode(string indexStr)
+    {
+        if (int.TryParse(indexStr, out var idx) && idx is 0 or 1)
+        {
+            SignModeIndex = idx;
+            SignerHasError = false;
+            SignerSucceeded = false;
+        }
     }
 
     // ────────────────────────── Device Selection ──────────────────────────
@@ -194,43 +224,17 @@ public sealed partial class FairPlayViewModel : ObservableObject, IPageAware
             ? "Повторить синхронизацию"
             : "Активировать FairPlay";
 
-    [ObservableProperty]
-    private double _progressPercent;
+    [ObservableProperty] private double _progressPercent;
+    [ObservableProperty] private string _statusMessage = "Подключите iPhone или iPad и нажмите «Активировать FairPlay».";
+    [ObservableProperty] private bool _hasError;
+    [ObservableProperty] private bool _hasCompletedSuccessfully;
+    [ObservableProperty] private string _authNumbersText = "—";
+    [ObservableProperty] private string _deviceTypeText = "—";
+    [ObservableProperty] private string _keyTypeSupportText = "—";
+    [ObservableProperty] private string _certificateSizeText = "—";
+    [ObservableProperty] private string _lastSyncTimingText = "";
 
-    [ObservableProperty]
-    private string _statusMessage = "Подключите iPhone или iPad и нажмите «Активировать FairPlay».";
-
-    [ObservableProperty]
-    private bool _hasError;
-
-    [ObservableProperty]
-    private bool _hasCompletedSuccessfully;
-
-    [ObservableProperty]
-    private string _authNumbersText = "—";
-
-    [ObservableProperty]
-    private string _deviceTypeText = "—";
-
-    [ObservableProperty]
-    private string _keyTypeSupportText = "—";
-
-    [ObservableProperty]
-    private string _certificateSizeText = "—";
-
-    [ObservableProperty]
-    private string _lastSyncTimingText = "";
-
-    // ────────────────────────── Tab 1: Custom IPA Signer & Wi-Fi Re-sign ──────────────────────────
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasZsign))]
-    private string? _zsignPath;
-
-    public bool HasZsign => !string.IsNullOrWhiteSpace(ZsignPath) && File.Exists(ZsignPath);
-
-    [ObservableProperty]
-    private bool _isDownloadingZsign;
+    // ────────────────────────── Tab 1: Shared Signer Fields ──────────────────────────
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SourceIpaDisplay))]
@@ -244,6 +248,58 @@ public sealed partial class FairPlayViewModel : ObservableObject, IPageAware
         ? "Выберите или перетащите .ipa"
         : Path.GetFileName(SourceIpaPath);
 
+    [ObservableProperty] private string _customBundleId = "";
+    [ObservableProperty] private string _customDisplayName = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSignOnly))]
+    [NotifyPropertyChangedFor(nameof(CanSignAndInstall))]
+    [NotifyCanExecuteChangedFor(nameof(SignOnlyCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SignAndInstallCommand))]
+    private bool _isSigning;
+
+    [ObservableProperty] private string _signerStatusText = "Перетащите самописный .ipa и выберите способ подписи.";
+    [ObservableProperty] private bool _signerHasError;
+    [ObservableProperty] private bool _signerSucceeded;
+
+    public bool HasSignedHistory => SignedAppsHistory.Count > 0;
+
+    // ────────────────────────── Tab 1 · Mode 0: Apple ID (plumesign) ──────────────────────────
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPlumesign))]
+    private string? _plumesignPath;
+
+    public bool HasPlumesign => !string.IsNullOrWhiteSpace(PlumesignPath) && File.Exists(PlumesignPath);
+
+    [ObservableProperty] private bool _isDownloadingPlumesign;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsAppleIdSignedIn))]
+    [NotifyPropertyChangedFor(nameof(CanSignOnly))]
+    [NotifyPropertyChangedFor(nameof(CanSignAndInstall))]
+    [NotifyCanExecuteChangedFor(nameof(SignOnlyCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SignAndInstallCommand))]
+    private string? _appleIdSignedInEmail;
+
+    public bool IsAppleIdSignedIn => !string.IsNullOrWhiteSpace(AppleIdSignedInEmail);
+
+    [ObservableProperty] private string _appleIdEmailInput = "";
+    [ObservableProperty] private string _appleIdPasswordInput = "";
+    [ObservableProperty] private string _appleIdTwoFactorCode = "";
+    [ObservableProperty] private bool _needsAppleIdTwoFactor;
+    [ObservableProperty] private bool _isAppleIdLoggingIn;
+
+    // ────────────────────────── Tab 1 · Mode 1: Certificate .p12 (zsign) ──────────────────────────
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasZsign))]
+    private string? _zsignPath;
+
+    public bool HasZsign => !string.IsNullOrWhiteSpace(ZsignPath) && File.Exists(ZsignPath);
+
+    [ObservableProperty] private bool _isDownloadingZsign;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CertFileDisplay))]
     [NotifyPropertyChangedFor(nameof(CanSignOnly))]
@@ -252,12 +308,9 @@ public sealed partial class FairPlayViewModel : ObservableObject, IPageAware
     [NotifyCanExecuteChangedFor(nameof(SignAndInstallCommand))]
     private string _certPath = "";
 
-    public string CertFileDisplay => string.IsNullOrWhiteSpace(CertPath)
-        ? "Не выбран (.p12)"
-        : Path.GetFileName(CertPath);
+    public string CertFileDisplay => string.IsNullOrWhiteSpace(CertPath) ? "Не выбран (.p12)" : Path.GetFileName(CertPath);
 
-    [ObservableProperty]
-    private string _certPassword = "";
+    [ObservableProperty] private string _certPassword = "";
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ProvisionFileDisplay))]
@@ -267,9 +320,7 @@ public sealed partial class FairPlayViewModel : ObservableObject, IPageAware
     [NotifyCanExecuteChangedFor(nameof(SignAndInstallCommand))]
     private string _provisionPath = "";
 
-    public string ProvisionFileDisplay => string.IsNullOrWhiteSpace(ProvisionPath)
-        ? "Не выбран (.mobileprovision)"
-        : Path.GetFileName(ProvisionPath);
+    public string ProvisionFileDisplay => string.IsNullOrWhiteSpace(ProvisionPath) ? "Не выбран (.mobileprovision)" : Path.GetFileName(ProvisionPath);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasProfileInfo))]
@@ -304,33 +355,16 @@ public sealed partial class FairPlayViewModel : ObservableObject, IPageAware
         }
     }
 
-    [ObservableProperty]
-    private string _customBundleId = "";
-
-    [ObservableProperty]
-    private string _customDisplayName = "";
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanSignOnly))]
-    [NotifyPropertyChangedFor(nameof(CanSignAndInstall))]
-    [NotifyCanExecuteChangedFor(nameof(SignOnlyCommand))]
-    [NotifyCanExecuteChangedFor(nameof(SignAndInstallCommand))]
-    private bool _isSigning;
-
-    [ObservableProperty]
-    private string _signerStatusText = "Выберите самописный .ipa, сертификат .p12 и профиль .mobileprovision.";
-
-    [ObservableProperty]
-    private bool _signerHasError;
-
-    [ObservableProperty]
-    private bool _signerSucceeded;
-
-    public bool CanSignOnly =>
-        !IsSigning &&
-        File.Exists(SourceIpaPath) &&
-        File.Exists(CertPath) &&
-        File.Exists(ProvisionPath);
+    public bool CanSignOnly
+    {
+        get
+        {
+            if (IsSigning || !File.Exists(SourceIpaPath)) return false;
+            return IsAppleIdMode
+                ? IsAppleIdSignedIn && HasPlumesign
+                : File.Exists(CertPath) && File.Exists(ProvisionPath);
+        }
+    }
 
     public bool CanSignAndInstall => CanSignOnly && SelectedDevice is not null;
 
@@ -338,9 +372,11 @@ public sealed partial class FairPlayViewModel : ObservableObject, IPageAware
     {
         _navigator = navigator;
         RefreshConnectedDevices();
-        RefreshZsignState();
+        RefreshToolPaths(force: false);
+        RefreshSavedAppleId();
         ReloadSignedHistory();
-        if (SelectedDevice is not null && !IsSyncing)
+
+        if (SelectedDevice is not null && !IsSyncing && _lastStatusUdid != SelectedDevice.Udid)
             _ = LoadStatusAsync(SelectedDevice.Udid);
     }
 
@@ -353,10 +389,12 @@ public sealed partial class FairPlayViewModel : ObservableObject, IPageAware
 
         if (value is not null)
         {
-            _ = LoadStatusAsync(value.Udid);
+            if (_lastStatusUdid != value.Udid)
+                _ = LoadStatusAsync(value.Udid);
         }
         else
         {
+            _lastStatusUdid = null;
             HasStatusLoaded = false;
             IsDeviceAuthorized = false;
             AuthNumbersText = "—";
@@ -401,13 +439,23 @@ public sealed partial class FairPlayViewModel : ObservableObject, IPageAware
             ProvisionPath = _settings.Current.LastSignerProvisionPath;
     }
 
-    private void RefreshZsignState() => ZsignPath = _signer.FindZsignPath();
+    private void RefreshToolPaths(bool force)
+    {
+        ZsignPath = _signer.FindZsignPath();
+        PlumesignPath = _appleIdSigner.FindPlumesignPath(forceRefresh: force);
+    }
+
+    private void RefreshSavedAppleId()
+    {
+        AppleIdSignedInEmail = _appleIdSigner.GetSavedAccountEmail();
+    }
 
     private void ReloadSignedHistory()
     {
         SignedAppsHistory.Clear();
         foreach (var rec in _signer.LoadHistory())
             SignedAppsHistory.Add(new SignedAppRow(rec));
+        OnPropertyChanged(nameof(HasSignedHistory));
     }
 
     private void RefreshConnectedDevices()
@@ -453,6 +501,7 @@ public sealed partial class FairPlayViewModel : ObservableObject, IPageAware
     private async Task RefreshStatusAsync()
     {
         if (SelectedDevice is null) return;
+        _lastStatusUdid = null;
         await LoadStatusAsync(SelectedDevice.Udid);
     }
 
@@ -461,6 +510,7 @@ public sealed partial class FairPlayViewModel : ObservableObject, IPageAware
         _statusCts?.Cancel();
         var cts = new CancellationTokenSource();
         _statusCts = cts;
+        _lastStatusUdid = udid;
 
         IsCheckingStatus = true;
         OnPropertyChanged(nameof(StatusBadgeText));
@@ -487,12 +537,12 @@ public sealed partial class FairPlayViewModel : ObservableObject, IPageAware
                 else if (status.IsAuthorized)
                 {
                     HasError = false;
-                    StatusMessage = "На устройстве уже найден профиль 3uTools FairPlay (3utools.acc). Можно повторить синхронизацию при необходимости.";
+                    StatusMessage = "На устройстве найден профиль 3uTools FairPlay (3utools.acc).";
                 }
                 else
                 {
                     HasError = false;
-                    StatusMessage = "Профиль FairPlay ещё не активирован. Нажмите «Активировать FairPlay» для синхронизации.";
+                    StatusMessage = "Профиль FairPlay ещё не активирован. Нажмите «Активировать FairPlay».";
                 }
             }
         }
@@ -577,12 +627,13 @@ public sealed partial class FairPlayViewModel : ObservableObject, IPageAware
                 if (!string.IsNullOrWhiteSpace(result.AuthNumbers))
                     AuthNumbersText = result.AuthNumbers;
                 LastSyncTimingText = $"{result.ElapsedSeconds:0.0} с · rs={result.ResponseBytes} B · sig={result.SignatureBytes} B";
-                StatusMessage = $"Устройство авторизовано за {result.ElapsedSeconds:0.0} с. Теперь можно устанавливать c1f2 / permasigned IPA без Apple ID.";
+                StatusMessage = $"Устройство авторизовано за {result.ElapsedSeconds:0.0} с.";
                 op.Finish(OperationState.Done);
 
                 if (App.Services?.GetService(typeof(ShellViewModel)) is ShellViewModel shell)
                     shell.ShowToast("FairPlay активирован", device.Name, "✓");
 
+                _lastStatusUdid = null;
                 _ = LoadStatusAsync(device.Udid);
             }
             else
@@ -619,7 +670,90 @@ public sealed partial class FairPlayViewModel : ObservableObject, IPageAware
         try { _syncCts?.Cancel(); } catch (ObjectDisposedException) { }
     }
 
-    // ────────────────────────── Custom IPA Signer Commands ──────────────────────────
+    // ────────────────────────── Apple ID Commands ──────────────────────────
+
+    [RelayCommand]
+    private async Task DownloadPlumesignAsync()
+    {
+        if (IsDownloadingPlumesign) return;
+        IsDownloadingPlumesign = true;
+        SignerHasError = false;
+        SignerStatusText = "Скачивание plumesign…";
+        try
+        {
+            var (ok, path, err) = await _appleIdSigner.DownloadPlumesignAsync(
+                new Progress<string>(msg => RunOnUi(() => SignerStatusText = msg)));
+            if (ok && path is not null)
+            {
+                PlumesignPath = path;
+                SignerStatusText = "plumesign установлен. Войдите в Apple ID.";
+            }
+            else
+            {
+                SignerHasError = true;
+                SignerStatusText = err ?? "Не удалось скачать plumesign.";
+            }
+        }
+        finally
+        {
+            IsDownloadingPlumesign = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task LoginAppleIdAsync()
+    {
+        if (IsAppleIdLoggingIn) return;
+        IsAppleIdLoggingIn = true;
+        SignerHasError = false;
+        SignerSucceeded = false;
+        try
+        {
+            var res = await _appleIdSigner.LoginAsync(
+                AppleIdEmailInput,
+                AppleIdPasswordInput,
+                NeedsAppleIdTwoFactor ? AppleIdTwoFactorCode : null,
+                new Progress<string>(msg => RunOnUi(() => SignerStatusText = msg)));
+
+            if (res.Success)
+            {
+                NeedsAppleIdTwoFactor = false;
+                AppleIdTwoFactorCode = "";
+                AppleIdPasswordInput = "";
+                RefreshSavedAppleId();
+                SignerSucceeded = true;
+                SignerStatusText = $"Вход выполнен: {AppleIdSignedInEmail}";
+            }
+            else if (res.NeedsTwoFactor)
+            {
+                NeedsAppleIdTwoFactor = true;
+                SignerHasError = false;
+                SignerStatusText = res.Error ?? "Введите 6-значный код подтверждения Apple (2FA).";
+            }
+            else
+            {
+                SignerHasError = true;
+                SignerStatusText = res.Error ?? "Не удалось войти в Apple ID.";
+            }
+        }
+        finally
+        {
+            IsAppleIdLoggingIn = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task LogoutAppleIdAsync()
+    {
+        await _appleIdSigner.LogoutAsync();
+        AppleIdSignedInEmail = null;
+        NeedsAppleIdTwoFactor = false;
+        AppleIdTwoFactorCode = "";
+        SignerHasError = false;
+        SignerStatusText = "Вы вышли из Apple ID.";
+    }
+
+    // ────────────────────────── File Picker & Signer Commands ──────────────────────────
 
     [RelayCommand]
     private void PickSourceIpa()
@@ -668,7 +802,7 @@ public sealed partial class FairPlayViewModel : ObservableObject, IPageAware
             if (ok && path is not null)
             {
                 ZsignPath = path;
-                SignerStatusText = $"zsign установлен: {path}";
+                SignerStatusText = "zsign установлен.";
             }
             else
             {
@@ -699,6 +833,7 @@ public sealed partial class FairPlayViewModel : ObservableObject, IPageAware
             return;
         }
 
+        SignModeIndex = 1;
         SourceIpaPath = row.Record.SourceIpaPath;
         if (File.Exists(row.Record.CertPath)) CertPath = row.Record.CertPath;
         if (File.Exists(row.Record.ProvisionPath)) ProvisionPath = row.Record.ProvisionPath;
@@ -728,9 +863,10 @@ public sealed partial class FairPlayViewModel : ObservableObject, IPageAware
         SignerHasError = false;
         SignerSucceeded = false;
         var targetDevice = installToDevice ? SelectedDevice : null;
+        var modeLabel = IsAppleIdMode ? "Apple ID" : "p12";
         var title = targetDevice is not null
-            ? $"Подпись и установка ({targetDevice.Name})"
-            : "Подпись IPA";
+            ? $"Подпись ({modeLabel}) → {targetDevice.Name}"
+            : $"Подпись IPA ({modeLabel})";
 
         var op = _operations.Start(new Operation(
             OperationKind.Install,
@@ -742,39 +878,74 @@ public sealed partial class FairPlayViewModel : ObservableObject, IPageAware
 
         try
         {
-            var result = await _signer.SignAndInstallAsync(
-                sourceIpaPath: SourceIpaPath,
-                p12Path: CertPath,
-                p12Password: CertPassword,
-                mobileProvisionPath: ProvisionPath,
-                customBundleId: CustomBundleId,
-                customDisplayName: CustomDisplayName,
-                targetUdid: targetDevice?.Udid,
-                status: new Progress<string>(msg => RunOnUi(() =>
-                {
-                    SignerStatusText = msg;
-                    op.Detail = msg;
-                })),
-                ct: cts.Token);
-
-            if (result.Success)
+            if (IsAppleIdMode)
             {
-                SignerSucceeded = true;
-                SignerHasError = false;
-                SignerStatusText = result.Installed
-                    ? $"Готово! Подписано и установлено на {targetDevice?.Name} ({(DeviceTransport.IsNetwork(targetDevice?.Udid ?? "") ? "Wi-Fi" : "USB")})."
-                    : $"Готово! Сохранено: {result.SignedIpaPath}";
-                op.Finish(OperationState.Done);
-                ReloadSignedHistory();
+                var res = await _appleIdSigner.SignAndInstallAsync(
+                    SourceIpaPath,
+                    targetDevice?.Udid,
+                    CustomBundleId,
+                    CustomDisplayName,
+                    new Progress<string>(msg => RunOnUi(() =>
+                    {
+                        SignerStatusText = msg;
+                        op.Detail = msg;
+                    })),
+                    cts.Token);
 
-                if (App.Services?.GetService(typeof(ShellViewModel)) is ShellViewModel shell)
-                    shell.ShowToast("Подпись IPA", result.Installed ? $"Установлено на {targetDevice?.Name}" : "IPA подписан", "✓");
+                if (res.Success)
+                {
+                    SignerSucceeded = true;
+                    SignerHasError = false;
+                    SignerStatusText = targetDevice is not null
+                        ? $"Готово! Подписано через Apple ID и установлено на {targetDevice.Name}."
+                        : $"Готово! Сохранено: {res.SignedIpaPath}";
+                    op.Finish(OperationState.Done);
+                    if (App.Services?.GetService(typeof(ShellViewModel)) is ShellViewModel shell)
+                        shell.ShowToast("Подпись IPA", targetDevice is not null ? $"Установлено на {targetDevice.Name}" : "IPA подписан", "✓");
+                }
+                else
+                {
+                    SignerHasError = true;
+                    SignerStatusText = res.Error ?? "Не удалось подписать через Apple ID.";
+                    op.Finish(cts.IsCancellationRequested ? OperationState.Cancelled : OperationState.Failed, res.Error);
+                }
             }
             else
             {
-                SignerHasError = true;
-                SignerStatusText = result.Error ?? "Не удалось подписать IPA.";
-                op.Finish(cts.IsCancellationRequested ? OperationState.Cancelled : OperationState.Failed, result.Error);
+                var result = await _signer.SignAndInstallAsync(
+                    sourceIpaPath: SourceIpaPath,
+                    p12Path: CertPath,
+                    p12Password: CertPassword,
+                    mobileProvisionPath: ProvisionPath,
+                    customBundleId: CustomBundleId,
+                    customDisplayName: CustomDisplayName,
+                    targetUdid: targetDevice?.Udid,
+                    status: new Progress<string>(msg => RunOnUi(() =>
+                    {
+                        SignerStatusText = msg;
+                        op.Detail = msg;
+                    })),
+                    ct: cts.Token);
+
+                if (result.Success)
+                {
+                    SignerSucceeded = true;
+                    SignerHasError = false;
+                    SignerStatusText = result.Installed
+                        ? $"Готово! Подписано и установлено на {targetDevice?.Name} ({(DeviceTransport.IsNetwork(targetDevice?.Udid ?? "") ? "Wi-Fi" : "USB")})."
+                        : $"Готово! Сохранено: {result.SignedIpaPath}";
+                    op.Finish(OperationState.Done);
+                    ReloadSignedHistory();
+
+                    if (App.Services?.GetService(typeof(ShellViewModel)) is ShellViewModel shell)
+                        shell.ShowToast("Подпись IPA", result.Installed ? $"Установлено на {targetDevice?.Name}" : "IPA подписан", "✓");
+                }
+                else
+                {
+                    SignerHasError = true;
+                    SignerStatusText = result.Error ?? "Не удалось подписать IPA.";
+                    op.Finish(cts.IsCancellationRequested ? OperationState.Cancelled : OperationState.Failed, result.Error);
+                }
             }
         }
         finally

@@ -123,6 +123,7 @@ public partial class App : Application
         services.AddSingleton<RingtoneAudioEngine>();
         services.AddSingleton<FairPlaySyncService>();
         services.AddSingleton<IpaSignerService>();
+        services.AddSingleton<AppleIdSignerService>();
         services.AddSingleton<ReleaseNotesService>();
 
         // The iTunes 12.6.5.3 fallback route. Shared, so the catalog and direct-download

@@ -6,38 +6,32 @@
              AllowDrop="True"
              Drop="OnFileDrop"
              DragOver="OnFileDragOver"
-             Loaded="OnLoaded">
+             Loaded="OnLoaded"
+             UseLayoutRounding="True"
+             SnapsToDevicePixels="True">
     <UserControl.Resources>
         <conv:BoolToVisibilityConverter x:Key="BoolToVis" />
         <conv:InverseBoolConverter x:Key="InverseBool" />
 
+        <!-- Lightweight single-shot enter animation (no infinite CPU-heavy storyboards) -->
         <Storyboard x:Key="PageEnterStoryboard">
             <DoubleAnimation Storyboard.TargetName="RootContent"
                              Storyboard.TargetProperty="Opacity"
-                             From="0" To="1" Duration="0:0:0.28">
+                             From="0" To="1" Duration="0:0:0.18">
                 <DoubleAnimation.EasingFunction>
                     <CubicEase EasingMode="EaseOut" />
                 </DoubleAnimation.EasingFunction>
             </DoubleAnimation>
             <DoubleAnimation Storyboard.TargetName="RootSlide"
                              Storyboard.TargetProperty="Y"
-                             From="14" To="0" Duration="0:0:0.34">
+                             From="8" To="0" Duration="0:0:0.20">
                 <DoubleAnimation.EasingFunction>
                     <CubicEase EasingMode="EaseOut" />
                 </DoubleAnimation.EasingFunction>
             </DoubleAnimation>
         </Storyboard>
 
-        <Storyboard x:Key="PulseActiveStoryboard" RepeatBehavior="Forever" AutoReverse="True">
-            <DoubleAnimation Storyboard.TargetProperty="Opacity"
-                             From="1.0" To="0.38" Duration="0:0:0.65">
-                <DoubleAnimation.EasingFunction>
-                    <SineEase EasingMode="EaseInOut" />
-                </DoubleAnimation.EasingFunction>
-            </DoubleAnimation>
-        </Storyboard>
-
-        <Style x:Key="FpTabBtn" TargetType="Button">
+        <Style x:Key="SegTabBtn" TargetType="Button">
             <Setter Property="Height" Value="30" />
             <Setter Property="Padding" Value="13,0" />
             <Setter Property="FontSize" Value="12" />
@@ -50,7 +44,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border Background="Transparent" Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
+                        <Border Background="Transparent" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                     </ControlTemplate>
@@ -58,7 +52,7 @@
             </Setter>
         </Style>
 
-        <Style x:Key="FpTabBtn.FairPlay" TargetType="Button" BasedOn="{StaticResource FpTabBtn}">
+        <Style x:Key="FpTabBtn.FairPlay" TargetType="Button" BasedOn="{StaticResource SegTabBtn}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsFairPlayTab}" Value="True">
                     <Setter Property="Foreground" Value="White" />
@@ -66,7 +60,7 @@
             </Style.Triggers>
         </Style>
 
-        <Style x:Key="FpTabBtn.Sign" TargetType="Button" BasedOn="{StaticResource FpTabBtn}">
+        <Style x:Key="FpTabBtn.Sign" TargetType="Button" BasedOn="{StaticResource SegTabBtn}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsSignTab}" Value="True">
                     <Setter Property="Foreground" Value="White" />
@@ -74,10 +68,26 @@
             </Style.Triggers>
         </Style>
 
+        <Style x:Key="SignModeBtn.AppleId" TargetType="Button" BasedOn="{StaticResource SegTabBtn}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsAppleIdMode}" Value="True">
+                    <Setter Property="Foreground" Value="White" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="SignModeBtn.P12" TargetType="Button" BasedOn="{StaticResource SegTabBtn}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsP12Mode}" Value="True">
+                    <Setter Property="Foreground" Value="White" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
         <Style x:Key="StepBadgeBorder" TargetType="Border">
-            <Setter Property="Width" Value="28" />
-            <Setter Property="Height" Value="28" />
-            <Setter Property="CornerRadius" Value="14" />
+            <Setter Property="Width" Value="26" />
+            <Setter Property="Height" Value="26" />
+            <Setter Property="CornerRadius" Value="13" />
             <Setter Property="Background" Value="{DynamicResource Brush.SurfaceHover}" />
             <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
             <Setter Property="BorderThickness" Value="1" />
@@ -132,8 +142,8 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- ===== Header with 2-tab Segmented Slider ===== -->
-        <Grid Grid.Row="0" Margin="0,0,0,20">
+        <!-- ===== Header ===== -->
+        <Grid Grid.Row="0" Margin="0,0,0,18">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -155,19 +165,14 @@
                                HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Button>
                 <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="{DynamicResource L.FairPlay.Title}" Style="{StaticResource Text.Title}" />
-                        <Border Background="{DynamicResource Brush.AccentSoft}" CornerRadius="6" Padding="7,2" Margin="10,0,0,0" VerticalAlignment="Center">
-                            <TextBlock Text="3uFPSync + zsign" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Accent}" />
-                        </Border>
-                    </StackPanel>
-                    <TextBlock Text="{DynamicResource L.FairPlay.Subtitle}"
+                    <TextBlock Text="Подпись и FairPlay" Style="{StaticResource Text.Title}" />
+                    <TextBlock Text="Синхронизация 3uTools и подпись самописных IPA"
                                Style="{StaticResource Text.Subtitle}" Margin="0,2,0,0"
                                TextTrimming="CharacterEllipsis" />
                 </StackPanel>
             </Grid>
 
-            <!-- Compact 2-mode pill slider: FairPlay / Подпись IPA -->
+            <!-- Clean 2-tab pill slider -->
             <Border Grid.Column="1" VerticalAlignment="Center"
                     Background="{DynamicResource Brush.SurfaceHover}"
                     BorderBrush="{DynamicResource Brush.Border}"
@@ -177,7 +182,7 @@
                       ctrl:SegmentedSlider.IndicatorBrush="{DynamicResource Brush.Accent}">
                     <StackPanel Orientation="Horizontal">
                         <Button Style="{StaticResource FpTabBtn.FairPlay}"
-                                Content="FairPlay (3uTools)"
+                                Content="FairPlay"
                                 Command="{Binding SetActiveTabCommand}" CommandParameter="0" />
                         <Button Style="{StaticResource FpTabBtn.Sign}"
                                 Content="Подпись IPA"
@@ -192,11 +197,11 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="1.55*" />
                 <ColumnDefinition Width="16" />
-                <ColumnDefinition Width="0.95*" MinWidth="290" MaxWidth="380" />
+                <ColumnDefinition Width="0.95*" MinWidth="280" MaxWidth="360" />
             </Grid.ColumnDefinitions>
 
             <!-- ===== LEFT COLUMN: TAB 0 (FairPlay Sync) ===== -->
-            <Border Grid.Column="0" Style="{StaticResource Card}" Padding="26"
+            <Border Grid.Column="0" Style="{StaticResource Card}" Padding="24"
                     Visibility="{Binding IsFairPlayTab, Converter={StaticResource BoolToVis}}">
                 <Grid>
                     <Grid.RowDefinitions>
@@ -206,25 +211,23 @@
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
-                    <Grid Grid.Row="0" Margin="0,0,0,20">
+                    <Grid Grid.Row="0" Margin="0,0,0,18">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-
-                        <Border Width="48" Height="48" CornerRadius="14"
+                        <Border Width="44" Height="44" CornerRadius="12"
                                 Background="{DynamicResource Brush.AccentSoft}"
                                 BorderBrush="{DynamicResource Brush.Border}"
                                 BorderThickness="1" Margin="0,0,14,0">
-                            <TextBlock Text="&#xE72E;" FontFamily="Segoe MDL2 Assets" FontSize="21"
+                            <TextBlock Text="&#xE72E;" FontFamily="Segoe MDL2 Assets" FontSize="19"
                                        Foreground="{DynamicResource Brush.Accent}"
                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
-
                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
                             <TextBlock Text="{DynamicResource L.FairPlay.HeroTitle}"
-                                       Style="{StaticResource Text.Body}" FontSize="16" FontWeight="SemiBold" />
-                            <TextBlock Text="{Binding StatusMessage}" Margin="0,3,0,0" TextWrapping="Wrap">
+                                       Style="{StaticResource Text.Body}" FontSize="15.5" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding StatusMessage}" Margin="0,2,0,0" TextWrapping="Wrap">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Caption}">
                                         <Style.Triggers>
@@ -244,7 +247,7 @@
                     <ItemsControl Grid.Row="1" ItemsSource="{Binding Steps}" VerticalAlignment="Center">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border Padding="12,10" Margin="0,0,0,8" CornerRadius="10" BorderThickness="1">
+                                <Border Padding="12,9" Margin="0,0,0,7" CornerRadius="10" BorderThickness="1">
                                     <Border.Style>
                                         <Style TargetType="Border">
                                             <Setter Property="Background" Value="{DynamicResource Brush.Background}" />
@@ -271,47 +274,29 @@
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-
                                         <Border Style="{StaticResource StepBadgeBorder}" Margin="0,0,12,0" VerticalAlignment="Center">
                                             <Grid>
-                                                <TextBlock Text="{Binding Index}" FontSize="12" FontWeight="SemiBold"
+                                                <TextBlock Text="{Binding Index}" FontSize="11.5" FontWeight="SemiBold"
                                                            Foreground="{DynamicResource Brush.TextMuted}"
                                                            HorizontalAlignment="Center" VerticalAlignment="Center"
                                                            Visibility="{Binding IsPending, Converter={StaticResource BoolToVis}}" />
-                                                <Ellipse Width="9" Height="9" Fill="{DynamicResource Brush.Accent}"
+                                                <Ellipse Width="8" Height="8" Fill="{DynamicResource Brush.Accent}"
                                                          HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                         Visibility="{Binding IsActive, Converter={StaticResource BoolToVis}}">
-                                                    <Ellipse.Style>
-                                                        <Style TargetType="Ellipse">
-                                                            <Style.Triggers>
-                                                                <DataTrigger Binding="{Binding IsActive}" Value="True">
-                                                                    <DataTrigger.EnterActions>
-                                                                        <BeginStoryboard x:Name="PulseSb" Storyboard="{StaticResource PulseActiveStoryboard}" />
-                                                                    </DataTrigger.EnterActions>
-                                                                    <DataTrigger.ExitActions>
-                                                                        <StopStoryboard BeginStoryboardName="PulseSb" />
-                                                                    </DataTrigger.ExitActions>
-                                                                </DataTrigger>
-                                                            </Style.Triggers>
-                                                        </Style>
-                                                    </Ellipse.Style>
-                                                </Ellipse>
-                                                <TextBlock Text="&#xE73E;" FontFamily="Segoe MDL2 Assets" FontSize="12"
+                                                         Visibility="{Binding IsActive, Converter={StaticResource BoolToVis}}" />
+                                                <TextBlock Text="&#xE73E;" FontFamily="Segoe MDL2 Assets" FontSize="11.5"
                                                            Foreground="#1E7B42" FontWeight="Bold"
                                                            HorizontalAlignment="Center" VerticalAlignment="Center"
                                                            Visibility="{Binding IsDone, Converter={StaticResource BoolToVis}}" />
-                                                <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="11"
+                                                <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="10.5"
                                                            Foreground="#C62828" FontWeight="Bold"
                                                            HorizontalAlignment="Center" VerticalAlignment="Center"
                                                            Visibility="{Binding IsFailed, Converter={StaticResource BoolToVis}}" />
                                             </Grid>
                                         </Border>
-
                                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding Title}" Style="{StaticResource Text.Body}" FontSize="13.5" FontWeight="SemiBold" />
+                                            <TextBlock Text="{Binding Title}" Style="{StaticResource Text.Body}" FontSize="13" FontWeight="SemiBold" />
                                             <TextBlock Text="{Binding Subtitle}" Style="{StaticResource Text.Caption}" Margin="0,1,0,0" />
                                         </StackPanel>
-
                                         <TextBlock Grid.Column="2" Text="{Binding Detail}" Style="{StaticResource Text.Caption}"
                                                    VerticalAlignment="Center" Margin="10,0,0,0" />
                                     </Grid>
@@ -320,7 +305,7 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
 
-                    <StackPanel Grid.Row="2" Margin="0,14,0,16">
+                    <StackPanel Grid.Row="2" Margin="0,12,0,14">
                         <ProgressBar Style="{StaticResource Progress.Slim}" Minimum="0" Maximum="100"
                                      Value="{Binding ProgressPercent, Mode=OneWay}" Height="6" />
                         <TextBlock Text="{Binding LastSyncTimingText}" Style="{StaticResource Text.Caption}"
@@ -339,43 +324,42 @@
                             <Button Content="{DynamicResource L.Cancel}" Style="{StaticResource Button.Ghost}"
                                     Command="{Binding CancelSyncCommand}"
                                     Visibility="{Binding IsSyncing, Converter={StaticResource BoolToVis}}"
-                                    Margin="0,0,8,0" MinWidth="92" />
+                                    Margin="0,0,8,0" MinWidth="88" />
                             <Button Content="{Binding PrimaryButtonText}" Style="{StaticResource Button.Primary}"
-                                    Command="{Binding StartSyncCommand}" MinWidth="188" Height="40" />
+                                    Command="{Binding StartSyncCommand}" MinWidth="184" Height="38" />
                         </StackPanel>
                     </Grid>
                 </Grid>
             </Border>
 
-            <!-- ===== LEFT COLUMN: TAB 1 (Custom IPA Signer & Wi-Fi Re-sign) ===== -->
-            <Border Grid.Column="0" Style="{StaticResource Card}" Padding="24"
+            <!-- ===== LEFT COLUMN: TAB 1 (Custom IPA Signer: Apple ID / .p12) ===== -->
+            <Border Grid.Column="0" Style="{StaticResource Card}" Padding="22"
                     Visibility="{Binding IsSignTab, Converter={StaticResource BoolToVis}}">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,0,4,0">
                     <StackPanel>
-                        <!-- zsign status banner when missing -->
-                        <Border Background="#FFF6E5" BorderBrush="#F2CF86" BorderThickness="1"
-                                CornerRadius="10" Padding="12,10" Margin="0,0,0,14"
-                                Visibility="{Binding HasZsign, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="Для подписи самописных IPA нужен zsign.exe (скачается автоматически)."
-                                           Style="{StaticResource Text.Caption}" Foreground="#7A5200"
-                                           TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,10,0" />
-                                <Button Grid.Column="1" Content="Скачать zsign"
-                                        Style="{StaticResource Button.Secondary}"
-                                        Command="{Binding DownloadZsignCommand}"
-                                        IsEnabled="{Binding IsDownloadingZsign, Converter={StaticResource InverseBool}}"
-                                        Height="30" Padding="12,0" />
+                        <!-- Signing mode switcher -->
+                        <Border HorizontalAlignment="Left"
+                                Background="{DynamicResource Brush.SurfaceHover}"
+                                BorderBrush="{DynamicResource Brush.Border}"
+                                BorderThickness="1" CornerRadius="9" Padding="3" Margin="0,0,0,16">
+                            <Grid ctrl:SegmentedSlider.ActiveIndex="{Binding SignModeIndex}"
+                                  ctrl:SegmentedSlider.CornerRadius="6"
+                                  ctrl:SegmentedSlider.IndicatorBrush="{DynamicResource Brush.Accent}">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Style="{StaticResource SignModeBtn.AppleId}"
+                                            Content="Apple ID (7 дней)"
+                                            Command="{Binding SetSignModeCommand}" CommandParameter="0" />
+                                    <Button Style="{StaticResource SignModeBtn.P12}"
+                                            Content="Сертификат .p12 (1 год)"
+                                            Command="{Binding SetSignModeCommand}" CommandParameter="1" />
+                                </StackPanel>
                             </Grid>
                         </Border>
 
-                        <!-- 1. Source IPA -->
-                        <TextBlock Text="Самописный IPA файл" Style="{StaticResource Text.Caption}" FontWeight="SemiBold" Margin="2,0,0,6" />
+                        <!-- Source IPA picker -->
+                        <TextBlock Text="Самописный IPA файл" Style="{StaticResource Text.Caption}" FontWeight="SemiBold" Margin="2,0,0,5" />
                         <Border Background="{DynamicResource Brush.Background}" BorderBrush="{DynamicResource Brush.Border}"
-                                BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,14">
+                                BorderThickness="1" CornerRadius="10" Padding="12,8" Margin="0,0,0,14">
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
@@ -384,90 +368,195 @@
                                 <TextBlock Text="{Binding SourceIpaDisplay}" Style="{StaticResource Text.Body}"
                                            VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
                                 <Button Grid.Column="1" Content="Выбрать .ipa" Style="{StaticResource Button.Secondary}"
-                                        Command="{Binding PickSourceIpaCommand}" Height="32" Padding="12,0" />
+                                        Command="{Binding PickSourceIpaCommand}" Height="30" Padding="12,0" />
                             </Grid>
                         </Border>
 
-                        <!-- 2. Certificate (.p12) + Password -->
-                        <Grid Margin="0,0,0,14">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="1.2*" />
-                                <ColumnDefinition Width="12" />
-                                <ColumnDefinition Width="1*" />
-                            </Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0">
-                                <TextBlock Text="Сертификат (.p12)" Style="{StaticResource Text.Caption}" FontWeight="SemiBold" Margin="2,0,0,6" />
-                                <Border Background="{DynamicResource Brush.Background}" BorderBrush="{DynamicResource Brush.Border}"
-                                        BorderThickness="1" CornerRadius="10" Padding="10,7">
-                                    <Grid>
+                        <!-- === MODE 0: Apple ID (plumesign) === -->
+                        <StackPanel Visibility="{Binding IsAppleIdMode, Converter={StaticResource BoolToVis}}">
+                            <!-- Download plumesign banner -->
+                            <Border Background="#FFF6E5" BorderBrush="#F2CF86" BorderThickness="1"
+                                    CornerRadius="10" Padding="12,9" Margin="0,0,0,12"
+                                    Visibility="{Binding HasPlumesign, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Для подписи своим Apple ID нужен plumesign (10.3 МБ, скачается один раз)."
+                                               Style="{StaticResource Text.Caption}" Foreground="#7A5200"
+                                               TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                    <Button Grid.Column="1" Content="Скачать" Style="{StaticResource Button.Secondary}"
+                                            Command="{Binding DownloadPlumesignCommand}"
+                                            IsEnabled="{Binding IsDownloadingPlumesign, Converter={StaticResource InverseBool}}"
+                                            Height="28" Padding="12,0" />
+                                </Grid>
+                            </Border>
+
+                            <!-- Signed-in Apple ID card -->
+                            <Border Background="#F3FBF6" BorderBrush="#CBEAD6" BorderThickness="1"
+                                    CornerRadius="10" Padding="12,10" Margin="0,0,0,14"
+                                    Visibility="{Binding IsAppleIdSignedIn, Converter={StaticResource BoolToVis}}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="Выполнен вход в Apple ID" Style="{StaticResource Text.Caption}" Foreground="#1E7B42" FontWeight="SemiBold" />
+                                        <TextBlock Text="{Binding AppleIdSignedInEmail}" Style="{StaticResource Text.Body}" FontSize="13" FontWeight="SemiBold" Margin="0,1,0,0" />
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Content="Выйти" Style="{StaticResource Button.Ghost}"
+                                            Command="{Binding LogoutAppleIdCommand}" Height="28" Padding="10,0" />
+                                </Grid>
+                            </Border>
+
+                            <!-- Login form (when not signed in) -->
+                            <Border Background="{DynamicResource Brush.Background}" BorderBrush="{DynamicResource Brush.Border}"
+                                    BorderThickness="1" CornerRadius="10" Padding="14,12" Margin="0,0,0,14"
+                                    Visibility="{Binding IsAppleIdSignedIn, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,10">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="1.2*" />
+                                            <ColumnDefinition Width="10" />
+                                            <ColumnDefinition Width="1*" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0">
+                                            <TextBlock Text="Apple ID (email)" Style="{StaticResource Text.Caption}" Margin="2,0,0,4" />
+                                            <TextBox Style="{StaticResource Input.TextBox}"
+                                                     Text="{Binding AppleIdEmailInput, UpdateSourceTrigger=PropertyChanged}"
+                                                     Height="34" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2">
+                                            <TextBlock Text="Пароль" Style="{StaticResource Text.Caption}" Margin="2,0,0,4" />
+                                            <PasswordBox x:Name="AppleIdPasswordBox" Height="34" Padding="10,0"
+                                                         VerticalContentAlignment="Center"
+                                                         PasswordChanged="AppleIdPasswordBox_PasswordChanged" />
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <Grid Margin="0,0,0,10" Visibility="{Binding NeedsAppleIdTwoFactor, Converter={StaticResource BoolToVis}}">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="140" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="{Binding CertFileDisplay}" Style="{StaticResource Text.Body}" FontSize="12.5"
-                                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
-                                        <Button Grid.Column="1" Content="Обзор…" Style="{StaticResource Button.Secondary}"
-                                                Command="{Binding PickCertCommand}" Height="28" Padding="10,0" FontSize="12" />
+                                        <TextBlock Text="Код подтверждения Apple (2FA с iPhone):"
+                                                   Style="{StaticResource Text.Caption}" VerticalAlignment="Center" />
+                                        <TextBox Grid.Column="1" Style="{StaticResource Input.TextBox}"
+                                                 Text="{Binding AppleIdTwoFactorCode, UpdateSourceTrigger=PropertyChanged}"
+                                                 Height="34" MaxLength="6" HorizontalContentAlignment="Center" />
                                     </Grid>
-                                </Border>
-                            </StackPanel>
-                            <StackPanel Grid.Column="2">
-                                <TextBlock Text="Пароль от .p12" Style="{StaticResource Text.Caption}" FontWeight="SemiBold" Margin="2,0,0,6" />
-                                <PasswordBox x:Name="CertPasswordBox"
-                                             Height="44" Padding="12,0"
-                                             VerticalContentAlignment="Center"
-                                             PasswordChanged="CertPasswordBox_PasswordChanged" />
-                            </StackPanel>
-                        </Grid>
 
-                        <!-- 3. Provisioning Profile (.mobileprovision) -->
-                        <TextBlock Text="Профиль (.mobileprovision)" Style="{StaticResource Text.Caption}" FontWeight="SemiBold" Margin="2,0,0,6" />
-                        <Border Background="{DynamicResource Brush.Background}" BorderBrush="{DynamicResource Brush.Border}"
-                                BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,10">
-                            <Grid>
+                                    <Grid>
+                                        <TextBlock Text="Рекомендуется использовать запасной Apple ID."
+                                                   Style="{StaticResource Text.Caption}" VerticalAlignment="Center" />
+                                        <Button Content="Войти в Apple ID" Style="{StaticResource Button.Secondary}"
+                                                HorizontalAlignment="Right" Height="32" Padding="14,0"
+                                                Command="{Binding LoginAppleIdCommand}"
+                                                IsEnabled="{Binding IsAppleIdLoggingIn, Converter={StaticResource InverseBool}}" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+
+                        <!-- === MODE 1: Certificate .p12 (zsign) === -->
+                        <StackPanel Visibility="{Binding IsP12Mode, Converter={StaticResource BoolToVis}}">
+                            <Border Background="#FFF6E5" BorderBrush="#F2CF86" BorderThickness="1"
+                                    CornerRadius="10" Padding="12,9" Margin="0,0,0,12"
+                                    Visibility="{Binding HasZsign, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Для подписи сертификатом .p12 нужен zsign.exe."
+                                               Style="{StaticResource Text.Caption}" Foreground="#7A5200"
+                                               TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                    <Button Grid.Column="1" Content="Скачать zsign" Style="{StaticResource Button.Secondary}"
+                                            Command="{Binding DownloadZsignCommand}"
+                                            IsEnabled="{Binding IsDownloadingZsign, Converter={StaticResource InverseBool}}"
+                                            Height="28" Padding="12,0" />
+                                </Grid>
+                            </Border>
+
+                            <Grid Margin="0,0,0,12">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="1.2*" />
+                                    <ColumnDefinition Width="10" />
+                                    <ColumnDefinition Width="1*" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Text="{Binding ProvisionFileDisplay}" Style="{StaticResource Text.Body}"
-                                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
-                                <Button Grid.Column="1" Content="Обзор…" Style="{StaticResource Button.Secondary}"
-                                        Command="{Binding PickProvisionCommand}" Height="32" Padding="12,0" />
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock Text="Сертификат (.p12)" Style="{StaticResource Text.Caption}" Margin="2,0,0,4" />
+                                    <Border Background="{DynamicResource Brush.Background}" BorderBrush="{DynamicResource Brush.Border}"
+                                            BorderThickness="1" CornerRadius="9" Padding="10,5">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{Binding CertFileDisplay}" Style="{StaticResource Text.Body}" FontSize="12.5"
+                                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
+                                            <Button Grid.Column="1" Content="Обзор…" Style="{StaticResource Button.Secondary}"
+                                                    Command="{Binding PickCertCommand}" Height="26" Padding="10,0" FontSize="12" />
+                                        </Grid>
+                                    </Border>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="Пароль от .p12" Style="{StaticResource Text.Caption}" Margin="2,0,0,4" />
+                                    <PasswordBox x:Name="CertPasswordBox" Height="38" Padding="10,0"
+                                                 VerticalContentAlignment="Center"
+                                                 PasswordChanged="CertPasswordBox_PasswordChanged" />
+                                </StackPanel>
                             </Grid>
-                        </Border>
 
-                        <!-- Live parsed profile info -->
-                        <Border Background="{DynamicResource Brush.SurfaceHover}" CornerRadius="8" Padding="12,8" Margin="0,0,0,14"
-                                Visibility="{Binding HasProfileInfo, Converter={StaticResource BoolToVis}}">
-                            <StackPanel>
-                                <TextBlock Text="{Binding ProfileSummaryText}" Style="{StaticResource Text.Caption}" FontWeight="Medium" TextWrapping="Wrap" />
-                                <TextBlock Text="{Binding ProfileDeviceMatchText}" Style="{StaticResource Text.Caption}" Margin="0,2,0,0" />
-                            </StackPanel>
-                        </Border>
+                            <TextBlock Text="Профиль (.mobileprovision)" Style="{StaticResource Text.Caption}" Margin="2,0,0,4" />
+                            <Border Background="{DynamicResource Brush.Background}" BorderBrush="{DynamicResource Brush.Border}"
+                                    BorderThickness="1" CornerRadius="9" Padding="10,6" Margin="0,0,0,8">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding ProvisionFileDisplay}" Style="{StaticResource Text.Body}" FontSize="12.5"
+                                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
+                                    <Button Grid.Column="1" Content="Обзор…" Style="{StaticResource Button.Secondary}"
+                                            Command="{Binding PickProvisionCommand}" Height="26" Padding="10,0" FontSize="12" />
+                                </Grid>
+                            </Border>
 
-                        <!-- 4. Optional Overrides -->
-                        <Grid Margin="0,0,0,16">
+                            <Border Background="{DynamicResource Brush.SurfaceHover}" CornerRadius="8" Padding="11,7" Margin="0,0,0,12"
+                                    Visibility="{Binding HasProfileInfo, Converter={StaticResource BoolToVis}}">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding ProfileSummaryText}" Style="{StaticResource Text.Caption}" FontWeight="Medium" TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding ProfileDeviceMatchText}" Style="{StaticResource Text.Caption}" Margin="0,2,0,0" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+
+                        <!-- Optional Bundle ID / Display Name overrides -->
+                        <Grid Margin="0,0,0,14">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="10" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0">
-                                <TextBlock Text="Bundle ID (необязательно)" Style="{StaticResource Text.Caption}" Margin="2,0,0,6" />
+                                <TextBlock Text="Bundle ID (необязательно)" Style="{StaticResource Text.Caption}" Margin="2,0,0,4" />
                                 <TextBox Style="{StaticResource Input.TextBox}"
                                          Text="{Binding CustomBundleId, UpdateSourceTrigger=PropertyChanged}"
-                                         Height="36" />
+                                         Height="34" />
                             </StackPanel>
                             <StackPanel Grid.Column="2">
-                                <TextBlock Text="Название приложения (необязательно)" Style="{StaticResource Text.Caption}" Margin="2,0,0,6" />
+                                <TextBlock Text="Название (необязательно)" Style="{StaticResource Text.Caption}" Margin="2,0,0,4" />
                                 <TextBox Style="{StaticResource Input.TextBox}"
                                          Text="{Binding CustomDisplayName, UpdateSourceTrigger=PropertyChanged}"
-                                         Height="36" />
+                                         Height="34" />
                             </StackPanel>
                         </Grid>
 
-                        <!-- Status message -->
-                        <TextBlock Text="{Binding SignerStatusText}" TextWrapping="Wrap" Margin="2,0,0,14">
+                        <!-- Status line -->
+                        <TextBlock Text="{Binding SignerStatusText}" TextWrapping="Wrap" Margin="2,0,0,12">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Caption}">
                                     <Style.Triggers>
@@ -482,18 +571,18 @@
                             </TextBlock.Style>
                         </TextBlock>
 
-                        <!-- Action buttons -->
+                        <!-- Actions -->
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                             <Button Content="{DynamicResource L.Cancel}" Style="{StaticResource Button.Ghost}"
                                     Command="{Binding CancelSignCommand}"
                                     Visibility="{Binding IsSigning, Converter={StaticResource BoolToVis}}"
-                                    Margin="0,0,8,0" MinWidth="88" />
+                                    Margin="0,0,8,0" MinWidth="84" />
                             <Button Content="Только подписать" Style="{StaticResource Button.Secondary}"
                                     Command="{Binding SignOnlyCommand}"
-                                    Margin="0,0,8,0" Height="40" Padding="16,0" />
+                                    Margin="0,0,8,0" Height="38" Padding="15,0" />
                             <Button Content="Подписать и установить" Style="{StaticResource Button.Primary}"
                                     Command="{Binding SignAndInstallCommand}"
-                                    Height="40" MinWidth="195" />
+                                    Height="38" MinWidth="190" />
                         </StackPanel>
                     </StackPanel>
                 </ScrollViewer>
@@ -509,7 +598,6 @@
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
-                    <!-- Device Selector -->
                     <Grid Grid.Row="0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -537,9 +625,9 @@
 
                     <TextBlock Grid.Row="1" Text="{Binding DeviceCaption}"
                                Style="{StaticResource Text.Caption}"
-                               Margin="2,8,0,16" TextTrimming="CharacterEllipsis" />
+                               Margin="2,8,0,14" TextTrimming="CharacterEllipsis" />
 
-                    <!-- Right panel for Tab 0: FairPlay device info -->
+                    <!-- Right panel for Tab 0: FairPlay device status -->
                     <StackPanel Grid.Row="2" Visibility="{Binding IsFairPlayTab, Converter={StaticResource BoolToVis}}">
                         <Border Background="{DynamicResource Brush.Background}"
                                 BorderBrush="{DynamicResource Brush.Border}"
@@ -566,17 +654,17 @@
                                     <TextBlock Text="DeviceType" Style="{StaticResource Text.Caption}" />
                                     <TextBlock Text="{Binding DeviceTypeText}" Style="{StaticResource Text.Body}" FontSize="12.5" FontWeight="Medium" HorizontalAlignment="Right" />
                                 </Grid>
-                                <Border Height="1" Background="{DynamicResource Brush.Border}" Margin="0,4" Opacity="0.55" />
+                                <Border Height="1" Background="{DynamicResource Brush.Border}" Margin="0,4" Opacity="0.5" />
                                 <Grid Margin="0,4">
                                     <TextBlock Text="KeyTypeSupport" Style="{StaticResource Text.Caption}" />
                                     <TextBlock Text="{Binding KeyTypeSupportText}" Style="{StaticResource Text.Body}" FontSize="12.5" FontWeight="Medium" HorizontalAlignment="Right" />
                                 </Grid>
-                                <Border Height="1" Background="{DynamicResource Brush.Border}" Margin="0,4" Opacity="0.55" />
+                                <Border Height="1" Background="{DynamicResource Brush.Border}" Margin="0,4" Opacity="0.5" />
                                 <Grid Margin="0,4">
                                     <TextBlock Text="Сертификат" Style="{StaticResource Text.Caption}" />
                                     <TextBlock Text="{Binding CertificateSizeText}" Style="{StaticResource Text.Body}" FontSize="12.5" FontWeight="Medium" HorizontalAlignment="Right" />
                                 </Grid>
-                                <Border Height="1" Background="{DynamicResource Brush.Border}" Margin="0,4" Opacity="0.55" />
+                                <Border Height="1" Background="{DynamicResource Brush.Border}" Margin="0,4" Opacity="0.5" />
                                 <StackPanel Margin="0,4">
                                     <TextBlock Text="auth (3utools.acc)" Style="{StaticResource Text.Caption}" />
                                     <TextBlock Text="{Binding AuthNumbersText}" Style="{StaticResource Text.Body}" FontSize="12" FontWeight="Medium"
@@ -594,7 +682,14 @@
                         </Grid.RowDefinitions>
                         <TextBlock Text="Переподпись по Wi-Fi" Style="{StaticResource Text.Caption}" FontWeight="SemiBold" Margin="2,0,0,8" />
 
-                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                        <TextBlock Grid.Row="1"
+                                   Text="Здесь появятся приложения, подписанные сертификатом .p12, чтобы переподписывать их по Wi-Fi в один клик."
+                                   Style="{StaticResource Text.Caption}" TextWrapping="Wrap"
+                                   VerticalAlignment="Center" TextAlignment="Center" Margin="12"
+                                   Visibility="{Binding HasSignedHistory, Converter={StaticResource BoolToVis}, ConverterParameter=invert}" />
+
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
+                                      Visibility="{Binding HasSignedHistory, Converter={StaticResource BoolToVis}}">
                             <ItemsControl ItemsSource="{Binding SignedAppsHistory}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
@@ -634,10 +729,10 @@
 
                     <!-- Calm footer hint -->
                     <Border Grid.Row="3" Background="{DynamicResource Brush.SurfaceHover}"
-                            CornerRadius="8" Padding="12,10" Margin="0,14,0,0">
+                            CornerRadius="8" Padding="12,10" Margin="0,12,0,0"
+                            Visibility="{Binding IsFairPlayTab, Converter={StaticResource BoolToVis}}">
                         <TextBlock Text="{DynamicResource L.FairPlay.SideHint}"
-                                   Style="{StaticResource Text.Caption}" TextWrapping="Wrap" LineHeight="17"
-                                   Visibility="{Binding IsFairPlayTab, Converter={StaticResource BoolToVis}}" />
+                                   Style="{StaticResource Text.Caption}" TextWrapping="Wrap" LineHeight="17" />
                     </Border>
                 </Grid>
             </Border>

@@ -16,6 +16,7 @@ public static class FairPlaySyncServiceTests
         TestAccountFileParser();
         TestMobileProvisionParser();
         TestCustomAutoUpdateIdleDelay();
+        TestAppleIdSignerHelpers();
     }
 
     private static void TestCrc16Xmodem()
@@ -188,6 +189,18 @@ public static class FairPlaySyncServiceTests
             nowUtc: now,
             idleThreshold: TimeSpan.FromMinutes(5));
         AssertEqual(ready.State, AutoUpdateGateState.ReadyToInstall, "custom 5-min idle triggers at 5 min");
+    }
+
+    private static void TestAppleIdSignerHelpers()
+    {
+        const string json1 = """{ "selected_account": "dev@example.com", "accounts": {} }""";
+        AssertEqual(AppleIdSignerService.ParseSelectedAccountEmail(json1), "dev@example.com", "plumesign selected_account parsed");
+
+        const string json2 = """{ "accounts": { "alt@example.com": {} } }""";
+        AssertEqual(AppleIdSignerService.ParseSelectedAccountEmail(json2), "alt@example.com", "plumesign accounts object fallback parsed");
+
+        AssertEqual(AppleIdSignerService.LooksLikeTwoFactorPrompt("Enter 6-digit verification code:"), true, "2FA prompt detected");
+        AssertEqual(AppleIdSignerService.LooksLikeTwoFactorPrompt("Signed successfully!"), false, "Normal output not treated as 2FA");
     }
 
     private static void AssertEqual<T>(T actual, T expected, string testName)
