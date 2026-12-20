@@ -51,6 +51,9 @@ public static class Program
             Console.WriteLine("\n--- RingtoneServiceTests ---");
             RingtoneServiceTests.RunAll();
 
+            Console.WriteLine("\n--- FairPlaySyncServiceTests ---");
+            FairPlaySyncServiceTests.RunAll();
+
             Console.WriteLine("\n[ALL C# TESTS PASSED SUCCESSFULLY]");
             return 0;
         }

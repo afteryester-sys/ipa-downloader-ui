@@ -393,6 +393,7 @@
     <sys:String x:Key="L.ToolWheel.Short.Stats">Статистика</sys:String>
     <sys:String x:Key="L.ToolWheel.Short.Converter">Конвертер</sys:String>
     <sys:String x:Key="L.ToolWheel.Short.Ringtones">Рингтоны</sys:String>
+    <sys:String x:Key="L.ToolWheel.Short.FairPlay">FairPlay</sys:String>
     <sys:String x:Key="L.ToolWheel.Short.Catalog">Каталог IPA</sys:String>
     <sys:String x:Key="L.ToolWheel.Short.More">Ещё</sys:String>
     <sys:String x:Key="L.ToolWheel.LayerMore">2-й слой</sys:String>
@@ -1622,6 +1623,7 @@
     <!-- Data Transfer tool -->
     <sys:String x:Key="L.Tools.DataTransfer">Передача данных</sys:String>
     <sys:String x:Key="L.Tools.Ringtones">Рингтоны</sys:String>
+    <sys:String x:Key="L.Tools.FairPlay">FairPlay</sys:String>
     <sys:String x:Key="L.Tools.IpaCatalogs">Каталог IPA</sys:String>
     <sys:String x:Key="L.Tools.More">Ещё</sys:String>
     <sys:String x:Key="L.Tools.MoreTitle">Дополнительные инструменты</sys:String>
@@ -1637,6 +1639,12 @@
     <sys:String x:Key="L.Tools.Desc.MediaExport">Выгрузка фото с внешнего носителя</sys:String>
     <sys:String x:Key="L.Tools.Desc.DataTransfer">Локальный QR-сервер и ПК ↔ ПК</sys:String>
     <sys:String x:Key="L.Tools.Desc.Ringtones">Нарезка аудио/видео и установка .m4r на iPhone</sys:String>
+    <sys:String x:Key="L.Tools.Desc.FairPlay">Ключи 3uTools для permasigned IPA без Apple ID</sys:String>
+    <sys:String x:Key="L.FairPlay.Title">FairPlay</sys:String>
+    <sys:String x:Key="L.FairPlay.Subtitle">Синхронизация ключей 3uTools (AirFair) для установки permasigned IPA без Apple ID</sys:String>
+    <sys:String x:Key="L.FairPlay.HeroTitle">Синхронизация FairPlay keybag</sys:String>
+    <sys:String x:Key="L.FairPlay.Note">Обычная установка через Apple ID / ipatool не затрагивается. Профиль добавляется только по нажатию кнопки.</sys:String>
+    <sys:String x:Key="L.FairPlay.SideHint">После активации устройство принимает IPA, подписанные ключом c1f2 (например, LocalDevVPN и другие удалённые из App Store приложения), без входа в Apple ID и без 7-дневного переподписания. Работает по USB и Wi-Fi.</sys:String>
     <sys:String x:Key="L.Tools.Desc.MediaConverter">Конвертация HEIC, MOV, фото и видео</sys:String>
     <sys:String x:Key="L.Tools.Desc.Statistics">История устройств и статистика установок</sys:String>
     <sys:String x:Key="L.Tools.Desc.IpaCatalogs">Локальные папки с сохранёнными IPA</sys:String>

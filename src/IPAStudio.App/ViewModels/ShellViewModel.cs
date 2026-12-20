@@ -65,6 +65,9 @@ public enum Page
 
     /// <summary>Custom .m4r ringtone studio (audio/video trimmer + direct iPhone sync).</summary>
     Ringtones,
+
+    /// <summary>3uTools FairPlay / AirFair keybag sync (3uFPSync) for permasigned IPAs.</summary>
+    FairPlay,
 }
 
 /// <summary>
@@ -621,6 +624,7 @@ public sealed partial class ShellViewModel : ObservableObject, INavigator
             Page.MediaConverter => Resolve<MediaConverterViewModel>(),
             Page.DataTransfer => Resolve<DataTransferViewModel>(),
             Page.Ringtones => Resolve<RingtonesViewModel>(),
+            Page.FairPlay => Resolve<FairPlayViewModel>(),
             _ => CurrentViewModel,
         };
 

@@ -82,6 +82,9 @@
         <DataTemplate DataType="{x:Type vm:RingtonesViewModel}">
             <views:RingtonesView />
         </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:FairPlayViewModel}">
+            <views:FairPlayView />
+        </DataTemplate>
 
         <!-- Clean macOS-style menu resources -->
         <Style x:Key="MenuGroupCard" TargetType="Border">

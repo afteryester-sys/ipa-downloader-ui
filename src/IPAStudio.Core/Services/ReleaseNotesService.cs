@@ -56,6 +56,23 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.147",
+                    date: "21.12.2026",
+                    title: "Добавлен инструмент FairPlay (3uFPSync) в меню «Ещё»",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Feature,
+                            "FAIRPLAY",
+                            "Синхронизация ключей 3uTools на чистом C# (без Python)",
+                            "Новый инструмент FairPlay в меню «Ещё» и во втором слое колеса инструментов выполняет 6-этапную синхронизацию AirFair / keybag по USB и Wi-Fi, позволяя устанавливать c1f2 / permasigned IPA без ввода Apple ID."),
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "ИНТЕРФЕЙС",
+                            "Анимированный пайплайн и проверка статуса устройства",
+                            "Показывает текущий статус 3utools.acc, FairPlayDeviceType, KeyTypeSupportVersion, размер сертификата, список auth и прогресс каждого этапа с плавными анимациями и поддержкой отмены."),
+                    }),
+                new ReleaseNote(
                     version: "1.8.146",
                     date: "19.12.2026",
                     title: "Полное исправление «Быстрого переноса» (по принципу iMazing)",
@@ -1802,6 +1819,23 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.147",
+                date: "12/21/2026",
+                title: "Added FairPlay (3uFPSync) tool to the 'More' menu",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Feature,
+                        "FAIRPLAY",
+                        "Pure C# 3uTools FairPlay keybag sync (zero Python)",
+                        "New FairPlay tool in Home 'More' and Tool Wheel Layer 2 runs the full 6-step AirFair / keybag sync over USB and Wi-Fi so c1f2 / permasigned IPAs can be installed without entering an Apple ID."),
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "UI",
+                        "Animated 6-step pipeline and live device status",
+                        "Displays 3utools.acc status, FairPlayDeviceType, KeyTypeSupportVersion, certificate size, auth list, smooth step-by-step progress animations, and live cancellation."),
+                }),
             new ReleaseNote(
                 version: "1.8.146",
                 date: "12/19/2026",

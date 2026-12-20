@@ -1,0 +1,406 @@
+<UserControl x:Class="IPAStudio.App.Views.FairPlayView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:conv="clr-namespace:IPAStudio.App.Converters"
+             Loaded="OnLoaded">
+    <UserControl.Resources>
+        <conv:BoolToVisibilityConverter x:Key="BoolToVis" />
+        <conv:InverseBoolConverter x:Key="InverseBool" />
+
+        <Storyboard x:Key="PageEnterStoryboard">
+            <DoubleAnimation Storyboard.TargetName="RootContent"
+                             Storyboard.TargetProperty="Opacity"
+                             From="0" To="1" Duration="0:0:0.28">
+                <DoubleAnimation.EasingFunction>
+                    <CubicEase EasingMode="EaseOut" />
+                </DoubleAnimation.EasingFunction>
+            </DoubleAnimation>
+            <DoubleAnimation Storyboard.TargetName="RootSlide"
+                             Storyboard.TargetProperty="Y"
+                             From="14" To="0" Duration="0:0:0.34">
+                <DoubleAnimation.EasingFunction>
+                    <CubicEase EasingMode="EaseOut" />
+                </DoubleAnimation.EasingFunction>
+            </DoubleAnimation>
+        </Storyboard>
+
+        <Storyboard x:Key="PulseActiveStoryboard" RepeatBehavior="Forever" AutoReverse="True">
+            <DoubleAnimation Storyboard.TargetProperty="Opacity"
+                             From="1.0" To="0.38" Duration="0:0:0.65">
+                <DoubleAnimation.EasingFunction>
+                    <SineEase EasingMode="EaseInOut" />
+                </DoubleAnimation.EasingFunction>
+            </DoubleAnimation>
+        </Storyboard>
+
+        <!-- Step Row Style with smooth visual state transitions -->
+        <Style x:Key="StepBadgeBorder" TargetType="Border">
+            <Setter Property="Width" Value="28" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="CornerRadius" Value="14" />
+            <Setter Property="Background" Value="{DynamicResource Brush.SurfaceHover}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsActive}" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource Brush.AccentSoft}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsDone}" Value="True">
+                    <Setter Property="Background" Value="#E7F7EC" />
+                    <Setter Property="BorderBrush" Value="#2FA85A" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsFailed}" Value="True">
+                    <Setter Property="Background" Value="#FDECEC" />
+                    <Setter Property="BorderBrush" Value="#D93838" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="StatusPillBorder" TargetType="Border">
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="10,4" />
+            <Setter Property="Background" Value="{DynamicResource Brush.SurfaceHover}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsDeviceAuthorized}" Value="True">
+                    <Setter Property="Background" Value="#E7F7EC" />
+                    <Setter Property="BorderBrush" Value="#9AD6AE" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="StatusPillText" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsDeviceAuthorized}" Value="True">
+                    <Setter Property="Foreground" Value="#1E7B42" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid x:Name="RootContent" Margin="32,24,32,28" Opacity="1">
+        <Grid.RenderTransform>
+            <TranslateTransform x:Name="RootSlide" Y="0" />
+        </Grid.RenderTransform>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- ===== Header (aligned with RingtonesView / StatisticsView) ===== -->
+        <Grid Grid.Row="0" Margin="0,0,0,20">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <Grid Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <Button Grid.Column="0" Content="{DynamicResource L.Back}" Style="{StaticResource Button.Back}"
+                        Command="{Binding BackCommand}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <Button Grid.Column="1" Style="{StaticResource Button.Secondary}" Width="34" Height="34" Padding="0"
+                        Command="{Binding GoHomeCommand}" VerticalAlignment="Center" Margin="0,0,14,0"
+                        ToolTip="{DynamicResource L.Home}">
+                    <TextBlock Text="&#xE80F;" FontFamily="Segoe MDL2 Assets" FontSize="14"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Button>
+                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="{DynamicResource L.FairPlay.Title}" Style="{StaticResource Text.Title}" />
+                        <Border Background="{DynamicResource Brush.AccentSoft}" CornerRadius="6" Padding="7,2" Margin="10,0,0,0" VerticalAlignment="Center">
+                            <TextBlock Text="3uFPSync" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Accent}" />
+                        </Border>
+                    </StackPanel>
+                    <TextBlock Text="{DynamicResource L.FairPlay.Subtitle}"
+                               Style="{StaticResource Text.Subtitle}" Margin="0,2,0,0"
+                               TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+            </Grid>
+        </Grid>
+
+        <!-- ===== Main Split-Panel Body ===== -->
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="1.55*" />
+                <ColumnDefinition Width="16" />
+                <ColumnDefinition Width="0.95*" MinWidth="280" MaxWidth="370" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Left Column: Sync Pipeline + Primary CTA -->
+            <Border Grid.Column="0" Style="{StaticResource Card}" Padding="26">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Top Hero Row -->
+                    <Grid Grid.Row="0" Margin="0,0,0,20">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <Border Width="48" Height="48" CornerRadius="14"
+                                Background="{DynamicResource Brush.AccentSoft}"
+                                BorderBrush="{DynamicResource Brush.Border}"
+                                BorderThickness="1" Margin="0,0,14,0">
+                            <TextBlock Text="&#xE72E;" FontFamily="Segoe MDL2 Assets" FontSize="21"
+                                       Foreground="{DynamicResource Brush.Accent}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock Text="{DynamicResource L.FairPlay.HeroTitle}"
+                                       Style="{StaticResource Text.Body}" FontSize="16" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding StatusMessage}"
+                                       Margin="0,3,0,0" TextWrapping="Wrap">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Caption}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HasError}" Value="True">
+                                                <Setter Property="Foreground" Value="#C62828" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding HasCompletedSuccessfully}" Value="True">
+                                                <Setter Property="Foreground" Value="#1E7B42" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- 6-Step Animated Pipeline -->
+                    <ItemsControl Grid.Row="1" ItemsSource="{Binding Steps}" VerticalAlignment="Center">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Padding="12,10" Margin="0,0,0,8" CornerRadius="10"
+                                        BorderThickness="1">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Background" Value="{DynamicResource Brush.Background}" />
+                                            <Setter Property="BorderBrush" Value="Transparent" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                                    <Setter Property="Background" Value="{DynamicResource Brush.AccentSoft}" />
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding IsDone}" Value="True">
+                                                    <Setter Property="Background" Value="#F3FBF6" />
+                                                    <Setter Property="BorderBrush" Value="#CBEAD6" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding IsFailed}" Value="True">
+                                                    <Setter Property="Background" Value="#FEF5F5" />
+                                                    <Setter Property="BorderBrush" Value="#F2C6C6" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <Border Style="{StaticResource StepBadgeBorder}" Margin="0,0,12,0" VerticalAlignment="Center">
+                                            <Grid>
+                                                <TextBlock Text="{Binding Index}" FontSize="12" FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource Brush.TextMuted}"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                           Visibility="{Binding IsPending, Converter={StaticResource BoolToVis}}" />
+                                                <Ellipse Width="9" Height="9" Fill="{DynamicResource Brush.Accent}"
+                                                         HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                         Visibility="{Binding IsActive, Converter={StaticResource BoolToVis}}">
+                                                    <Ellipse.Style>
+                                                        <Style TargetType="Ellipse">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                                                    <DataTrigger.EnterActions>
+                                                                        <BeginStoryboard x:Name="PulseSb" Storyboard="{StaticResource PulseActiveStoryboard}" />
+                                                                    </DataTrigger.EnterActions>
+                                                                    <DataTrigger.ExitActions>
+                                                                        <StopStoryboard BeginStoryboardName="PulseSb" />
+                                                                    </DataTrigger.ExitActions>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Ellipse.Style>
+                                                </Ellipse>
+                                                <TextBlock Text="&#xE73E;" FontFamily="Segoe MDL2 Assets" FontSize="12"
+                                                           Foreground="#1E7B42" FontWeight="Bold"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                           Visibility="{Binding IsDone, Converter={StaticResource BoolToVis}}" />
+                                                <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="11"
+                                                           Foreground="#C62828" FontWeight="Bold"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                           Visibility="{Binding IsFailed, Converter={StaticResource BoolToVis}}" />
+                                            </Grid>
+                                        </Border>
+
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Title}" Style="{StaticResource Text.Body}" FontSize="13.5" FontWeight="SemiBold" />
+                                            <TextBlock Text="{Binding Subtitle}" Style="{StaticResource Text.Caption}" Margin="0,1,0,0" />
+                                        </StackPanel>
+
+                                        <TextBlock Grid.Column="2" Text="{Binding Detail}" Style="{StaticResource Text.Caption}"
+                                                   VerticalAlignment="Center" Margin="10,0,0,0"
+                                                   Foreground="{DynamicResource Brush.TextMuted}" />
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <!-- Smooth Progress Bar -->
+                    <StackPanel Grid.Row="2" Margin="0,14,0,16">
+                        <ProgressBar x:Name="SyncProgressBar"
+                                     Style="{StaticResource Progress.Slim}"
+                                     Minimum="0" Maximum="100"
+                                     Value="{Binding ProgressPercent, Mode=OneWay}"
+                                     Height="6" />
+                        <TextBlock Text="{Binding LastSyncTimingText}"
+                                   Style="{StaticResource Text.Caption}"
+                                   HorizontalAlignment="Right" Margin="0,6,0,0"
+                                   Visibility="{Binding HasCompletedSuccessfully, Converter={StaticResource BoolToVis}}" />
+                    </StackPanel>
+
+                    <!-- Action Row -->
+                    <Grid Grid.Row="3">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <TextBlock Grid.Column="0"
+                                   Text="{DynamicResource L.FairPlay.Note}"
+                                   Style="{StaticResource Text.Caption}"
+                                   TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,16,0" />
+
+                        <StackPanel Grid.Column="1" Orientation="Horizontal">
+                            <Button Content="{DynamicResource L.Cancel}"
+                                    Style="{StaticResource Button.Ghost}"
+                                    Command="{Binding CancelSyncCommand}"
+                                    Visibility="{Binding IsSyncing, Converter={StaticResource BoolToVis}}"
+                                    Margin="0,0,8,0" MinWidth="92" />
+                            <Button Content="{Binding PrimaryButtonText}"
+                                    Style="{StaticResource Button.Primary}"
+                                    Command="{Binding StartSyncCommand}"
+                                    MinWidth="188" Height="40" />
+                        </StackPanel>
+                    </Grid>
+                </Grid>
+            </Border>
+
+            <!-- Right Column: Device Picker & FairPlay Status -->
+            <Border Grid.Column="2" Style="{StaticResource Card}" Padding="20">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Device Selector -->
+                    <Grid Grid.Row="0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <ComboBox Grid.Column="0"
+                                  Style="{StaticResource Input.ComboBox}"
+                                  ItemsSource="{Binding ConnectedDevices}"
+                                  SelectedItem="{Binding SelectedDevice}"
+                                  IsEnabled="{Binding IsSyncing, Converter={StaticResource InverseBool}}"
+                                  Height="38" Margin="0,0,8,0">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Name}" Style="{StaticResource Text.Body}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <Button Grid.Column="1" Style="{StaticResource Button.Secondary}"
+                                Width="38" Height="38" Padding="0"
+                                Command="{Binding RefreshStatusCommand}"
+                                ToolTip="Проверить статус">
+                            <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="14"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Button>
+                    </Grid>
+
+                    <TextBlock Grid.Row="1" Text="{Binding DeviceCaption}"
+                               Style="{StaticResource Text.Caption}"
+                               Margin="2,8,0,16" TextTrimming="CharacterEllipsis" />
+
+                    <!-- Status Card -->
+                    <StackPanel Grid.Row="2">
+                        <Border Background="{DynamicResource Brush.Background}"
+                                BorderBrush="{DynamicResource Brush.Border}"
+                                BorderThickness="1" CornerRadius="10" Padding="14,12" Margin="0,0,0,14">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Статус 3uTools" Style="{StaticResource Text.Body}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                <Border Grid.Column="1" Style="{StaticResource StatusPillBorder}">
+                                    <TextBlock Text="{Binding StatusBadgeText}" Style="{StaticResource StatusPillText}" />
+                                </Border>
+                            </Grid>
+                        </Border>
+
+                        <TextBlock Text="Параметры устройства" Style="{StaticResource Text.Caption}" FontWeight="SemiBold" Margin="2,0,0,8" />
+
+                        <Border Background="{DynamicResource Brush.Background}"
+                                BorderBrush="{DynamicResource Brush.Border}"
+                                BorderThickness="1" CornerRadius="10" Padding="14,10">
+                            <StackPanel>
+                                <Grid Margin="0,4">
+                                    <TextBlock Text="DeviceType" Style="{StaticResource Text.Caption}" />
+                                    <TextBlock Text="{Binding DeviceTypeText}" Style="{StaticResource Text.Body}" FontSize="12.5" FontWeight="Medium" HorizontalAlignment="Right" />
+                                </Grid>
+                                <Border Height="1" Background="{DynamicResource Brush.Border}" Margin="0,4" Opacity="0.55" />
+                                <Grid Margin="0,4">
+                                    <TextBlock Text="KeyTypeSupport" Style="{StaticResource Text.Caption}" />
+                                    <TextBlock Text="{Binding KeyTypeSupportText}" Style="{StaticResource Text.Body}" FontSize="12.5" FontWeight="Medium" HorizontalAlignment="Right" />
+                                </Grid>
+                                <Border Height="1" Background="{DynamicResource Brush.Border}" Margin="0,4" Opacity="0.55" />
+                                <Grid Margin="0,4">
+                                    <TextBlock Text="Сертификат" Style="{StaticResource Text.Caption}" />
+                                    <TextBlock Text="{Binding CertificateSizeText}" Style="{StaticResource Text.Body}" FontSize="12.5" FontWeight="Medium" HorizontalAlignment="Right" />
+                                </Grid>
+                                <Border Height="1" Background="{DynamicResource Brush.Border}" Margin="0,4" Opacity="0.55" />
+                                <StackPanel Margin="0,4">
+                                    <TextBlock Text="auth (3utools.acc)" Style="{StaticResource Text.Caption}" />
+                                    <TextBlock Text="{Binding AuthNumbersText}" Style="{StaticResource Text.Body}" FontSize="12" FontWeight="Medium"
+                                               TextWrapping="Wrap" Margin="0,3,0,0" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- Calm footer hint -->
+                    <Border Grid.Row="3" Background="{DynamicResource Brush.SurfaceHover}"
+                            CornerRadius="8" Padding="12,10" Margin="0,14,0,0">
+                        <TextBlock Text="{DynamicResource L.FairPlay.SideHint}"
+                                   Style="{StaticResource Text.Caption}" TextWrapping="Wrap" LineHeight="17" />
+                    </Border>
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

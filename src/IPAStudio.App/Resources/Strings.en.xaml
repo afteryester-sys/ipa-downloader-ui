@@ -479,6 +479,7 @@
     <sys:String x:Key="L.ToolWheel.Short.Stats">Statistics</sys:String>
     <sys:String x:Key="L.ToolWheel.Short.Converter">Converter</sys:String>
     <sys:String x:Key="L.ToolWheel.Short.Ringtones">Ringtones</sys:String>
+    <sys:String x:Key="L.ToolWheel.Short.FairPlay">FairPlay</sys:String>
     <sys:String x:Key="L.ToolWheel.Short.Catalog">IPA Library</sys:String>
     <sys:String x:Key="L.ToolWheel.Short.More">More</sys:String>
     <sys:String x:Key="L.ToolWheel.LayerMore">More tools</sys:String>
@@ -1624,6 +1625,7 @@
     <!-- Data Transfer tool -->
     <sys:String x:Key="L.Tools.DataTransfer">Data Transfer</sys:String>
     <sys:String x:Key="L.Tools.Ringtones">Ringtones</sys:String>
+    <sys:String x:Key="L.Tools.FairPlay">FairPlay</sys:String>
     <sys:String x:Key="L.Tools.IpaCatalogs">IPA Library</sys:String>
     <sys:String x:Key="L.Tools.More">More</sys:String>
     <sys:String x:Key="L.Tools.MoreTitle">Additional tools</sys:String>
@@ -1639,6 +1641,12 @@
     <sys:String x:Key="L.Tools.Desc.MediaExport">Import photos from drives or Android</sys:String>
     <sys:String x:Key="L.Tools.Desc.DataTransfer">Local QR server &amp; PC-to-PC transfer</sys:String>
     <sys:String x:Key="L.Tools.Desc.Ringtones">Trim audio/video &amp; install .m4r on iPhone</sys:String>
+    <sys:String x:Key="L.Tools.Desc.FairPlay">3uTools keys for permasigned IPAs without Apple ID</sys:String>
+    <sys:String x:Key="L.FairPlay.Title">FairPlay</sys:String>
+    <sys:String x:Key="L.FairPlay.Subtitle">3uTools AirFair keybag sync for permasigned IPAs without entering an Apple ID</sys:String>
+    <sys:String x:Key="L.FairPlay.HeroTitle">FairPlay keybag sync</sys:String>
+    <sys:String x:Key="L.FairPlay.Note">Standard Apple ID / ipatool installs are untouched. The profile is only added when you start sync.</sys:String>
+    <sys:String x:Key="L.FairPlay.SideHint">Once activated, the device accepts c1f2-signed (permasigned) IPAs—including delisted apps like LocalDevVPN—without Apple ID sign-in or 7-day re-signing. Works over USB and Wi-Fi.</sys:String>
     <sys:String x:Key="L.Tools.Desc.MediaConverter">Convert HEIC, MOV, photos &amp; videos</sys:String>
     <sys:String x:Key="L.Tools.Desc.Statistics">Connected device history &amp; analytics</sys:String>
     <sys:String x:Key="L.Tools.Desc.IpaCatalogs">Local folders of saved .ipa files</sys:String>

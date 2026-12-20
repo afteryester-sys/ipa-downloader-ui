@@ -1,0 +1,137 @@
+using System.Buffers.Binary;
+using System.Text;
+using IPAStudio.Core.Services;
+
+namespace IPAStudio.Core.Tests;
+
+public static class FairPlaySyncServiceTests
+{
+    public static void RunAll()
+    {
+        TestCrc16Xmodem();
+        TestMakeAndParsePack();
+        TestStep2BuildAndParse();
+        TestStep3BuildAndParse();
+        TestAtcPlistBuildersAndParsers();
+        TestAccountFileParser();
+    }
+
+    private static void TestCrc16Xmodem()
+    {
+        var check = FairPlaySyncService.ComputeCrc16Xmodem(Encoding.ASCII.GetBytes("123456789"));
+        AssertEqual(check, (ushort)0x31C3, "CRC-16/XMODEM standard test vector");
+    }
+
+    private static void TestMakeAndParsePack()
+    {
+        var payload = new byte[] { 1, 2, 3, 4, 5, 0xAA, 0xBB };
+        var packed = FairPlaySyncService.MakePack(payload, FairPlaySyncService.KindStep2Request);
+        AssertEqual(packed.Length, 12 + payload.Length, "Pack length");
+        AssertEqual(BinaryPrimitives.ReadUInt32LittleEndian(packed.AsSpan(0, 4)), FairPlaySyncService.PackMagic, "Pack magic");
+
+        var (kind, _, unpacked, crcValid) = FairPlaySyncService.ParsePack(packed);
+        AssertEqual(kind, FairPlaySyncService.KindStep2Request, "Pack kind roundtrip");
+        AssertEqual(crcValid, true, "Pack CRC valid");
+        AssertEqual(unpacked.SequenceEqual(payload), true, "Pack payload roundtrip");
+    }
+
+    private static void TestStep2BuildAndParse()
+    {
+        const string udid = "00008120-000E6C613650C01E";
+        var region = FairPlaySyncService.BuildStep2Region(udid);
+        AssertEqual(BinaryPrimitives.ReadUInt32LittleEndian(region.AsSpan(0, 4)), 24u, "step2 UDID length prefix");
+        AssertEqual(Encoding.ASCII.GetString(region, 4, 24), "00008120000E6C613650C01E", "step2 UDID dashes removed");
+
+        var grappa = Enumerable.Range(0, 84).Select(i => (byte)i).ToArray();
+        var respRegion = new byte[8 + grappa.Length];
+        BinaryPrimitives.WriteUInt32LittleEndian(respRegion.AsSpan(0, 4), 0x12345678u);
+        BinaryPrimitives.WriteUInt32LittleEndian(respRegion.AsSpan(4, 4), (uint)grappa.Length);
+        grappa.CopyTo(respRegion, 8);
+
+        var respPack = FairPlaySyncService.MakePack(respRegion, FairPlaySyncService.KindStep2Response);
+        var (value, parsedGrappa) = FairPlaySyncService.ParseStep2Response(respPack);
+        AssertEqual(value, 0x12345678u, "step2 response value");
+        AssertEqual(parsedGrappa.SequenceEqual(grappa), true, "step2 response grappa");
+    }
+
+    private static void TestStep3BuildAndParse()
+    {
+        var cert = new byte[] { 0x30, 0x82, 0x01, 0x02 };
+        var readyGrappa = new byte[] { 0x10, 0x20, 0x30 };
+        var rq = new byte[] { 0xAA, 0xBB };
+        var rqSig = new byte[] { 0xCC };
+
+        var req = FairPlaySyncService.BuildStep3Region(358, 1004, 0x42, "00008120-000E6C613650C01E", cert, readyGrappa, rq, rqSig);
+        AssertEqual(BinaryPrimitives.ReadUInt32LittleEndian(req.AsSpan(0, 4)), 358u, "step3 deviceType");
+        AssertEqual(BinaryPrimitives.ReadUInt32LittleEndian(req.AsSpan(4, 4)), 1004u, "step3 keyTypeSupport");
+        AssertEqual(BinaryPrimitives.ReadUInt32LittleEndian(req.AsSpan(8, 4)), 0x42u, "step3 step2Value");
+        AssertEqual(BinaryPrimitives.ReadUInt32LittleEndian(req.AsSpan(12, 4)), 12u, "step3 udid hex byte len");
+
+        var rs = new byte[] { 0xDE, 0xAD, 0xBE, 0xEF };
+        var rsSig = new byte[] { 0x01, 0x02 };
+        var numbers = Encoding.UTF8.GetBytes("1,2,3,4,5,7,10,14,19,32,36");
+
+        var respRegion = new byte[4 + rs.Length + 4 + rsSig.Length + 4 + numbers.Length];
+        var pos = 0;
+        BinaryPrimitives.WriteUInt32LittleEndian(respRegion.AsSpan(pos, 4), (uint)rs.Length); pos += 4;
+        rs.CopyTo(respRegion, pos); pos += rs.Length;
+        BinaryPrimitives.WriteUInt32LittleEndian(respRegion.AsSpan(pos, 4), (uint)rsSig.Length); pos += 4;
+        rsSig.CopyTo(respRegion, pos); pos += rsSig.Length;
+        BinaryPrimitives.WriteUInt32LittleEndian(respRegion.AsSpan(pos, 4), (uint)numbers.Length); pos += 4;
+        numbers.CopyTo(respRegion, pos);
+
+        var respPack = FairPlaySyncService.MakePack(respRegion, FairPlaySyncService.KindStep3Response);
+        var (parsedRs, parsedSig, parsedNumbers) = FairPlaySyncService.ParseStep3Response(respPack);
+        AssertEqual(parsedRs.SequenceEqual(rs), true, "step3 rs");
+        AssertEqual(parsedSig.SequenceEqual(rsSig), true, "step3 rs.sig");
+        AssertEqual(parsedNumbers, "1,2,3,4,5,7,10,14,19,32,36", "step3 auth numbers");
+    }
+
+    private static void TestAtcPlistBuildersAndParsers()
+    {
+        var grappa = new byte[] { 0x01, 0x02, 0x03, 0x04 };
+        var reqXml = FairPlaySyncService.BuildRequestingSyncXml(grappa);
+        AssertEqual(FairPlaySyncService.ExtractCommandFromPlistXml(reqXml), "RequestingSync", "RequestingSync Command");
+        AssertEqual(reqXml.Contains("<string>Keybag</string>", StringComparison.Ordinal), true, "RequestingSync Keybag dataclass");
+
+        var finXml = FairPlaySyncService.BuildFinishedSyncingMetadataXml();
+        AssertEqual(FairPlaySyncService.ExtractCommandFromPlistXml(finXml), "FinishedSyncingMetadata", "FinishedSyncingMetadata Command");
+
+        var b64 = Convert.ToBase64String(grappa);
+        var readyXml = $"""
+            <?xml version="1.0" encoding="UTF-8"?>
+            <plist version="1.0">
+            <dict>
+              <key>Command</key><string>ReadyForSync</string>
+              <key>Params</key>
+              <dict>
+                <key>DeviceInfo</key>
+                <dict>
+                  <key>Grappa</key><data>{b64}</data>
+                </dict>
+              </dict>
+            </dict>
+            </plist>
+            """;
+        var extracted = FairPlaySyncService.ExtractGrappaFromReadyForSyncXml(readyXml);
+        AssertEqual(extracted != null && extracted.SequenceEqual(grappa), true, "ReadyForSync DeviceInfo.Grappa extracted");
+    }
+
+    private static void TestAccountFileParser()
+    {
+        const string sample = """
+            auth=1,2,3,4,5,7,10,14,19,32,36
+            serial=XYZ
+            udid=00008120-000E6C613650C01E
+            """;
+        AssertEqual(FairPlaySyncService.ParseAuthNumbersFromAccountFile(sample), "1,2,3,4,5,7,10,14,19,32,36", "3utools.acc auth parsed");
+        AssertEqual(FairPlaySyncService.ParseAuthNumbersFromAccountFile(""), null, "empty 3utools.acc returns null");
+    }
+
+    private static void AssertEqual<T>(T actual, T expected, string testName)
+    {
+        if (!EqualityComparer<T>.Default.Equals(actual, expected))
+            throw new InvalidOperationException($"Test failed: {testName}. Expected: {expected}, Actual: {actual}");
+        Console.WriteLine($"  [PASS] {testName}");
+    }
+}
