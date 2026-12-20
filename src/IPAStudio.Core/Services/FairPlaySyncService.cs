@@ -661,7 +661,32 @@ public sealed class FairPlaySyncService
                 AppLog.Warn($"FairPlaySync: step2 via {endpoint} failed: {ex.Message}");
             }
         }
-        throw new InvalidOperationException($"Не удалось связаться с сервером 3uTools: {lastErr?.Message}");
+        throw new InvalidOperationException(FormatFriendlyServerError(lastErr));
+    }
+
+    /// <summary>Converts raw HTTP / network failures from 3uTools endpoints into clear Russian guidance.</summary>
+    public static string FormatFriendlyServerError(Exception? ex)
+    {
+        if (ex is null)
+            return "Серверы 3uTools сейчас недоступны. Попробуйте позже.";
+
+        var msg = ex.Message ?? "";
+        if (ex is HttpRequestException hre && hre.StatusCode is { } code)
+        {
+            if ((int)code is 502 or 503 or 504)
+                return $"Серверы 3uTools (a1-s / a2-s.3u.com) сейчас перегружены или недоступны (HTTP {(int)code}). Это сбой на стороне 3uTools — попробуйте позже или используйте вкладку «Подпись IPA».";
+            return $"Сервер 3uTools вернул ошибку HTTP {(int)code}. Попробуйте позже.";
+        }
+
+        if (ex is TaskCanceledException || msg.Contains("timed out", StringComparison.OrdinalIgnoreCase))
+            return "Серверы 3uTools не ответили (таймаут). Попробуйте позже или проверьте VPN / подключение.";
+
+        if (msg.Contains("503", StringComparison.Ordinal) ||
+            msg.Contains("504", StringComparison.Ordinal) ||
+            msg.Contains("502", StringComparison.Ordinal))
+            return "Серверы 3uTools (a1-s / a2-s.3u.com) сейчас перегружены или недоступны. Попробуйте позже или используйте вкладку «Подпись IPA».";
+
+        return $"Не удалось связаться с сервером 3uTools: {msg}";
     }
 
     private static async Task<byte[]> PostPackAsync(

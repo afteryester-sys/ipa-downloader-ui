@@ -171,7 +171,23 @@ public sealed partial class FairPlayViewModel : ObservableObject, IPageAware
     private Device? _selectedDevice;
 
     public bool HasDevice => SelectedDevice is not null;
-    public bool CanStartSync => SelectedDevice is not null && !IsSyncing;
+    public bool CanStartSync => SelectedDevice is not null && !IsSyncing && SyncCooldownSeconds <= 0;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanStartSync))]
+    [NotifyPropertyChangedFor(nameof(PrimaryButtonText))]
+    [NotifyCanExecuteChangedFor(nameof(StartSyncCommand))]
+    private int _syncCooldownSeconds;
+
+    private async Task StartRetryCooldownAsync(int seconds = 5)
+    {
+        SyncCooldownSeconds = seconds;
+        while (SyncCooldownSeconds > 0)
+        {
+            await Task.Delay(1000);
+            if (SyncCooldownSeconds > 0) SyncCooldownSeconds--;
+        }
+    }
     public string DeviceCaption => SelectedDevice is null
         ? "Устройство не подключено"
         : $"{SelectedDevice.Model} · iOS {SelectedDevice.OsVersion} · {(DeviceTransport.IsNetwork(SelectedDevice.Udid) ? "Wi-Fi" : "USB")}";
@@ -220,9 +236,11 @@ public sealed partial class FairPlayViewModel : ObservableObject, IPageAware
 
     public string PrimaryButtonText => IsSyncing
         ? "Синхронизация…"
-        : IsDeviceAuthorized
-            ? "Повторить синхронизацию"
-            : "Активировать FairPlay";
+        : SyncCooldownSeconds > 0
+            ? $"Повторить ({SyncCooldownSeconds} с)"
+            : IsDeviceAuthorized
+                ? "Повторить синхронизацию"
+                : "Активировать FairPlay";
 
     [ObservableProperty] private double _progressPercent;
     [ObservableProperty] private string _statusMessage = "Подключите iPhone или iPad и нажмите «Активировать FairPlay».";
@@ -642,6 +660,8 @@ public sealed partial class FairPlayViewModel : ObservableObject, IPageAware
                 HasError = true;
                 StatusMessage = result.Error ?? "Не удалось выполнить синхронизацию FairPlay.";
                 op.Finish(cts.IsCancellationRequested ? OperationState.Cancelled : OperationState.Failed, result.Error);
+                if (!cts.IsCancellationRequested)
+                    _ = StartRetryCooldownAsync(5);
             }
         }
         catch (OperationCanceledException)

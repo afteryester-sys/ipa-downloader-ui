@@ -201,6 +201,11 @@ public static class FairPlaySyncServiceTests
 
         AssertEqual(AppleIdSignerService.LooksLikeTwoFactorPrompt("Enter 6-digit verification code:"), true, "2FA prompt detected");
         AssertEqual(AppleIdSignerService.LooksLikeTwoFactorPrompt("Signed successfully!"), false, "Normal output not treated as 2FA");
+
+        var msg503 = FairPlaySyncService.FormatFriendlyServerError(
+            new System.Net.Http.HttpRequestException("Service Unavailable", null, System.Net.HttpStatusCode.ServiceUnavailable));
+        AssertEqual(msg503.Contains("503", StringComparison.Ordinal), true, "Friendly 503 message includes status code");
+        AssertEqual(msg503.Contains("3uTools", StringComparison.Ordinal), true, "Friendly 503 message blames 3uTools");
     }
 
     private static void AssertEqual<T>(T actual, T expected, string testName)

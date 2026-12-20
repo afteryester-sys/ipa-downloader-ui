@@ -56,6 +56,23 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.150",
+                    date: "21.12.2026",
+                    title: "Понятные сообщения о сбоях серверов 3uTools и защита от повторных кликов",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "FAIRPLAY",
+                            "Честное объяснение ошибок 502 / 503 / 504 и таймаутов",
+                            "Если серверы a1-s / a2-s.3u.com временно перегружены или недоступны, программа сразу поясняет, что сбой на стороне 3uTools, и подсказывает использовать вкладку «Подпись IPA»."),
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "FAIRPLAY",
+                            "Пауза 5 сек перед повторной попыткой",
+                            "После ошибки кнопка «Активировать FairPlay» показывает обратный отсчёт 5 секунд, чтобы не спамить перегруженный сервер повторными нажатиями."),
+                    }),
+                new ReleaseNote(
                     version: "1.8.149",
                     date: "21.12.2026",
                     title: "Подпись самописных IPA через свой Apple ID и полировка интерфейса",
@@ -1858,6 +1875,23 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.150",
+                date: "12/21/2026",
+                title: "Clear 3uTools 503/504 error messages & retry cooldown",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "FAIRPLAY",
+                        "Friendly handling for 3uTools 502/503/504 and timeouts",
+                        "Explains clearly when a1-s / a2-s.3u.com servers are overloaded or unreachable and suggests using the 'Подпись IPA' tab instead."),
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "FAIRPLAY",
+                        "5-second retry cooldown on error",
+                        "Shows a short countdown before re-enabling the Activate button so repeated taps don't hammer an overloaded server."),
+                }),
             new ReleaseNote(
                 version: "1.8.149",
                 date: "12/21/2026",
