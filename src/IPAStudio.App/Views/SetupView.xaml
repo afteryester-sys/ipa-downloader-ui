@@ -7,7 +7,6 @@
         <conv:BoolToVisibilityConverter x:Key="BoolToVis" />
         <conv:NullToCollapsedConverter x:Key="NullToCollapsed" />
         <conv:DependencyStateNeedsActionConverter x:Key="StateNeedsAction" />
-        <conv:DependencyStateMissingConverter x:Key="StateMissing" />
 
         <Style x:Key="StatusIcon" TargetType="TextBlock">
             <Setter Property="FontFamily" Value="Segoe MDL2 Assets" />
@@ -32,289 +31,370 @@
                     <Setter Property="Text" Value="&#xE896;" />
                     <Setter Property="Foreground" Value="{StaticResource Brush.Accent}" />
                     <Trigger.EnterActions>
-                        <BeginStoryboard>
+                        <BeginStoryboard Name="PulseInstalling">
                             <Storyboard RepeatBehavior="Forever">
                                 <DoubleAnimation Storyboard.TargetProperty="Opacity"
                                                  From="1" To="0.35" Duration="0:0:0.6" AutoReverse="True" />
                             </Storyboard>
                         </BeginStoryboard>
                     </Trigger.EnterActions>
+                    <Trigger.ExitActions>
+                        <StopStoryboard BeginStoryboardName="PulseInstalling" />
+                    </Trigger.ExitActions>
                 </Trigger>
                 <Trigger Property="Tag" Value="{x:Static core:DependencyState.Checking}">
                     <Setter Property="Text" Value="&#xE895;" />
                     <Setter Property="Foreground" Value="{StaticResource Brush.Accent}" />
                     <Trigger.EnterActions>
-                        <BeginStoryboard>
+                        <BeginStoryboard Name="PulseChecking">
                             <Storyboard RepeatBehavior="Forever">
                                 <DoubleAnimation Storyboard.TargetProperty="Opacity"
                                                  From="1" To="0.35" Duration="0:0:0.6" AutoReverse="True" />
                             </Storyboard>
                         </BeginStoryboard>
                     </Trigger.EnterActions>
+                    <Trigger.ExitActions>
+                        <StopStoryboard BeginStoryboardName="PulseChecking" />
+                    </Trigger.ExitActions>
                 </Trigger>
-            </Style.Triggers>
-        </Style>
-
-        <Style x:Key="DepRow" TargetType="Border">
-            <Setter Property="Background" Value="{StaticResource Brush.Surface}" />
-            <Setter Property="BorderBrush" Value="{StaticResource Brush.Border}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="10" />
-            <Setter Property="Padding" Value="16,14" />
-            <Style.Triggers>
-                <!-- Highlight rows that need action -->
-                <DataTrigger Binding="{Binding}" Value="{x:Static core:DependencyState.Missing}">
-                    <Setter Property="BorderBrush" Value="{StaticResource Brush.Danger}" />
-                    <Setter Property="Background" Value="{StaticResource Brush.DangerSoft}" />
-                </DataTrigger>
             </Style.Triggers>
         </Style>
     </UserControl.Resources>
 
-    <Grid>
-        <Border Style="{StaticResource Card}" Width="560" Padding="40"
-                HorizontalAlignment="Center" VerticalAlignment="Center">
-            <StackPanel>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <Grid Margin="20">
+            <Border Style="{StaticResource Card}" Width="580" Padding="38"
+                    HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel>
 
-                <!-- Logo -->
-                <Border Width="72" Height="72" CornerRadius="18"
-                        Background="{StaticResource Brush.AccentSoft}"
-                        HorizontalAlignment="Center" Margin="0,0,0,20">
-                    <TextBlock Text="&#xE90F;" FontFamily="Segoe MDL2 Assets" FontSize="34"
-                               Foreground="{StaticResource Brush.Accent}"
-                               HorizontalAlignment="Center" VerticalAlignment="Center" />
-                </Border>
+                    <!-- Logo -->
+                    <Border Width="68" Height="68" CornerRadius="18"
+                            Background="{StaticResource Brush.AccentSoft}"
+                            HorizontalAlignment="Center" Margin="0,0,0,18">
+                        <TextBlock Text="&#xE90F;" FontFamily="Segoe MDL2 Assets" FontSize="32"
+                                   Foreground="{StaticResource Brush.Accent}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
 
-                <TextBlock Text="{DynamicResource L.Setup.Title}" Style="{StaticResource Text.Title}"
-                           HorizontalAlignment="Center" />
-                <TextBlock Text="{DynamicResource L.Setup.Subtitle}" Style="{StaticResource Text.Subtitle}"
-                           HorizontalAlignment="Center" TextAlignment="Center" Margin="0,8,0,28" />
+                    <TextBlock Text="{DynamicResource L.Setup.Title}" Style="{StaticResource Text.Title}"
+                               HorizontalAlignment="Center" />
+                    <TextBlock Text="{DynamicResource L.Setup.Subtitle}" Style="{StaticResource Text.Subtitle}"
+                               HorizontalAlignment="Center" TextAlignment="Center" Margin="0,8,0,26" />
 
-                <!-- ── Apple drivers (installed via iTunes) ── -->
-                <Border Margin="0,0,0,10" Padding="16,14" CornerRadius="10"
-                        Background="{StaticResource Brush.Surface}"
-                        BorderThickness="1">
-                    <Border.Style>
-                        <Style TargetType="Border">
-                            <Setter Property="BorderBrush" Value="{StaticResource Brush.Border}" />
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding DriversState}"
-                                             Value="{x:Static core:DependencyState.Missing}">
-                                    <Setter Property="BorderBrush" Value="{StaticResource Brush.Danger}" />
-                                    <Setter Property="Background" Value="{StaticResource Brush.DangerSoft}" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </Border.Style>
-                    <StackPanel>
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Style="{StaticResource StatusIcon}"
-                                       Tag="{Binding DriversState}" Margin="0,0,14,0" />
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                <TextBlock Text="{DynamicResource L.Setup.Drivers}"
-                                           Style="{StaticResource Text.Body}" FontWeight="SemiBold" />
-                                <TextBlock Text="{DynamicResource L.Setup.DriversHint}"
-                                           Style="{StaticResource Text.Caption}" TextWrapping="Wrap" />
-                            </StackPanel>
-                        </Grid>
-                        <!-- Missing: show install button + direct link -->
-                        <StackPanel Margin="34,12,0,0"
-                                    Visibility="{Binding DriversState, Converter={StaticResource StateMissing}}">
-                            <TextBlock Text="{DynamicResource L.Setup.DriversInstallNote}"
-                                       Style="{StaticResource Text.Caption}" TextWrapping="Wrap" Margin="0,0,0,8" />
-                            <StackPanel Orientation="Horizontal">
-                                <Button Content="{DynamicResource L.Setup.InstallITunesLink}"
-                                        Style="{StaticResource Button.Primary}" Padding="16,8"
-                                        Command="{Binding OpenITunesPageCommand}" />
-                                <Button Content="{DynamicResource L.Setup.Install}"
-                                        Style="{StaticResource Button.Secondary}" Padding="16,8"
-                                        Margin="10,0,0,0"
-                                        Command="{Binding InstallITunesCommand}" />
-                            </StackPanel>
-                        </StackPanel>
-                    </StackPanel>
-                </Border>
+                    <!-- ── Apple drivers (AMDS / Store service) ── -->
+                    <Border Margin="0,0,0,10" Padding="16,14" CornerRadius="10"
+                            BorderThickness="1">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Background" Value="{StaticResource Brush.Surface}" />
+                                <Setter Property="BorderBrush" Value="{StaticResource Brush.Border}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding DriversState}"
+                                                 Value="{x:Static core:DependencyState.Missing}">
+                                        <Setter Property="BorderBrush" Value="{StaticResource Brush.Danger}" />
+                                        <Setter Property="Background" Value="{StaticResource Brush.DangerSoft}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding DriversState}"
+                                                 Value="{x:Static core:DependencyState.Failed}">
+                                        <Setter Property="BorderBrush" Value="{StaticResource Brush.Danger}" />
+                                        <Setter Property="Background" Value="{StaticResource Brush.DangerSoft}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <StackPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Style="{StaticResource StatusIcon}"
+                                           Tag="{Binding DriversState}" Margin="0,0,14,0" />
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock Text="{DynamicResource L.Setup.Drivers}"
+                                               Style="{StaticResource Text.Body}" FontWeight="SemiBold" />
+                                    <TextBlock Text="{Binding DriversHintText}"
+                                               Style="{StaticResource Text.Caption}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Grid>
 
-                <!-- ── iTunes ── -->
-                <Border Margin="0,0,0,10" Padding="16,14" CornerRadius="10"
-                        Background="{StaticResource Brush.Surface}"
-                        BorderThickness="1">
-                    <Border.Style>
-                        <Style TargetType="Border">
-                            <Setter Property="BorderBrush" Value="{StaticResource Brush.Border}" />
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding ItunesState}"
-                                             Value="{x:Static core:DependencyState.Missing}">
-                                    <Setter Property="BorderBrush" Value="{StaticResource Brush.Danger}" />
-                                    <Setter Property="Background" Value="{StaticResource Brush.DangerSoft}" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </Border.Style>
-                    <StackPanel>
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Style="{StaticResource StatusIcon}"
-                                       Tag="{Binding ItunesState}" Margin="0,0,14,0" />
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                <TextBlock Text="{DynamicResource L.Setup.ITunes}"
-                                           Style="{StaticResource Text.Body}" FontWeight="SemiBold" />
-                                <TextBlock Text="{DynamicResource L.Setup.ITunesHint}"
-                                           Style="{StaticResource Text.Caption}" TextWrapping="Wrap" />
-                            </StackPanel>
-                            <Button Grid.Column="2" Content="{DynamicResource L.Setup.Install}"
-                                    Style="{StaticResource Button.Primary}" Padding="14,8"
-                                    VerticalAlignment="Top" Margin="12,0,0,0"
-                                    Command="{Binding InstallITunesCommand}"
-                                    Visibility="{Binding ItunesState, Converter={StaticResource StateNeedsAction}}" />
-                        </Grid>
-                        <!-- Direct link when missing -->
-                        <StackPanel Orientation="Horizontal" Margin="34,10,0,0"
-                                    Visibility="{Binding ItunesState, Converter={StaticResource StateMissing}}">
-                            <TextBlock Text="{DynamicResource L.Setup.OrDownloadManual}"
-                                       Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                            <Button Content="apple.com/itunes" Style="{StaticResource Button.Ghost}"
-                                    Padding="0" FontSize="12"
-                                    Command="{Binding OpenITunesPageCommand}" />
-                        </StackPanel>
-
-                        <!-- Legacy iTunes Conflict Banner -->
-                        <Border Margin="34,12,0,0" Padding="14,10" CornerRadius="8"
-                                Background="{StaticResource Brush.WarningSoft}"
-                                BorderBrush="{StaticResource Brush.Warning}" BorderThickness="1"
-                                Visibility="{Binding HasLegacyConflict, Converter={StaticResource BoolToVis}}">
-                            <StackPanel>
-                                <TextBlock Text="{DynamicResource L.Setup.LegacyConflictTitle}"
-                                           FontWeight="SemiBold" Foreground="{StaticResource Brush.Warning}"
-                                           FontSize="13" Margin="0,0,0,4" />
-                                <TextBlock Text="{DynamicResource L.Setup.LegacyConflictHint}"
-                                           Style="{StaticResource Text.Caption}" TextWrapping="Wrap" Margin="0,0,0,10" />
+                            <!-- Missing or Failed: auto install primary, manual download secondary -->
+                            <StackPanel Margin="34,12,0,0"
+                                        Visibility="{Binding DriversState, Converter={StaticResource StateNeedsAction}}">
+                                <TextBlock Text="{DynamicResource L.Setup.DriversInstallNote}"
+                                           Style="{StaticResource Text.Caption}" TextWrapping="Wrap" Margin="0,0,0,8" />
                                 <StackPanel Orientation="Horizontal">
-                                    <Button Content="{DynamicResource L.Setup.UninstallLegacy}"
-                                            Style="{StaticResource Button.Secondary}" Padding="12,6"
-                                            Command="{Binding UninstallLegacyITunesCommand}" />
-                                    <Button Content="{DynamicResource L.Setup.RunDownloadedInstaller}"
-                                            Style="{StaticResource Button.Primary}" Padding="12,6" Margin="8,0,0,0"
-                                            Command="{Binding OpenDownloadedInstallerCommand}" />
+                                    <Button Content="{DynamicResource L.Setup.InstallAuto}"
+                                            Style="{StaticResource Button.Primary}" Padding="16,8"
+                                            Command="{Binding InstallITunesCommand}" />
+                                    <Button Content="{DynamicResource L.Setup.InstallITunesLink}"
+                                            Style="{StaticResource Button.Secondary}" Padding="16,8"
+                                            Margin="10,0,0,0"
+                                            Command="{Binding OpenITunesPageCommand}" />
                                 </StackPanel>
                             </StackPanel>
-                        </Border>
-                    </StackPanel>
-                </Border>
 
-                <!-- ── iCloud (needed for ipatool v3) ── -->
-                <Border Margin="0,0,0,10" Padding="16,14" CornerRadius="10"
-                        Background="{StaticResource Brush.Surface}"
-                        BorderThickness="1"
-                        Visibility="{Binding NeedsICloud, Converter={StaticResource BoolToVis}}">
-                    <Border.Style>
-                        <Style TargetType="Border">
-                            <Setter Property="BorderBrush" Value="{StaticResource Brush.Border}" />
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding ICloudState}"
-                                             Value="{x:Static core:DependencyState.Missing}">
-                                    <Setter Property="BorderBrush" Value="{StaticResource Brush.Danger}" />
-                                    <Setter Property="Background" Value="{StaticResource Brush.DangerSoft}" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </Border.Style>
-                    <StackPanel>
+                            <!-- Installed but classic service is stopped -->
+                            <Border Margin="34,12,0,0" Padding="14,10" CornerRadius="8"
+                                    Background="{StaticResource Brush.WarningSoft}"
+                                    BorderBrush="{StaticResource Brush.Warning}" BorderThickness="1"
+                                    Visibility="{Binding IsAppleServiceStopped, Converter={StaticResource BoolToVis}}">
+                                <StackPanel>
+                                    <TextBlock Text="{DynamicResource L.Setup.DriversServiceStoppedTitle}"
+                                               FontWeight="SemiBold" Foreground="{StaticResource Brush.Warning}"
+                                               FontSize="13" Margin="0,0,0,4" />
+                                    <TextBlock Text="{DynamicResource L.Setup.DriversServiceStoppedHint}"
+                                               Style="{StaticResource Text.Caption}" TextWrapping="Wrap" Margin="0,0,0,10" />
+                                    <Button Content="{DynamicResource L.Setup.StartService}"
+                                            Style="{StaticResource Button.Primary}" Padding="14,7"
+                                            HorizontalAlignment="Left"
+                                            Command="{Binding StartAppleServiceCommand}" />
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Store iTunes / Apple Devices installed, background process inactive -->
+                            <Border Margin="34,12,0,0" Padding="14,10" CornerRadius="8"
+                                    Background="{StaticResource Brush.WarningSoft}"
+                                    BorderBrush="{StaticResource Brush.Warning}" BorderThickness="1"
+                                    Visibility="{Binding IsStoreInactive, Converter={StaticResource BoolToVis}}">
+                                <StackPanel>
+                                    <TextBlock Text="{DynamicResource L.Setup.StoreInactiveTitle}"
+                                               FontWeight="SemiBold" Foreground="{StaticResource Brush.Warning}"
+                                               FontSize="13" Margin="0,0,0,4" />
+                                    <TextBlock Text="{DynamicResource L.Setup.StoreInactiveHint}"
+                                               Style="{StaticResource Text.Caption}" TextWrapping="Wrap" Margin="0,0,0,10" />
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button Content="{DynamicResource L.Setup.OpenAppleApp}"
+                                                Style="{StaticResource Button.Secondary}" Padding="12,6"
+                                                Command="{Binding OpenInstalledAppleAppCommand}" />
+                                        <Button Content="{DynamicResource L.Setup.InstallClassicITunes}"
+                                                Style="{StaticResource Button.Ghost}" Padding="12,6" Margin="8,0,0,0"
+                                                Command="{Binding InstallITunesCommand}" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- ── iTunes / Apple Devices ── -->
+                    <Border Margin="0,0,0,10" Padding="16,14" CornerRadius="10"
+                            BorderThickness="1">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Background" Value="{StaticResource Brush.Surface}" />
+                                <Setter Property="BorderBrush" Value="{StaticResource Brush.Border}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ItunesState}"
+                                                 Value="{x:Static core:DependencyState.Missing}">
+                                        <Setter Property="BorderBrush" Value="{StaticResource Brush.Danger}" />
+                                        <Setter Property="Background" Value="{StaticResource Brush.DangerSoft}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding ItunesState}"
+                                                 Value="{x:Static core:DependencyState.Failed}">
+                                        <Setter Property="BorderBrush" Value="{StaticResource Brush.Danger}" />
+                                        <Setter Property="Background" Value="{StaticResource Brush.DangerSoft}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <StackPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Style="{StaticResource StatusIcon}"
+                                           Tag="{Binding ItunesState}" Margin="0,0,14,0" />
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock Text="{DynamicResource L.Setup.ITunes}"
+                                               Style="{StaticResource Text.Body}" FontWeight="SemiBold" />
+                                    <TextBlock Text="{Binding ITunesHintText}"
+                                               Style="{StaticResource Text.Caption}" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <Button Grid.Column="2" Content="{DynamicResource L.Setup.Install}"
+                                        Style="{StaticResource Button.Primary}" Padding="14,8"
+                                        VerticalAlignment="Top" Margin="12,0,0,0"
+                                        Command="{Binding InstallITunesCommand}"
+                                        Visibility="{Binding ItunesState, Converter={StaticResource StateNeedsAction}}" />
+                            </Grid>
+
+                            <!-- Manual download link when missing or failed -->
+                            <StackPanel Orientation="Horizontal" Margin="34,10,0,0"
+                                        Visibility="{Binding ItunesState, Converter={StaticResource StateNeedsAction}}">
+                                <TextBlock Text="{DynamicResource L.Setup.OrDownloadManual}"
+                                           Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                <Button Content="apple.com/itunes" Style="{StaticResource Button.Ghost}"
+                                        Padding="0" FontSize="12"
+                                        Command="{Binding OpenITunesPageCommand}" />
+                            </StackPanel>
+
+                            <!-- Legacy iTunes Conflict Banner -->
+                            <Border Margin="34,12,0,0" Padding="14,10" CornerRadius="8"
+                                    Background="{StaticResource Brush.WarningSoft}"
+                                    BorderBrush="{StaticResource Brush.Warning}" BorderThickness="1"
+                                    Visibility="{Binding HasLegacyConflict, Converter={StaticResource BoolToVis}}">
+                                <StackPanel>
+                                    <TextBlock Text="{DynamicResource L.Setup.LegacyConflictTitle}"
+                                               FontWeight="SemiBold" Foreground="{StaticResource Brush.Warning}"
+                                               FontSize="13" Margin="0,0,0,4" />
+                                    <TextBlock Text="{DynamicResource L.Setup.LegacyConflictHint}"
+                                               Style="{StaticResource Text.Caption}" TextWrapping="Wrap" Margin="0,0,0,10" />
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button Content="{DynamicResource L.Setup.UninstallLegacy}"
+                                                Style="{StaticResource Button.Secondary}" Padding="12,6"
+                                                Command="{Binding UninstallLegacyITunesCommand}" />
+                                        <Button Content="{DynamicResource L.Setup.RunDownloadedInstaller}"
+                                                Style="{StaticResource Button.Primary}" Padding="12,6" Margin="8,0,0,0"
+                                                Command="{Binding OpenDownloadedInstallerCommand}" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- ── iCloud (needed for ipatool v3) ── -->
+                    <Border Margin="0,0,0,10" Padding="16,14" CornerRadius="10"
+                            BorderThickness="1"
+                            Visibility="{Binding NeedsICloud, Converter={StaticResource BoolToVis}}">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Background" Value="{StaticResource Brush.Surface}" />
+                                <Setter Property="BorderBrush" Value="{StaticResource Brush.Border}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ICloudState}"
+                                                 Value="{x:Static core:DependencyState.Missing}">
+                                        <Setter Property="BorderBrush" Value="{StaticResource Brush.Danger}" />
+                                        <Setter Property="Background" Value="{StaticResource Brush.DangerSoft}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding ICloudState}"
+                                                 Value="{x:Static core:DependencyState.Failed}">
+                                        <Setter Property="BorderBrush" Value="{StaticResource Brush.Danger}" />
+                                        <Setter Property="Background" Value="{StaticResource Brush.DangerSoft}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <StackPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Style="{StaticResource StatusIcon}"
+                                           Tag="{Binding ICloudState}" Margin="0,0,14,0" />
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock Text="{DynamicResource L.Setup.ICloud}"
+                                               Style="{StaticResource Text.Body}" FontWeight="SemiBold" />
+                                    <TextBlock Text="{DynamicResource L.Setup.ICloudHint}"
+                                               Style="{StaticResource Text.Caption}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Grid>
+                            <StackPanel Orientation="Horizontal" Margin="34,10,0,0"
+                                        Visibility="{Binding ICloudState, Converter={StaticResource StateNeedsAction}}">
+                                <Button Content="{DynamicResource L.Setup.OpenICloudPage}"
+                                        Style="{StaticResource Button.Primary}" Padding="16,8"
+                                        Command="{Binding InstallICloudCommand}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- ── CLI tools (auto-downloaded) ── -->
+                    <Border Margin="0,0,0,0" Padding="16,14" CornerRadius="10"
+                            BorderThickness="1">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Background" Value="{StaticResource Brush.Surface}" />
+                                <Setter Property="BorderBrush" Value="{StaticResource Brush.Border}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ToolsState}"
+                                                 Value="{x:Static core:DependencyState.Missing}">
+                                        <Setter Property="BorderBrush" Value="{StaticResource Brush.Danger}" />
+                                        <Setter Property="Background" Value="{StaticResource Brush.DangerSoft}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding ToolsState}"
+                                                 Value="{x:Static core:DependencyState.Failed}">
+                                        <Setter Property="BorderBrush" Value="{StaticResource Brush.Danger}" />
+                                        <Setter Property="Background" Value="{StaticResource Brush.DangerSoft}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Grid.Column="0" Style="{StaticResource StatusIcon}"
-                                       Tag="{Binding ICloudState}" Margin="0,0,14,0" />
+                                       Tag="{Binding ToolsState}" Margin="0,0,14,0" />
                             <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                <TextBlock Text="{DynamicResource L.Setup.ICloud}"
+                                <TextBlock Text="{DynamicResource L.Setup.Tools}"
                                            Style="{StaticResource Text.Body}" FontWeight="SemiBold" />
-                                <TextBlock Text="{DynamicResource L.Setup.ICloudHint}"
+                                <TextBlock Text="{Binding ToolsHintText}"
                                            Style="{StaticResource Text.Caption}" TextWrapping="Wrap" />
                             </StackPanel>
+                            <Button Grid.Column="2" Content="{DynamicResource L.Setup.Retry}"
+                                    Style="{StaticResource Button.Secondary}" Padding="14,7"
+                                    VerticalAlignment="Center" Margin="12,0,0,0"
+                                    Command="{Binding InstallToolsCommand}"
+                                    Visibility="{Binding ToolsState, Converter={StaticResource StateNeedsAction}}" />
                         </Grid>
-                        <StackPanel Orientation="Horizontal" Margin="34,10,0,0"
-                                    Visibility="{Binding ICloudState, Converter={StaticResource StateMissing}}">
-                            <Button Content="{DynamicResource L.Setup.OpenICloudPage}"
-                                    Style="{StaticResource Button.Primary}" Padding="16,8"
-                                    Command="{Binding InstallICloudCommand}" />
-                        </StackPanel>
-                    </StackPanel>
-                </Border>
+                    </Border>
 
-                <!-- ── CLI tools (auto-downloaded) ── -->
-                <Border Margin="0,0,0,0" Padding="16,14" CornerRadius="10"
-                        Background="{StaticResource Brush.Surface}"
-                        BorderBrush="{StaticResource Brush.Border}" BorderThickness="1">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Style="{StaticResource StatusIcon}"
-                                   Tag="{Binding ToolsState}" Margin="0,0,14,0" />
-                        <StackPanel Grid.Column="1">
-                            <TextBlock Text="{DynamicResource L.Setup.Tools}"
-                                       Style="{StaticResource Text.Body}" FontWeight="SemiBold" />
-                            <TextBlock Text="{DynamicResource L.Setup.ToolsHint}"
-                                       Style="{StaticResource Text.Caption}" TextWrapping="Wrap" />
+                    <!-- Install progress -->
+                    <StackPanel Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}"
+                                Margin="0,18,0,0">
+                        <ProgressBar Style="{StaticResource Progress.Slim}"
+                                     IsIndeterminate="{Binding IsProgressIndeterminate}"
+                                     Value="{Binding InstallProgress, Mode=OneWay}" Maximum="1" />
+                        <TextBlock Text="{Binding BusyStatusText}"
+                                   Style="{StaticResource Text.Caption}"
+                                   HorizontalAlignment="Center" TextAlignment="Center"
+                                   TextWrapping="Wrap" Margin="0,8,0,0" />
+                    </StackPanel>
+
+                    <!-- Error -->
+                    <Border Background="{StaticResource Brush.DangerSoft}" CornerRadius="8"
+                            Padding="12,10" Margin="0,18,0,0"
+                            Visibility="{Binding ErrorMessage, Converter={StaticResource NullToCollapsed}}">
+                        <TextBlock Text="{Binding ErrorMessage}" Foreground="{StaticResource Brush.Danger}"
+                                   FontSize="13" TextWrapping="Wrap" />
+                    </Border>
+
+                    <!-- All good (auto-continuing) -->
+                    <Border Background="{StaticResource Brush.AccentSoft}" CornerRadius="8"
+                            Padding="12,10" Margin="0,18,0,0"
+                            Visibility="{Binding IsReadySuccess, Converter={StaticResource BoolToVis}}">
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                            <TextBlock Text="&#xE73E;" FontFamily="Segoe MDL2 Assets" FontSize="16"
+                                       Foreground="{StaticResource Brush.Success}" VerticalAlignment="Center"
+                                       Margin="0,0,8,0" />
+                            <TextBlock Text="{DynamicResource L.Setup.AllReady}"
+                                       Foreground="{StaticResource Brush.Accent}" FontSize="13"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Actions -->
+                    <Grid Margin="0,24,0,0">
+                        <Button Content="{DynamicResource L.Setup.Recheck}" Style="{StaticResource Button.Secondary}"
+                                HorizontalAlignment="Left" Command="{Binding RecheckCommand}" />
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
+                                    Visibility="{Binding CanSkip, Converter={StaticResource BoolToVis}}">
+                            <Button Content="{DynamicResource L.Setup.Continue}"
+                                    Style="{StaticResource Button.Primary}" Padding="18,8"
+                                    Command="{Binding SkipCommand}"
+                                    Visibility="{Binding IsReadyToContinue, Converter={StaticResource BoolToVis}}" />
+                            <Button Content="{DynamicResource L.Setup.Skip}"
+                                    Style="{StaticResource Button.Ghost}"
+                                    Command="{Binding SkipCommand}"
+                                    Visibility="{Binding IsReadyToContinue, Converter={StaticResource BoolToVis}, ConverterParameter=invert}" />
                         </StackPanel>
                     </Grid>
-                </Border>
 
-                <!-- Install progress -->
-                <StackPanel Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}"
-                            Margin="0,18,0,0">
-                    <ProgressBar Style="{StaticResource Progress.Slim}"
-                                 IsIndeterminate="{Binding IsProgressIndeterminate}"
-                                 Value="{Binding InstallProgress, Mode=OneWay}" Maximum="1" />
-                    <TextBlock Text="{DynamicResource L.Setup.Installing}"
-                               Style="{StaticResource Text.Caption}"
-                               HorizontalAlignment="Center" Margin="0,8,0,0" />
                 </StackPanel>
-
-                <!-- Error -->
-                <Border Background="{StaticResource Brush.DangerSoft}" CornerRadius="8"
-                        Padding="12,10" Margin="0,18,0,0"
-                        Visibility="{Binding ErrorMessage, Converter={StaticResource NullToCollapsed}}">
-                    <TextBlock Text="{Binding ErrorMessage}" Foreground="{StaticResource Brush.Danger}"
-                               FontSize="13" TextWrapping="Wrap" />
-                </Border>
-
-                <!-- All good -->
-                <Border Background="{StaticResource Brush.AccentSoft}" CornerRadius="8"
-                        Padding="12,10" Margin="0,18,0,0"
-                        Visibility="{Binding IsReadySuccess, Converter={StaticResource BoolToVis}}">
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                        <TextBlock Text="&#xE73E;" FontFamily="Segoe MDL2 Assets" FontSize="16"
-                                   Foreground="{StaticResource Brush.Success}" VerticalAlignment="Center"
-                                   Margin="0,0,8,0" />
-                        <TextBlock Text="{DynamicResource L.Setup.AllReady}"
-                                   Foreground="{StaticResource Brush.Accent}" FontSize="13"
-                                   VerticalAlignment="Center" />
-                    </StackPanel>
-                </Border>
-
-                <!-- Actions -->
-                <Grid Margin="0,24,0,0">
-                    <Button Content="{DynamicResource L.Setup.Recheck}" Style="{StaticResource Button.Secondary}"
-                            HorizontalAlignment="Left" Command="{Binding RecheckCommand}" />
-                    <Button Content="{DynamicResource L.Setup.Skip}" Style="{StaticResource Button.Ghost}"
-                            HorizontalAlignment="Right" Command="{Binding SkipCommand}"
-                            Visibility="{Binding CanSkip, Converter={StaticResource BoolToVis}}" />
-                </Grid>
-
-            </StackPanel>
-        </Border>
-    </Grid>
+            </Border>
+        </Grid>
+    </ScrollViewer>
 </UserControl>

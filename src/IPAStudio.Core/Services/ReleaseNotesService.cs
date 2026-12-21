@@ -56,6 +56,28 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.156",
+                    date: "22.12.2026",
+                    title: "Доработка окна первого запуска, проверки Apple / iTunes и автоустановки",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "ПЕРВЫЙ ЗАПУСК",
+                            "Точная проверка сервисов Apple, iTunes и Apple Devices",
+                            "Проверка учитывает классический iTunes / AMDS, Store-версии iTunes и Apple Devices, статус службы Apple Mobile Device Service (включая fallback через sc.exe) и порт usbmux 27015. Осиротевшие файлы AMDS без службы больше не дают ложное срабатывание, а установщик не показывает лишнее предупреждение при наличии Store-версий."),
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "АВТОУСТАНОВКА",
+                            "Надёжное сохранение CLI-инструментов и установка зависимостей",
+                            "При установке в защищённую папку Program Files скачанные CLI-инструменты сохраняются в %LOCALAPPDATA%\\IPAStudio\\tools и автоматически подхватываются после перезапуска. Исправлена проверка пустых бинарников, очистка временных архивов, коды winget/MSI (0x8A150061, 1602, 3010) и разбор команд удаления старого iTunes."),
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "ИНТЕРФЕЙС",
+                            "Защита от гонок и исправление анимации индикаторов",
+                            "Обновление статуса Apple больше не сбрасывает и не мигает другими строками, добавлена защита от устаревшего автоперехода после «Перепроверить» или «Пропустить», блокировка повторных кликов во время проверки и корректная остановка пульсации иконки после завершения."),
+                    }),
+                new ReleaseNote(
                     version: "1.8.155",
                     date: "22.12.2026",
                     title: "Исправление загрузки купленных IPA (empty songList) и вкладок iCloud",
@@ -1965,6 +1987,28 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.156",
+                date: "12/22/2026",
+                title: "Improved first-run setup, Apple / iTunes detection & auto-install",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "FIRST RUN",
+                        "Accurate detection for Apple services, iTunes & Apple Devices",
+                        "Detection covers classic iTunes/AMDS, Microsoft Store iTunes and Apple Devices, the Apple Mobile Device Service status (with sc.exe fallback), and usbmux port 27015. Orphaned AMDS binaries no longer false-positive, and the Inno Setup post-install check now recognizes the service and Store packages."),
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "AUTO-INSTALL",
+                        "Persistent CLI tool fallback & cleaner installer handling",
+                        "On read-only Program Files installs, downloaded CLI tools in %LOCALAPPDATA%\\IPAStudio\\tools are now persisted and picked up after restart. Fixed 0-byte binary detection, temp archive cleanup, winget/MSI exit codes (0x8A150061, 1602, 3010), and non-MSI legacy uninstall parsing."),
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "UI",
+                        "Race-free flow & fixed status icon pulse animation",
+                        "Apple environment polling no longer resets unrelated rows, auto-navigation is guarded by a generation counter after Recheck/Skip, action buttons disable during checks, and pulsing animations cleanly stop once checks finish."),
+                }),
             new ReleaseNote(
                 version: "1.8.155",
                 date: "12/22/2026",

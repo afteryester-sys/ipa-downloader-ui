@@ -163,6 +163,9 @@ public partial class App : Application
         // Load settings and apply language before showing the window.
         var settings = Services.GetRequiredService<SettingsService>();
         settings.Load();
+        // If installed to a read-only folder (e.g. Program Files) with missing CLI tools,
+        // reuse the complete toolset previously downloaded into %LOCALAPPDATA%\IPAStudio\tools.
+        Services.GetRequiredService<ToolLocator>().TryUseFallbackToolsRoot();
 
         // Sign-in falls back to the SAP-signed backend when Apple refuses the unsigned one.
         // Persist that here so downloads use the same backend and the next start does not

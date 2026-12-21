@@ -73,12 +73,37 @@ begin
   Result := ExpandConstant('{param:NORELAUNCH|0}') <> '1';
 end;
 
+function HasStoreApplePackage(): Boolean;
+var
+  Names: TArrayOfString;
+  I: Integer;
+  KeyName: String;
+begin
+  Result := False;
+  if RegGetSubkeyNames(HKCU, 'Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages', Names) then
+  begin
+    for I := 0 to GetArrayLength(Names) - 1 do
+    begin
+      KeyName := Uppercase(Names[I]);
+      if (Pos('APPLEINC.ITUNES_', KeyName) = 1) or
+         (Pos('APPLEINC.APPLEDEVICES_', KeyName) = 1) then
+      begin
+        Result := True;
+        Exit;
+      end;
+    end;
+  end;
+end;
+
 function IsAppleMobileDeviceSupportInstalled(): Boolean;
 begin
   Result :=
     RegKeyExists(HKLM, 'SOFTWARE\Apple Inc.\Apple Mobile Device Support') or
     RegKeyExists(HKLM, 'SOFTWARE\WOW6432Node\Apple Inc.\Apple Mobile Device Support') or
-    FileExists(ExpandConstant('{commonpf}\Common Files\Apple\Mobile Device Support\AppleMobileDeviceProcess.exe'));
+    RegKeyExists(HKLM, 'SYSTEM\CurrentControlSet\Services\Apple Mobile Device Service') or
+    FileExists(ExpandConstant('{commonpf}\Common Files\Apple\Mobile Device Support\AppleMobileDeviceProcess.exe')) or
+    FileExists(ExpandConstant('{commonpf}\Common Files\Apple\Mobile Device Support\AppleMobileDeviceService.exe')) or
+    HasStoreApplePackage();
 end;
 
 // ---------------------------------------------------------------------------

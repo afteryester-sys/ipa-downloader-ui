@@ -205,22 +205,87 @@ public sealed class ToolLocator
     /// <summary>Verifies that the required tool binaries exist; returns missing paths.</summary>
     public IReadOnlyList<string> ValidateTools()
     {
+        var required = GetRequiredToolPaths(ToolsRoot);
+        return required.Where(p => !File.Exists(p)).ToList();
+    }
+
+    /// <summary>
+    /// Verifies that the required tool binaries exist and are non-empty; returns missing/empty paths.
+    /// Used by setup/repair checks to catch truncated 0-byte files.
+    /// </summary>
+    public IReadOnlyList<string> ValidateToolsNonEmpty()
+        => GetRequiredToolPaths(ToolsRoot).Where(p => !IsNonEmptyFile(p)).ToList();
+
+    /// <summary>
+    /// Automatically switches <see cref="ToolsRootOverride"/> to <c>DataFolder\tools</c>
+    /// when the bundled <c>baseDir\tools</c> folder is incomplete and the writable fallback
+    /// folder has strictly fewer missing/empty binaries. Never shadows a complete bundled folder.
+    /// </summary>
+    public void TryUseFallbackToolsRoot()
+    {
+        var bundledRoot = Path.Combine(_baseDir, "tools");
+        var fallbackRoot = Path.Combine(DataFolder, "tools");
+
+        // Do not override a custom caller-supplied root.
+        if (ToolsRootOverride is not null
+            && !string.Equals(Path.GetFullPath(ToolsRootOverride), Path.GetFullPath(fallbackRoot), StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        var bundledMissing = GetRequiredToolPaths(bundledRoot).Count(p => !IsNonEmptyFile(p));
+        if (bundledMissing == 0)
+        {
+            ToolsRootOverride = null;
+            return;
+        }
+
+        if (!Directory.Exists(fallbackRoot)
+            || string.Equals(Path.GetFullPath(bundledRoot), Path.GetFullPath(fallbackRoot), StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        var fallbackMissing = GetRequiredToolPaths(fallbackRoot).Count(p => !IsNonEmptyFile(p));
+        if (fallbackMissing < bundledMissing)
+            ToolsRootOverride = fallbackRoot;
+    }
+
+    private List<string> GetRequiredToolPaths(string root)
+    {
+        var ipatoolPath = UseBetaAppleAuthentication
+            ? Path.Combine(root, "windows_amd64_sap_beta", "ipatool.exe")
+            : Path.Combine(root, IpatoolVersion == 3 ? "windows_amd64_v3" : "windows_amd64_v2", "ipatool.exe");
+
         var required = new List<string>
         {
-            IpatoolPath,
-            IdeviceInstallerPath,
-            IdeviceIdPath,
-            IdeviceInfoPath,
+            ipatoolPath,
+            Path.Combine(root, "imobiledevice", "ideviceinstaller.exe"),
+            Path.Combine(root, "imobiledevice", "idevice_id.exe"),
+            Path.Combine(root, "imobiledevice", "ideviceinfo.exe"),
             // Reads battery capacity and cycle count. Its absence used to go unnoticed
             // here, which reported the tool set as complete — so the repair step that
             // re-extracts it never ran, and the battery row stayed "unavailable" forever
             // on installs that predate it being shipped.
-            IdeviceDiagnosticsPath,
+            Path.Combine(root, "imobiledevice", "idevicediagnostics.exe"),
         };
         // ipatool v3 spawns anisette.exe from the same directory; it is mandatory.
         if (!UseBetaAppleAuthentication && IpatoolVersion == 3)
-            required.Add(AnisettePath);
-        return required.Where(p => !File.Exists(p)).ToList();
+            required.Add(Path.Combine(root, "windows_amd64_v3", "anisette.exe"));
+        return required;
+    }
+
+    private static bool IsNonEmptyFile(string path)
+    {
+        try
+        {
+            var info = new FileInfo(path);
+            return info.Exists && info.Length > 0;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     /// <summary>
