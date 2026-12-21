@@ -56,6 +56,18 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.151",
+                    date: "22.12.2026",
+                    title: "Исправлен вход в iCloud (ошибка 503 при инициализации)",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "ICLOUD",
+                            "Добавлен предварительный handshake authorize/signin и заголовки Apple WAF",
+                            "Перед POST /signin/init теперь выполняется GET /appleauth/auth/authorize/signin для получения shield-cookie (aasp, appleauth_shld_bt_m), scnt и X-Apple-Auth-Attributes, а также передаются X-Apple-Frame-Id, X-Apple-Domain-Id и X-Requested-With — вход больше не блокируется ошибкой 503."),
+                    }),
+                new ReleaseNote(
                     version: "1.8.150",
                     date: "21.12.2026",
                     title: "Понятные сообщения о сбоях серверов 3uTools и защита от повторных кликов",
@@ -1875,6 +1887,18 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.151",
+                date: "12/22/2026",
+                title: "Fixed iCloud sign-in HTTP 503 error",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "ICLOUD",
+                        "Added authorize/signin warm-up and required Apple auth headers",
+                        "Performs GET /appleauth/auth/authorize/signin before POST /signin/init to obtain shield cookies (aasp, appleauth_shld_bt_m), scnt, and X-Apple-Auth-Attributes, and sends X-Apple-Frame-Id, X-Apple-Domain-Id, and X-Requested-With so Apple's gateway no longer rejects login with HTTP 503."),
+                }),
             new ReleaseNote(
                 version: "1.8.150",
                 date: "12/21/2026",

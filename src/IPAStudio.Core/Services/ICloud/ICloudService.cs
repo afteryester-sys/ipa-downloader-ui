@@ -34,12 +34,14 @@ public sealed class ICloudService : IDisposable
     private const string ClientMasteringNumber = "2413B20";
     private const string UserAgent =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) " +
-        "Chrome/126.0.0.0 Safari/537.36";
+        "Chrome/131.0.0.0 Safari/537.36";
 
     private readonly ICloudSessionStore _store;
     private readonly CookieContainer _cookies = new();
     private readonly HttpClient _http;
     private string _clientId = Guid.NewGuid().ToString().ToUpperInvariant();
+    private string _frameId = Guid.NewGuid().ToString().ToLowerInvariant();
+    private string? _authAttributes;
 
     // Per-attempt SRP state, alive only between the init and complete calls.
     private AppleSrp? _srp;
@@ -162,6 +164,11 @@ public sealed class ICloudService : IDisposable
         try
         {
             _pendingAccountName = appleId;
+            _sessionId = null;
+            _scnt = null;
+            _authAttributes = null;
+            _frameId = Guid.NewGuid().ToString().ToLowerInvariant();
+
             if (string.IsNullOrEmpty(_trustToken))
             {
                 var previous = _store.Load(new CookieContainer());
@@ -175,6 +182,12 @@ public sealed class ICloudService : IDisposable
                     }
                 }
             }
+
+            // 0. Warm up Apple's auth session first (sets aasp/shield cookies, scnt,
+            //    X-Apple-ID-Session-Id and X-Apple-Auth-Attributes). Skipping this causes
+            //    Apple's WAF to reject POST /signin/init with HTTP 503 HTML.
+            await WarmUpAuthSessionAsync(ct).ConfigureAwait(false);
+
             _srp = new AppleSrp(appleId);
 
             // 1. Ask for the salt, iteration count and server ephemeral.
@@ -190,7 +203,19 @@ public sealed class ICloudService : IDisposable
 
             if (!initResponse.IsSuccessStatusCode)
             {
-                AppLog.Warn($"iCloud sign-in init failed: {(int)initResponse.StatusCode}");
+                var errHint = "";
+                try
+                {
+                    var ctType = initResponse.Content.Headers.ContentType?.MediaType ?? "";
+                    if (ctType.Contains("json", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var errText = await initResponse.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                        if (!string.IsNullOrWhiteSpace(errText))
+                            errHint = $" ({(errText.Length > 200 ? errText[..200] + "…" : errText)})";
+                    }
+                }
+                catch { }
+                AppLog.Warn($"iCloud sign-in init failed: {(int)initResponse.StatusCode}{errHint}");
                 return initResponse.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden
                     ? ICloudSignInResult.InvalidCredentials
                     : ICloudSignInResult.Failed;
@@ -1967,6 +1992,41 @@ public sealed class ICloudService : IDisposable
     private string CommonQuery()
         => $"?clientBuildNumber={ClientBuildNumber}&clientMasteringNumber={ClientMasteringNumber}&clientId={_clientId}&dsid={_dsid}";
 
+    /// <summary>
+    /// Performs the initial <c>GET /appleauth/auth/authorize/signin</c> handshake required by
+    /// Apple's auth gateway to obtain shield cookies (<c>aasp</c>, <c>appleauth_shld_bt_m</c>),
+    /// <c>scnt</c>, <c>X-Apple-ID-Session-Id</c>, and <c>X-Apple-Auth-Attributes</c>.
+    /// </summary>
+    private async Task WarmUpAuthSessionAsync(CancellationToken ct)
+    {
+        try
+        {
+            var url = $"{AuthBase}/authorize/signin" +
+                      $"?frame_id={Uri.EscapeDataString(_frameId)}" +
+                      $"&skVersion=7" +
+                      $"&iframeId={Uri.EscapeDataString(_frameId)}" +
+                      $"&client_id={Uri.EscapeDataString(WidgetKey)}" +
+                      $"&redirect_uri={Uri.EscapeDataString("https://www.icloud.com")}" +
+                      $"&response_type=code" +
+                      $"&response_mode=web_message" +
+                      $"&state={Uri.EscapeDataString(_frameId)}" +
+                      $"&authVersion=latest";
+
+            using var req = new HttpRequestMessage(HttpMethod.Get, url);
+            req.Headers.TryAddWithoutValidation("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
+            req.Headers.TryAddWithoutValidation("Referer", "https://www.icloud.com/");
+
+            using var res = await _http.SendAsync(req, ct).ConfigureAwait(false);
+            CaptureSessionHeaders(res);
+            AppLog.Debug(() => $"iCloud auth warm-up: HTTP {(int)res.StatusCode}, scnt={(_scnt is not null ? "yes" : "no")}, attr={(_authAttributes is not null ? "yes" : "no")}");
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex)
+        {
+            AppLog.Warn($"iCloud auth warm-up failed: {ex.Message}");
+        }
+    }
+
     /// <summary>Sends an auth-endpoint request with the widget headers Apple requires.</summary>
     private async Task<HttpResponseMessage> SendAuthAsync(HttpMethod method, string url, JsonNode? body, CancellationToken ct)
     {
@@ -1974,7 +2034,7 @@ public sealed class ICloudService : IDisposable
         if (body is not null)
             request.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
 
-        request.Headers.TryAddWithoutValidation("Accept", "application/json, text/javascript");
+        request.Headers.TryAddWithoutValidation("Accept", "application/json, text/javascript, */*; q=0.01");
         request.Headers.TryAddWithoutValidation("X-Apple-Widget-Key", WidgetKey);
         request.Headers.TryAddWithoutValidation("X-Apple-OAuth-Client-Id", WidgetKey);
         request.Headers.TryAddWithoutValidation("X-Apple-OAuth-Client-Type", "firstPartyAuth");
@@ -1982,15 +2042,20 @@ public sealed class ICloudService : IDisposable
         request.Headers.TryAddWithoutValidation("X-Apple-OAuth-Require-Grant-Code", "true");
         request.Headers.TryAddWithoutValidation("X-Apple-OAuth-Response-Mode", "web_message");
         request.Headers.TryAddWithoutValidation("X-Apple-OAuth-Response-Type", "code");
-        request.Headers.TryAddWithoutValidation("X-Apple-OAuth-State", $"auth-{_clientId.ToLowerInvariant()}");
+        request.Headers.TryAddWithoutValidation("X-Apple-OAuth-State", _frameId);
+        request.Headers.TryAddWithoutValidation("X-Apple-Frame-Id", _frameId);
+        request.Headers.TryAddWithoutValidation("X-Apple-Domain-Id", "39");
+        request.Headers.TryAddWithoutValidation("X-Requested-With", "XMLHttpRequest");
         request.Headers.TryAddWithoutValidation("Origin", "https://idmsa.apple.com");
         request.Headers.TryAddWithoutValidation("Referer", "https://idmsa.apple.com/");
 
-        // These two tie follow-up calls to the sign-in Apple already started.
+        // These tie follow-up calls to the sign-in session Apple already started.
         if (!string.IsNullOrEmpty(_sessionId))
             request.Headers.TryAddWithoutValidation("X-Apple-ID-Session-Id", _sessionId);
         if (!string.IsNullOrEmpty(_scnt))
             request.Headers.TryAddWithoutValidation("scnt", _scnt);
+        if (!string.IsNullOrEmpty(_authAttributes))
+            request.Headers.TryAddWithoutValidation("X-Apple-Auth-Attributes", _authAttributes);
 
         return await _http.SendAsync(request, ct).ConfigureAwait(false);
     }
@@ -2000,6 +2065,7 @@ public sealed class ICloudService : IDisposable
     {
         _sessionId = Header(response, "X-Apple-ID-Session-Id") ?? _sessionId;
         _scnt = Header(response, "scnt") ?? _scnt;
+        _authAttributes = Header(response, "X-Apple-Auth-Attributes") ?? _authAttributes;
         _sessionToken = Header(response, "X-Apple-Session-Token") ?? _sessionToken;
         _trustToken = Header(response, "X-Apple-TwoSV-Trust-Token") ?? _trustToken;
         _accountCountry = Header(response, "X-Apple-ID-Account-Country") ?? _accountCountry;
