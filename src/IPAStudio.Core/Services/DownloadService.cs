@@ -97,6 +97,25 @@ public sealed class PurchasesResult
         new() { Error = Loc.Get("L.Error.SessionExpired"), Detail = detail, SessionExpired = true };
 }
 
+/// <summary>Result of listing external version identifiers for an app.</summary>
+public sealed class ListVersionsResult
+{
+    public bool Success { get; init; }
+    public IReadOnlyList<string> Versions { get; init; } = Array.Empty<string>();
+    public string? Error { get; init; }
+    public string? Detail { get; init; }
+    public bool SessionExpired { get; init; }
+
+    public static ListVersionsResult Ok(IReadOnlyList<string> versions) =>
+        new() { Success = true, Versions = versions };
+
+    public static ListVersionsResult Fail(string error, string? detail = null) =>
+        new() { Error = error, Detail = detail };
+
+    public static ListVersionsResult Expired(string detail) =>
+        new() { Error = Loc.Get("L.Error.SessionExpired"), Detail = detail, SessionExpired = true };
+}
+
 /// <summary>What to do when the target .ipa already exists on disk.</summary>
 public enum FileConflictDecision
 {
@@ -159,6 +178,9 @@ public sealed partial class DownloadService
 
     [GeneratedRegex(@"license.*required|not.*purchased|purchase.*required|9610", RegexOptions.IgnoreCase)]
     private static partial Regex LicenseRequiredRegex();
+
+    [GeneratedRegex(@"\balready\s+(?:purchased|own(?:ed)?|licensed|bought|have|acquired|in\s+(?:your\s+)?(?:library|account|purchases))\b", RegexOptions.IgnoreCase)]
+    private static partial Regex AlreadyOwnedRegex();
 
     /// <summary>
     /// Network-level failures that are worth retrying. Deliberately excludes auth and
@@ -243,6 +265,23 @@ public sealed partial class DownloadService
         _runner = runner;
         _http = http;
         _auth = auth;
+        _auth.AccountChanged += OnAccountChanged;
+    }
+
+    private void OnAccountChanged(object? sender, AccountInfo? account)
+    {
+        var email = account?.Email?.Trim();
+        if (string.IsNullOrWhiteSpace(email))
+        {
+            InvalidatePurchasesCache();
+            return;
+        }
+
+        lock (_purchasesCacheLock)
+        {
+            if (!string.Equals(email, _cachedPurchasesEmail, StringComparison.OrdinalIgnoreCase))
+                InvalidatePurchasesCache();
+        }
     }
 
     /// <summary>True when the output indicates the Apple ID has no license for the app.</summary>
@@ -255,20 +294,23 @@ public sealed partial class DownloadService
     /// told the user nothing and could never be translated; the raw line still goes to
     /// the log via <see cref="DownloadResult.Detail"/>.
     /// </summary>
-    public static string DescribeStoreFailure(string? output)
+    public static string DescribeStoreFailure(string? output, LicenseState license = LicenseState.Unknown)
     {
         if (string.IsNullOrWhiteSpace(output)) return Loc.Get("L.Error.DownloadFailed");
 
         var lower = output.ToLowerInvariant();
 
-        if (AuthService.IsSessionExpiredError(output)) return Loc.Get("L.Error.SessionExpired");
-        if (LicenseRequiredRegex().IsMatch(output))    return Loc.Get("L.Error.NotPurchased");
-        // An empty songList is how Apple says "this Apple ID has no licence for the app"
-        // when it does not bother to set failureType 9610. The backend now buys the licence
-        // on that signature too, so reaching here means the purchase itself was refused -
-        // a paid app, or one not sold to this account's storefront - not a stale tool.
+        if (AuthService.IsStoreSessionExpiredError(output)) return Loc.Get("L.Error.SessionExpired");
+        if (LicenseRequiredRegex().IsMatch(output))         return Loc.Get("L.Error.NotPurchased");
+        // An empty songList (or failureType 5002) is ambiguous: Apple sends it when the
+        // account has no license, AND also when an already-owned app hits a stale session,
+        // storefront restriction, or unpinned redownload quirk. If the app is already known
+        // to be owned, telling the user "not purchased" is misleading — point at the store
+        // refusal instead.
         if (lower.Contains("empty songlist") || lower.Contains("failuretype 5002"))
-            return Loc.Get("L.Error.NotPurchased");
+            return license == LicenseState.Owned
+                ? Loc.Get("L.Error.NotInStore")
+                : Loc.Get("L.Error.NotPurchased");
 
         if (lower.Contains("no such host") || lower.Contains("dial tcp")
             || lower.Contains("network is unreachable") || lower.Contains("tls handshake")
@@ -304,6 +346,43 @@ public sealed partial class DownloadService
     }
 
     /// <summary>
+    /// Whether the active ipatool backend's <c>purchase</c> command accepts <c>-i &lt;appId&gt;</c>.
+    /// Both <c>windows_amd64_sap_beta</c> and <c>ipatool v3</c> accept <c>-i</c>; legacy
+    /// <c>ipatool v2</c> only defines <c>-b/--bundle-identifier</c> and fails with
+    /// <c>unknown shorthand flag: 'i' in -i</c> if passed <c>-i</c>.
+    /// </summary>
+    private bool SupportsPurchaseByAppId => _tools.UseBetaAppleAuthentication || _tools.IpatoolVersion >= 3;
+
+    /// <summary>
+    /// Whether the active ipatool backend's <c>purchase</c> command accepts <c>-f</c>
+    /// (bypass storefront lookup for delisted apps). Only supported by <c>windows_amd64_sap_beta</c>;
+    /// legacy <c>ipatool v2</c> rejects <c>-f</c> as an unknown shorthand flag.
+    /// </summary>
+    private bool SupportsForcePurchase => _tools.UseBetaAppleAuthentication;
+
+    /// <summary>
+    /// Selects the target flag for ipatool <c>purchase</c> commands. On backends that support
+    /// <c>-i</c> (SAP beta and v3+), prefers the numeric App Store ID because it uniquely
+    /// identifies the app and still works for apps pulled from the storefront. On legacy v2,
+    /// uses <c>-b</c> whenever a bundle ID is available because v2 rejects <c>-i</c>.
+    /// </summary>
+    private string[] BuildPurchaseTargetArgs(long appId, string? bundleIdentifier)
+    {
+        if (SupportsPurchaseByAppId)
+        {
+            return appId > 0
+                ? new[] { "-i", appId.ToString() }
+                : !string.IsNullOrWhiteSpace(bundleIdentifier)
+                    ? new[] { "-b", bundleIdentifier! }
+                    : new[] { "-i", appId.ToString() };
+        }
+
+        return !string.IsNullOrWhiteSpace(bundleIdentifier)
+            ? new[] { "-b", bundleIdentifier! }
+            : new[] { "-i", appId.ToString() };
+    }
+
+    /// <summary>
     /// Asks ipatool to obtain a license for the app.
     ///
     /// WARNING: this is NOT a read-only probe. ipatool has no "is it owned" query, so
@@ -319,9 +398,7 @@ public sealed partial class DownloadService
     {
         try
         {
-            var target = !string.IsNullOrWhiteSpace(bundleIdentifier)
-                ? new[] { "-b", bundleIdentifier }
-                : new[] { "-i", appId.ToString() };
+            var target = BuildPurchaseTargetArgs(appId, bundleIdentifier);
 
             IpatoolProfile.RepairCookieJar(_tools);
 
@@ -342,11 +419,11 @@ public sealed partial class DownloadService
             var output = result.CombinedOutput;
 
             // Session is stale / keychain unprotected -> bubble up so the UI can re-login.
-            if (AuthService.IsSessionExpiredError(output))
+            if (AuthService.IsStoreSessionExpiredError(output))
                 return LicenseState.SessionExpired;
 
             // "already purchased" style errors also mean the license exists.
-            if (output.Contains("already", StringComparison.OrdinalIgnoreCase))
+            if (AlreadyOwnedRegex().IsMatch(output))
                 return LicenseState.Owned;
             if (LicenseRequiredRegex().IsMatch(output) ||
                 output.Contains("price", StringComparison.OrdinalIgnoreCase))
@@ -370,57 +447,84 @@ public sealed partial class DownloadService
         string? bundleIdentifier = null,
         CancellationToken ct = default)
     {
-        var purchaseTarget = !string.IsNullOrWhiteSpace(bundleIdentifier)
-            ? new[] { "-b", bundleIdentifier }
-            : new[] { "-i", appId.ToString() };
-        var purchaseArgs = new List<string> { "purchase" };
-        purchaseArgs.AddRange(purchaseTarget);
-        purchaseArgs.AddRange(new[]
+        var purchaseTarget = BuildPurchaseTargetArgs(appId, bundleIdentifier);
+        var cookieRetried = false;
+        var forceRetried = false;
+        var sessionRenewed = false;
+        var useForce = false;
+
+        while (true)
         {
-            "--keychain-passphrase", _auth.ActiveKeychainPassphrase,
-            "--format", "json",
-        });
+            var purchaseArgs = new List<string> { "purchase" };
+            purchaseArgs.AddRange(purchaseTarget);
+            if (useForce)
+                purchaseArgs.Add("-f");
+            purchaseArgs.AddRange(new[]
+            {
+                "--keychain-passphrase", _auth.ActiveKeychainPassphrase,
+                "--format", "json",
+            });
 
-        // Same start-up panic as sign-in: without a loadable cookie jar ipatool dies before
-        // it asks Apple for the licence, which reads as "this app cannot be downloaded" for
-        // exactly those apps the account does not own yet.
-        IpatoolProfile.RepairCookieJar(_tools);
+            // Same start-up panic as sign-in: without a loadable cookie jar ipatool dies before
+            // it asks Apple for the licence, which reads as "this app cannot be downloaded" for
+            // exactly those apps the account does not own yet.
+            IpatoolProfile.RepairCookieJar(_tools, force: cookieRetried);
 
-        var result = await _runner.RunAsync(
-            _tools.IpatoolPath,
-            purchaseArgs,
-            closeStdin: true,
-            workingDirectory: _tools.IpatoolWorkingDirectory,
-            environment: _tools.IpatoolEnvironment,
-            ct: ct).ConfigureAwait(false);
-
-        if (!result.Success && IpatoolProfile.IsCookieJarFailure(result.CombinedOutput))
-        {
-            IpatoolProfile.RepairCookieJar(_tools, force: true);
-            result = await _runner.RunAsync(
+            var result = await _runner.RunAsync(
                 _tools.IpatoolPath,
                 purchaseArgs,
                 closeStdin: true,
                 workingDirectory: _tools.IpatoolWorkingDirectory,
                 environment: _tools.IpatoolEnvironment,
                 ct: ct).ConfigureAwait(false);
+
+            var output = result.CombinedOutput;
+
+            if (result.Success)
+                return (true, null, false);
+
+            if (!cookieRetried && IpatoolProfile.IsCookieJarFailure(output))
+            {
+                cookieRetried = true;
+                continue;
+            }
+
+            if (AuthService.IsStoreSessionExpiredError(output))
+            {
+                if (!sessionRenewed && _auth.CanReauthenticate)
+                {
+                    sessionRenewed = true;
+                    if (await _auth.TryReauthenticateAsync(ct).ConfigureAwait(false))
+                        continue;
+                }
+
+                AppLog.Warn($"Purchase {appId}: {SessionExpiredDetail} ({ExtractError(output)})");
+                return (false, Loc.Get("L.Error.SessionExpired"), true);
+            }
+
+            // "already purchased" style errors also mean the license exists. Checked after
+            // session-expiry so messages like "session already expired" are never misread.
+            if (AlreadyOwnedRegex().IsMatch(output))
+                return (true, null, false);
+
+            // Delisted apps fail the storefront lookup with "app not found"; ipatool's -f flag
+            // (SAP beta backend) skips the lookup and calls buyProduct directly.
+            if (SupportsForcePurchase && !forceRetried && IsNotInStoreOutput(output))
+            {
+                forceRetried = true;
+                useForce = true;
+                AppLog.Info($"Purchase {appId}: app not found in storefront lookup; retrying with -f");
+                continue;
+            }
+
+            var raw = ExtractError(output);
+            AppLog.Warn($"Purchase {appId} failed: {raw}");
+            return (false, DescribeStoreFailure(output), false);
         }
-
-        if (result.Success || result.CombinedOutput.Contains("already", StringComparison.OrdinalIgnoreCase))
-            return (true, null, false);
-
-        if (AuthService.IsSessionExpiredError(result.CombinedOutput))
-        {
-            AppLog.Warn($"Purchase {appId}: {SessionExpiredDetail}");
-            return (false, Loc.Get("L.Error.SessionExpired"), true);
-        }
-
-        var raw = ExtractError(result.CombinedOutput);
-        AppLog.Warn($"Purchase {appId} failed: {raw}");
-        return (false, DescribeStoreFailure(result.CombinedOutput), false);
     }
 
     private readonly SemaphoreSlim _purchasesCacheGate = new(1, 1);
+    private readonly object _purchasesCacheLock = new();
     private string? _cachedPurchasesEmail;
     private IReadOnlyList<PurchasedApp>? _cachedPurchases;
     private DateTimeOffset _cachedPurchasesAtUtc;
@@ -433,15 +537,19 @@ public sealed partial class DownloadService
     public bool TryGetCachedFullPurchases(out IReadOnlyList<PurchasedApp> apps, out string? accountEmail)
     {
         var email = _auth.CurrentAccount?.Email?.Trim();
-        if (_auth.IsAuthenticated
-            && !string.IsNullOrWhiteSpace(email)
-            && _cachedPurchases is { } cached
-            && string.Equals(_cachedPurchasesEmail, email, StringComparison.OrdinalIgnoreCase)
-            && (DateTimeOffset.UtcNow - _cachedPurchasesAtUtc) < PurchasesCacheTtl)
+        if (_auth.IsAuthenticated && !string.IsNullOrWhiteSpace(email))
         {
-            apps = cached;
-            accountEmail = email;
-            return true;
+            lock (_purchasesCacheLock)
+            {
+                if (_cachedPurchases is { } cached
+                    && string.Equals(_cachedPurchasesEmail, email, StringComparison.OrdinalIgnoreCase)
+                    && (DateTimeOffset.UtcNow - _cachedPurchasesAtUtc) < PurchasesCacheTtl)
+                {
+                    apps = cached;
+                    accountEmail = email;
+                    return true;
+                }
+            }
         }
 
         apps = Array.Empty<PurchasedApp>();
@@ -457,17 +565,12 @@ public sealed partial class DownloadService
     public async Task<(IReadOnlyList<PurchasedApp> Apps, string? AccountEmail, bool Success)>
         GetCachedFullPurchasesAsync(bool forceRefresh = false, CancellationToken ct = default)
     {
+        if (!forceRefresh && TryGetCachedFullPurchases(out var fastCached, out var fastEmail))
+            return (fastCached, fastEmail, true);
+
         var email = _auth.CurrentAccount?.Email?.Trim();
         if (!_auth.IsAuthenticated || string.IsNullOrWhiteSpace(email))
             return (Array.Empty<PurchasedApp>(), null, false);
-
-        if (!forceRefresh
-            && _cachedPurchases is not null
-            && string.Equals(_cachedPurchasesEmail, email, StringComparison.OrdinalIgnoreCase)
-            && (DateTimeOffset.UtcNow - _cachedPurchasesAtUtc) < PurchasesCacheTtl)
-        {
-            return (_cachedPurchases, email, true);
-        }
 
         await _purchasesCacheGate.WaitAsync(ct).ConfigureAwait(false);
         try
@@ -476,13 +579,8 @@ public sealed partial class DownloadService
             if (!_auth.IsAuthenticated || string.IsNullOrWhiteSpace(email))
                 return (Array.Empty<PurchasedApp>(), null, false);
 
-            if (!forceRefresh
-                && _cachedPurchases is not null
-                && string.Equals(_cachedPurchasesEmail, email, StringComparison.OrdinalIgnoreCase)
-                && (DateTimeOffset.UtcNow - _cachedPurchasesAtUtc) < PurchasesCacheTtl)
-            {
-                return (_cachedPurchases, email, true);
-            }
+            if (!forceRefresh && TryGetCachedFullPurchases(out var lockedCached, out var lockedEmail))
+                return (lockedCached, lockedEmail, true);
 
             var res = await ListPurchasesAsync(includeAllHistory: true, ct).ConfigureAwait(false);
             if (!res.Success)
@@ -498,9 +596,12 @@ public sealed partial class DownloadService
 
     public void InvalidatePurchasesCache()
     {
-        _cachedPurchasesEmail = null;
-        _cachedPurchases = null;
-        _cachedPurchasesAtUtc = DateTimeOffset.MinValue;
+        lock (_purchasesCacheLock)
+        {
+            _cachedPurchasesEmail = null;
+            _cachedPurchases = null;
+            _cachedPurchasesAtUtc = DateTimeOffset.MinValue;
+        }
     }
 
     /// <summary>
@@ -527,6 +628,7 @@ public sealed partial class DownloadService
             "--format", "json",
         });
 
+        var requestEmail = _auth.CurrentAccount?.Email?.Trim();
         var sessionRenewed = false;
 
         for (var attempt = 0; attempt < 2; attempt++)
@@ -564,7 +666,7 @@ public sealed partial class DownloadService
                     }
                 }
 
-                AppLog.Warn($"list-purchases: {SessionExpiredDetail}");
+                AppLog.Warn($"list-purchases: {SessionExpiredDetail} ({ExtractError(output)})");
                 return PurchasesResult.Expired(output);
             }
 
@@ -585,11 +687,15 @@ public sealed partial class DownloadService
                 if (includeAllHistory)
                 {
                     var activeEmail = _auth.CurrentAccount?.Email?.Trim();
-                    if (!string.IsNullOrWhiteSpace(activeEmail))
+                    if (!string.IsNullOrWhiteSpace(requestEmail)
+                        && string.Equals(activeEmail, requestEmail, StringComparison.OrdinalIgnoreCase))
                     {
-                        _cachedPurchasesEmail = activeEmail;
-                        _cachedPurchases = apps;
-                        _cachedPurchasesAtUtc = DateTimeOffset.UtcNow;
+                        lock (_purchasesCacheLock)
+                        {
+                            _cachedPurchasesEmail = activeEmail;
+                            _cachedPurchases = apps;
+                            _cachedPurchasesAtUtc = DateTimeOffset.UtcNow;
+                        }
                     }
                 }
                 return PurchasesResult.Ok(apps);
@@ -614,14 +720,7 @@ public sealed partial class DownloadService
     }
 
     private static bool IsPurchasesSessionExpired(string? output)
-    {
-        if (string.IsNullOrWhiteSpace(output)) return false;
-        if (AuthService.IsSessionExpiredError(output)) return true;
-        var lower = output.ToLowerInvariant();
-        return lower.Contains("session expired")
-            || lower.Contains("http 401")
-            || lower.Contains("http 403");
-    }
+        => AuthService.IsStoreSessionExpiredError(output);
 
     private static readonly HashSet<string> NonAppPurchaseKinds = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -1367,7 +1466,9 @@ public sealed partial class DownloadService
         IProgress<DownloadProgress>? progress,
         int attempt,
         CancellationToken ct,
-        string? externalVersionId = null)
+        string? externalVersionId = null,
+        bool cookieJarRetried = false,
+        bool purchaseRetried = false)
     {
         var ipatoolTarget = NativePathHelper.ResolveSafeNativeOutputPath(outputPath, app.AppStoreId, out var stagedToMove);
         if (!string.Equals(ipatoolTarget, outputPath, StringComparison.OrdinalIgnoreCase))
@@ -1864,10 +1965,21 @@ public sealed partial class DownloadService
         }
 
         // ---- Failure classification -------------------------------------------------
-        if (AuthService.IsSessionExpiredError(output))
+        if (AuthService.IsStoreSessionExpiredError(output))
         {
             AppLog.Warn($"Download {app.Name}: {SessionExpiredDetail}");
             return (DownloadResult.Expired(output), false);
+        }
+
+        if (!cookieJarRetried && IpatoolProfile.IsCookieJarFailure(output))
+        {
+            AppLog.Warn($"Download {app.Name}: cookie jar failure detected; resetting cookies and retrying once.");
+            IpatoolProfile.RepairCookieJar(_tools, force: true);
+            return await DownloadOnceAsync(
+                app, outputPath, stagingDir, autoPurchase, sizeHint, progress, attempt, ct,
+                externalVersionId: externalVersionId,
+                cookieJarRetried: true,
+                purchaseRetried: purchaseRetried).ConfigureAwait(false);
         }
 
         var error = ExtractError(output);
@@ -1878,28 +1990,58 @@ public sealed partial class DownloadService
         var isLicenseRequired = LicenseRequiredRegex().IsMatch(output);
         var isEmptySongList = output.Contains("empty songlist", StringComparison.OrdinalIgnoreCase)
             || output.Contains("failuretype 5002", StringComparison.OrdinalIgnoreCase);
+        var hasTargetId = app.AppStoreId > 0 || !string.IsNullOrWhiteSpace(app.BundleId);
 
-        if ((isLicenseRequired || isEmptySongList) && autoPurchase && app.AppStoreId > 0)
+        // An empty songList can be caused by stale/poisoned cookies in ~/.ipatool.
+        // Force-reset the jar once and retry when a jar file actually existed on disk.
+        if (isEmptySongList && !cookieJarRetried && !purchaseRetried && IpatoolProfile.RepairCookieJar(_tools, force: true))
+        {
+            AppLog.Info($"download: {app.Name} got an empty songList; reset cookie jar and retrying once");
+            return await DownloadOnceAsync(
+                app, outputPath, stagingDir, autoPurchase, sizeHint, progress, attempt, ct,
+                externalVersionId: externalVersionId,
+                cookieJarRetried: true,
+                purchaseRetried: false).ConfigureAwait(false);
+        }
+
+        string? purchaseFailureError = null;
+        if ((isLicenseRequired || isEmptySongList) && autoPurchase && !purchaseRetried && hasTargetId)
         {
             AppLog.Info($"download: {app.Name} requires license/session validation; acquiring via purchase...");
             var (purchased, purchaseError, sessionExpired) = await PurchaseAsync(app.AppStoreId, app.BundleId, ct).ConfigureAwait(false);
             if (purchased)
             {
                 AppLog.Info($"download: license/session verified for {app.Name}; retrying download");
-                var (purchasedRetry, _) = await DownloadOnceAsync(
+                var (purchasedRetry, retryTransient) = await DownloadOnceAsync(
                     app, outputPath, stagingDir, false, sizeHint, progress, attempt, ct,
-                    externalVersionId: externalVersionId).ConfigureAwait(false);
-                if (purchasedRetry.Success)
+                    externalVersionId: externalVersionId,
+                    cookieJarRetried: cookieJarRetried,
+                    purchaseRetried: true).ConfigureAwait(false);
+                if (purchasedRetry.Success || purchasedRetry.SessionExpired)
                     return (purchasedRetry, false);
+
+                if (!string.IsNullOrWhiteSpace(purchasedRetry.Error))
+                    return (purchasedRetry, retryTransient);
             }
             else if (sessionExpired)
             {
-                return (DownloadResult.Expired(purchaseError ?? output), false);
+                return (DownloadResult.Expired(output), false);
+            }
+            else
+            {
+                purchaseFailureError = purchaseError;
             }
         }
 
         if (isLicenseRequired)
+        {
+            if (!string.IsNullOrWhiteSpace(purchaseFailureError)
+                && purchaseFailureError != Loc.Get("L.Error.NotPurchased"))
+            {
+                return (DownloadResult.Fail(purchaseFailureError, error), false);
+            }
             return (DownloadResult.NeedsLicense(error), false);
+        }
 
         var isTransient = TransientRegex().IsMatch(output);
         if (isTransient)
@@ -1912,11 +2054,9 @@ public sealed partial class DownloadService
 
         // Apple sometimes refuses an *unpinned* redownload of an app the account already
         // owns with an empty "songList" (ipatool surfaces this as "unexpected response:
-        // empty songList", also seen as FailureType 5002). DescribeStoreFailure() above
-        // already recognizes this exact signature, but only to show the user a dead-end
-        // "your ipatool is outdated" message — nothing previously retried it. Apple accepts
-        // the very same redownload once it is pinned to a specific external version id, so
-        // resolving one via ListVersionsAsync and retrying once, pinned, turns that dead end
+        // empty songList", also seen as FailureType 5002). Apple often accepts the very same
+        // redownload once it is pinned to a specific external version id, so resolving one
+        // via ListVersionsWithStatusAsync and retrying once, pinned, turns that dead end
         // into a working download.
         if (isEmptySongList && externalVersionId is null && app.AppStoreId > 0)
         {
@@ -1924,15 +2064,31 @@ public sealed partial class DownloadService
                         "resolving the current external version id and retrying pinned to it");
 
             string? pinnedVersionId = null;
+            var versionsSessionExpired = false;
+            string? versionsErrorDetail = null;
             try
             {
-                var versions = await ListVersionsAsync(app.AppStoreId, ct).ConfigureAwait(false);
-                pinnedVersionId = versions.FirstOrDefault();
+                var versionsResult = await ListVersionsWithStatusAsync(app.AppStoreId, ct).ConfigureAwait(false);
+                if (versionsResult.SessionExpired)
+                {
+                    versionsSessionExpired = true;
+                    versionsErrorDetail = versionsResult.Detail;
+                }
+                else
+                {
+                    pinnedVersionId = versionsResult.Versions.FirstOrDefault();
+                }
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch (Exception ex)
             {
                 AppLog.Warn($"download: could not resolve an external version id for {app.Name}: {ex.Message}");
+            }
+
+            if (versionsSessionExpired)
+            {
+                AppLog.Warn($"download: list-versions reported expired session for {app.Name}: {versionsErrorDetail}");
+                return (DownloadResult.Expired(versionsErrorDetail ?? output), false);
             }
 
             if (string.IsNullOrWhiteSpace(pinnedVersionId))
@@ -1944,14 +2100,43 @@ public sealed partial class DownloadService
 
             if (!string.IsNullOrWhiteSpace(pinnedVersionId))
             {
-                return await DownloadOnceAsync(
-                    app, outputPath, stagingDir, autoPurchase, sizeHint, progress, attempt, ct,
-                    externalVersionId: pinnedVersionId).ConfigureAwait(false);
+                var (pinnedResult, pinnedTransient) = await DownloadOnceAsync(
+                    app, outputPath, stagingDir,
+                    autoPurchase: false,
+                    sizeHint, progress, attempt, ct,
+                    externalVersionId: pinnedVersionId,
+                    cookieJarRetried: cookieJarRetried,
+                    purchaseRetried: true).ConfigureAwait(false);
+
+                if (pinnedResult.Success || pinnedResult.SessionExpired)
+                    return (pinnedResult, false);
+
+                // If the pinned retry just hit the same generic NotPurchased/DownloadFailed
+                // verdict while the outer purchase returned a more specific reason (e.g. 503
+                // StoreUnavailable or NotInStore for a delisted app), keep the outer reason.
+                if (!string.IsNullOrWhiteSpace(purchaseFailureError)
+                    && purchaseFailureError != Loc.Get("L.Error.DownloadFailed")
+                    && (pinnedResult.Error == Loc.Get("L.Error.NotPurchased")
+                        || pinnedResult.Error == Loc.Get("L.Error.DownloadFailed"))
+                    && (purchaseFailureError != Loc.Get("L.Error.NotPurchased") || app.License != LicenseState.Owned))
+                {
+                    return (DownloadResult.Fail(purchaseFailureError, pinnedResult.Detail ?? error), pinnedTransient);
+                }
+
+                return (pinnedResult, pinnedTransient);
             }
 
         }
 
-        return (DownloadResult.Fail(DescribeStoreFailure(output), error), isTransient);
+        var described = DescribeStoreFailure(output, app.License);
+        if (!string.IsNullOrWhiteSpace(purchaseFailureError)
+            && purchaseFailureError != Loc.Get("L.Error.DownloadFailed")
+            && (isEmptySongList || described == Loc.Get("L.Error.DownloadFailed")))
+        {
+            if (purchaseFailureError != Loc.Get("L.Error.NotPurchased") || app.License != LicenseState.Owned)
+                described = purchaseFailureError;
+        }
+        return (DownloadResult.Fail(described, error), isTransient);
     }
 
     /// <summary>
@@ -2758,45 +2943,102 @@ public sealed partial class DownloadService
         return null;
     }
 
+    /// <summary>
+    /// Lists available external version identifiers along with failure/session-expiry status.
+    /// Retries once on cookie-jar failure and attempts silent re-authentication once on expiry.
+    /// </summary>
+    public async Task<ListVersionsResult> ListVersionsWithStatusAsync(long appId, CancellationToken ct = default)
+    {
+        var cookieRetried = false;
+        var sessionRenewed = false;
+
+        while (true)
+        {
+            var args = new[]
+            {
+                "list-versions", "-i", appId.ToString(),
+                "--keychain-passphrase", _auth.ActiveKeychainPassphrase,
+                "--format", "json",
+            };
+            IpatoolProfile.RepairCookieJar(_tools, force: cookieRetried);
+
+            var result = await _runner.RunAsync(
+                _tools.IpatoolPath,
+                args,
+                closeStdin: true,
+                workingDirectory: _tools.IpatoolWorkingDirectory,
+                environment: _tools.IpatoolEnvironment,
+                ct: ct).ConfigureAwait(false);
+
+            var output = result.CombinedOutput;
+
+            if (!result.Success && !cookieRetried && IpatoolProfile.IsCookieJarFailure(output))
+            {
+                cookieRetried = true;
+                continue;
+            }
+
+            if (AuthService.IsStoreSessionExpiredError(output))
+            {
+                if (!sessionRenewed && _auth.CanReauthenticate)
+                {
+                    sessionRenewed = true;
+                    if (await _auth.TryReauthenticateAsync(ct).ConfigureAwait(false))
+                        continue;
+                }
+
+                AppLog.Warn($"list-versions {appId}: {SessionExpiredDetail} ({ExtractError(output)})");
+                return ListVersionsResult.Expired(output);
+            }
+
+            if (!result.Success)
+            {
+                var raw = ExtractError(output);
+                AppLog.Warn($"list-versions {appId} failed: {raw}");
+                return ListVersionsResult.Fail(DescribeStoreFailure(output), output);
+            }
+
+            var versions = new List<string>();
+            foreach (var line in output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (!line.StartsWith('{')) continue;
+                try
+                {
+                    using var doc = JsonDocument.Parse(line);
+                    if (doc.RootElement.TryGetProperty("externalVersionIdentifiers", out var array))
+                    {
+                        versions.AddRange(array.EnumerateArray()
+                            .Select(v => v.ToString())
+                            .Where(v => !string.IsNullOrEmpty(v)));
+                    }
+                    else if (doc.RootElement.TryGetProperty("versions", out var array2))
+                    {
+                        versions.AddRange(array2.EnumerateArray()
+                            .Select(item => item.TryGetProperty("external_version_id", out var id) ? id.GetString() : null)
+                            .Where(id => !string.IsNullOrWhiteSpace(id))
+                            .Select(id => id!));
+                    }
+                }
+                catch (JsonException) { }
+            }
+
+            if (versions.Count == 0
+                && (output.Contains("empty songlist", StringComparison.OrdinalIgnoreCase)
+                    || output.Contains("failuretype 5002", StringComparison.OrdinalIgnoreCase)))
+            {
+                AppLog.Warn($"list-versions {appId} returned empty songList: {ExtractError(output)}");
+                return ListVersionsResult.Fail(DescribeStoreFailure(output), output);
+            }
+
+            return ListVersionsResult.Ok(versions);
+        }
+    }
+
     /// <summary>Lists available external version identifiers (ipatool v3+ only).</summary>
     public async Task<IReadOnlyList<string>> ListVersionsAsync(long appId, CancellationToken ct = default)
     {
-        var args = new[] { "list-versions", "-i", appId.ToString(), "--keychain-passphrase", _auth.ActiveKeychainPassphrase,
-                  "--format", "json" };
-        IpatoolProfile.RepairCookieJar(_tools);
-
-        var result = await _runner.RunAsync(
-            _tools.IpatoolPath,
-            args,
-            closeStdin: true,
-            workingDirectory: _tools.IpatoolWorkingDirectory,
-            environment: _tools.IpatoolEnvironment,
-            ct: ct).ConfigureAwait(false);
-
-        var versions = new List<string>();
-        foreach (var line in result.CombinedOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            if (!line.StartsWith('{')) continue;
-            try
-            {
-                using var doc = JsonDocument.Parse(line);
-                if (doc.RootElement.TryGetProperty("externalVersionIdentifiers", out var array))
-                {
-                    versions.AddRange(array.EnumerateArray()
-                        .Select(v => v.ToString())
-                        .Where(v => !string.IsNullOrEmpty(v)));
-                }
-                else if (doc.RootElement.TryGetProperty("versions", out var array2))
-                {
-                    versions.AddRange(array2.EnumerateArray()
-                        .Select(item => item.TryGetProperty("external_version_id", out var id) ? id.GetString() : null)
-                        .Where(id => !string.IsNullOrWhiteSpace(id))
-                        .Select(id => id!));
-                }
-            }
-            catch (JsonException) { }
-        }
-        return versions;
+        var result = await ListVersionsWithStatusAsync(appId, ct).ConfigureAwait(false);
+        return result.Versions;
     }
 
     // ---- Parsing helpers --------------------------------------------------------

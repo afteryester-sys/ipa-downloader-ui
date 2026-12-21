@@ -278,6 +278,11 @@ public partial class ICloudView : UserControl
         }
         else if (e.PropertyName == nameof(ICloudViewModel.ActiveTab))
         {
+            if (_vm.ActiveTab is null)
+            {
+                AttachActiveTab(null);
+                return;
+            }
             var prevIndex = _lastTabIndex;
             AttachActiveTab(_vm.ActiveTab);
             var newIndex = _vm.ActiveTab is not null ? _vm.Tabs.IndexOf(_vm.ActiveTab) : 0;

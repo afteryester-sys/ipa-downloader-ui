@@ -1662,15 +1662,29 @@ public sealed partial class ICloudViewModel : ObservableObject, IPageAware
         }
 
         var idx = Tabs.IndexOf(tab);
+        var wasActive = ReferenceEquals(ActiveTab, tab);
+        var nextIndex = idx > 0 ? idx - 1 : 1;
+        var nextTab = wasActive && nextIndex >= 0 && nextIndex < Tabs.Count && !ReferenceEquals(Tabs[nextIndex], tab)
+            ? Tabs[nextIndex]
+            : Tabs.FirstOrDefault(t => !ReferenceEquals(t, tab));
+
+        // Switch ActiveTab BEFORE removing the tab so WPF ListBox TwoWay SelectedItem
+        // never transiently pushes ActiveTab = null (which leaves DataContext-null controls visible).
+        if (wasActive && nextTab is not null)
+        {
+            ActiveTab = nextTab;
+        }
+
         tab.PropertyChanged -= OnTabPropertyChanged;
         Tabs.Remove(tab);
         tab.Dispose();
-        OnPropertyChanged(nameof(CanCloseTabs));
-        OnPropertyChanged(nameof(ShowAccountTabs));
 
-        if (ReferenceEquals(ActiveTab, tab))
+        if (ActiveTab is null && Tabs.Count > 0)
         {
             ActiveTab = Tabs[Math.Clamp(idx - 1, 0, Tabs.Count - 1)];
         }
+
+        OnPropertyChanged(nameof(CanCloseTabs));
+        OnPropertyChanged(nameof(ShowAccountTabs));
     }
 }

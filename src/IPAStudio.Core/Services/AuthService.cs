@@ -431,16 +431,32 @@ public sealed partial class AuthService
         return null;
     }
 
+    [GeneratedRegex(@"\b(?:session|token)\s+(?:is\s+|has\s+(?:been\s+)?|already\s+)?expired\b", RegexOptions.IgnoreCase)]
+    private static partial Regex TokenOrSessionExpiredRegex();
+
+    [GeneratedRegex(@"(?:failure[-_\s]?type|error[-_\s]?code|status[-_\s]?code|\bcode)[""']?\s*[:=]?\s*[""']?2034\b", RegexOptions.IgnoreCase)]
+    private static partial Regex Contextual2034Regex();
+
+    [GeneratedRegex(@"(?:status(?:[-_\s]?code)?[""']?\s*[:=]?\s*[""']?(?:401|403)\b(?!\s*(?:kb|mb|gb|b/s|bytes|ms|s\b))|http(?:/\d(?:\.\d)?)?\s+(?:401|403)\b|\b(?:401\s+unauthorized|403\s+forbidden)\b)", RegexOptions.IgnoreCase)]
+    private static partial Regex StoreAuthStatusRegex();
+
     /// <summary>
     /// True when ipatool says the keychain/account file is not protected or the
-    /// session is no longer valid. The user must sign in again so ipatool can
-    /// re-create the file with the correct passphrase.
+    /// session/token is no longer valid. Safe to call during interactive login because
+    /// it deliberately excludes messages like "Your password has changed." and HTTP 401/403
+    /// that can occur on a real login rejection; use <see cref="IsStoreSessionExpiredError"/>
+    /// for post-login store commands (purchase, download, list-purchases, list-versions).
     /// Messages observed:
     ///   "account file is not protected. Please run 'auth login' again."
     ///   "not logged in"
+    ///   "password token is expired" / "passwordTokenExpired"
+    ///   "Sign in to the iTunes Store"
+    ///   "failureType 2034"
     /// </summary>
-    public static bool IsSessionExpiredError(string output)
+    public static bool IsSessionExpiredError(string? output)
     {
+        if (string.IsNullOrWhiteSpace(output)) return false;
+
         var lower = output.ToLowerInvariant();
         return lower.Contains("account file is not protected")
             || lower.Contains("not logged in")
@@ -451,7 +467,27 @@ public sealed partial class AuthService
             // asks Apple: the app keeps showing a signed-in account long after the token
             // behind it died, and a download is the first thing that finds out.
             || lower.Contains("password token is expired")
-            || lower.Contains("password token has expired");
+            || lower.Contains("password token has expired")
+            || lower.Contains("passwordtokenexpired")
+            || lower.Contains("sign in to the itunes store")
+            || TokenOrSessionExpiredRegex().IsMatch(output)
+            || Contextual2034Regex().IsMatch(output);
+    }
+
+    /// <summary>
+    /// True when a post-login App Store command (purchase, download, list-purchases,
+    /// list-versions) failed because Apple rejected the stored session or token.
+    /// Includes all signatures from <see cref="IsSessionExpiredError"/> plus store-only
+    /// rejections such as "Your password has changed." and HTTP 401/403.
+    /// </summary>
+    public static bool IsStoreSessionExpiredError(string? output)
+    {
+        if (string.IsNullOrWhiteSpace(output)) return false;
+        if (IsSessionExpiredError(output)) return true;
+
+        var lower = output.ToLowerInvariant();
+        return lower.Contains("your password has changed")
+            || StoreAuthStatusRegex().IsMatch(output);
     }
 
     /// <summary>

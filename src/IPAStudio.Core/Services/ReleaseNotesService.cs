@@ -56,6 +56,28 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.155",
+                    date: "22.12.2026",
+                    title: "Исправление загрузки купленных IPA (empty songList) и вкладок iCloud",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "ЗАГРУЗКА IPA",
+                            "Корректное восстановление при устаревшей сессии Apple",
+                            "Расширено распознавание истекшей сессии магазина (Your password has changed, status code 401/403, session/token expired, контекстный failureType 2034). Добавлен автоматический сброс битого cookie jar и тихая переаутентификация в PurchaseAsync, а реальные ошибки покупки и list-versions больше не подменяются сообщением «не куплено»."),
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "ПОКУПКИ",
+                            "Совместимые флаги ipatool для всех версий (-i / -b / -f)",
+                            "PurchaseAsync и CheckLicenseAsync теперь используют -i для sap_beta и v3 (и -b для v2), а -f fallback применяется только на sap_beta для удалённых приложений. Закреплённый повтор загрузки больше не запускает дублирующий цикл purchase, а кеш покупок очищается при смене аккаунта."),
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "ICLOUD",
+                            "Исправлено наложение интерфейса после закрытия вкладки аккаунта",
+                            "При закрытии вкладки «Добавить аккаунт» активная вкладка теперь переключается до удаления из списка, чтобы DataContext не сбрасывался в null и скрытые экраны/кнопки не отображались поверх друг друга."),
+                    }),
+                new ReleaseNote(
                     version: "1.8.154",
                     date: "22.12.2026",
                     title: "Обновлённое меню iCloud: автозагрузка, поиск, пауза и докачка фото",
@@ -1943,6 +1965,28 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.155",
+                date: "12/22/2026",
+                title: "Fixed owned IPA downloads (empty songList) & iCloud tab close layout",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "IPA DOWNLOAD",
+                        "Reliable recovery from stale Apple store sessions",
+                        "Expanded store session-expiry detection (Your password has changed, status code 401/403, session/token expired, contextual failureType 2034). Added forced cookie-jar reset on empty songList/jar errors, silent re-auth in PurchaseAsync, and proper error propagation from purchase and list-versions instead of misleading 'not purchased' messages."),
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "PURCHASES",
+                        "Backend-safe ipatool purchase flags (-i / -b / -f)",
+                        "PurchaseAsync and CheckLicenseAsync now prefer -i on sap_beta and v3 (keeping -b on legacy v2), with -f fallback gated to sap_beta for delisted apps. Pinned version retries no longer trigger duplicate purchase loops, and the purchases cache is invalidated cleanly on account switches."),
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "ICLOUD",
+                        "Fixed overlapping UI after closing an account tab",
+                        "CloseAccountTab now switches ActiveTab before removing the tab from the collection so WPF ListBox never pushes null and leaves DataContext-null controls visible."),
+                }),
             new ReleaseNote(
                 version: "1.8.154",
                 date: "12/22/2026",

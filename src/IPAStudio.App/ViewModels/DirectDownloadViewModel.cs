@@ -694,6 +694,10 @@ public sealed partial class DirectDownloadViewModel : ObservableObject, IPageAwa
             if (sessionExpired)
             {
                 ErrorText = Loc.Get("L.Error.SessionExpired");
+                _auth.InvalidateSession();
+                OnPropertyChanged(nameof(IsSignedIn));
+                OnPropertyChanged(nameof(AccountEmail));
+                _navigator?.GoTo(Page.Login);
                 return;
             }
 

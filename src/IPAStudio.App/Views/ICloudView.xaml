@@ -290,6 +290,7 @@
 
         <!-- ===== Active Tab Content Host ===== -->
         <Grid x:Name="ActiveTabHost" Grid.Row="2" DataContext="{Binding ActiveTab}"
+              Visibility="{Binding DataContext.ActiveTab, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource NullToVis}}"
               RenderTransformOrigin="0.5,0.5">
             <Grid.RenderTransform>
                 <TransformGroup>

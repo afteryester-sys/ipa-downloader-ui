@@ -20,7 +20,7 @@ public sealed class ProcessResult
 /// line streaming for progress parsing, optional stdin input (2FA codes),
 /// and cancellation support.
 /// </summary>
-public sealed class ProcessRunner
+public class ProcessRunner
 {
     private readonly ProcessJobObject? _job;
 
@@ -55,7 +55,7 @@ public sealed class ProcessRunner
     /// normal level regardless — quiet suppresses noise, never problems.
     /// </param>
     /// <param name="ct">Cancellation token; kills the process tree when cancelled.</param>
-    public async Task<ProcessResult> RunAsync(
+    public virtual async Task<ProcessResult> RunAsync(
         string fileName,
         IReadOnlyList<string> arguments,
         Action<string>? onOutputLine = null,
@@ -196,7 +196,7 @@ public sealed class ProcessRunner
     /// Invoked for every flushed segment (a completed line, or one progress-bar frame).
     /// Receives stdout and stderr segments interleaved as they arrive.
     /// </param>
-    public async Task<ProcessResult> RunStreamingAsync(
+    public virtual async Task<ProcessResult> RunStreamingAsync(
         string fileName,
         IReadOnlyList<string> arguments,
         Action<string>? onSegment = null,

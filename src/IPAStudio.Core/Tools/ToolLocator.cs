@@ -70,8 +70,11 @@ public sealed class ToolLocator
     public string AppsFolder { get; set; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "IPAStudio", "Apps");
 
+    /// <summary>Optional override for <see cref="DataFolder"/> (used by tests to avoid touching user profile).</summary>
+    public string? DataFolderOverride { get; set; }
+
     /// <summary>Local application data folder (icon cache, catalog cache, settings).</summary>
-    public string DataFolder => Path.Combine(
+    public string DataFolder => DataFolderOverride ?? Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "IPAStudio");
 
     public string IconCacheFolder => Path.Combine(DataFolder, "icons");
