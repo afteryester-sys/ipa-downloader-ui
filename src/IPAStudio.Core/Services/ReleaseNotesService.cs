@@ -56,6 +56,18 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.153",
+                    date: "22.12.2026",
+                    title: "Исправлено принятие верного 2FA-кода в iCloud (HTTP 409 valid: true)",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "ICLOUD",
+                            "Верный 6-значный код теперь принимается с первой попытки",
+                            "Apple возвращает HTTP 409 с флагом securityCode.valid=true при успешной проверке HSA2-кода. Раньше программа считала 409 ошибкой и отклоняла даже правильный код; теперь вход сразу продолжается через /2sv/trust."),
+                    }),
+                new ReleaseNote(
                     version: "1.8.152",
                     date: "22.12.2026",
                     title: "Анимированный ввод 2FA-кода iCloud, поддержка Enter и фикс SMS",
@@ -1904,6 +1916,18 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.153",
+                date: "12/22/2026",
+                title: "Fixed valid iCloud 2FA code rejection (HTTP 409 valid: true)",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "ICLOUD",
+                        "Valid 6-digit 2FA codes are now accepted immediately",
+                        "Apple returns HTTP 409 with securityCode.valid=true for accepted HSA2 codes. Previously any non-2xx status was treated as rejected; now verification proceeds cleanly to /2sv/trust."),
+                }),
             new ReleaseNote(
                 version: "1.8.152",
                 date: "12/22/2026",

@@ -206,6 +206,13 @@ public static class FairPlaySyncServiceTests
             new System.Net.Http.HttpRequestException("Service Unavailable", null, System.Net.HttpStatusCode.ServiceUnavailable));
         AssertEqual(msg503.Contains("503", StringComparison.Ordinal), true, "Friendly 503 message includes status code");
         AssertEqual(msg503.Contains("3uTools", StringComparison.Ordinal), true, "Friendly 503 message blames 3uTools");
+
+        const string valid409 = """{ "success": 0, "securityCode": { "code": "904993", "valid": true } }""";
+        AssertEqual(IPAStudio.Core.Services.ICloud.ICloudService.IsVerificationCodeAccepted(System.Net.HttpStatusCode.Conflict, valid409), true, "iCloud 2FA 409 valid:true accepted");
+
+        const string invalid409 = """{ "success": 0, "service_errors": [{ "code": "-21669", "message": "Incorrect verification code." }] }""";
+        AssertEqual(IPAStudio.Core.Services.ICloud.ICloudService.IsVerificationCodeAccepted(System.Net.HttpStatusCode.Conflict, invalid409), false, "iCloud 2FA 409 with service_errors rejected");
+        AssertEqual(IPAStudio.Core.Services.ICloud.ICloudService.IsVerificationCodeAccepted(System.Net.HttpStatusCode.BadRequest, valid409), false, "iCloud 2FA 400 rejected");
     }
 
     private static void AssertEqual<T>(T actual, T expected, string testName)

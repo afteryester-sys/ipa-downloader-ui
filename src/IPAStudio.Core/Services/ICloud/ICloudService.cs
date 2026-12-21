@@ -374,12 +374,53 @@ public sealed class ICloudService : IDisposable
         using var response = await SendAuthAsync(HttpMethod.Post, url, body, ct).ConfigureAwait(false);
         CaptureSessionHeaders(response);
 
-        if (response.IsSuccessStatusCode) return true;
+        var rawBody = "";
+        try { rawBody = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false); } catch { }
 
-        var reason = await ReadServiceErrorAsync(response, ct).ConfigureAwait(false);
+        if (IsVerificationCodeAccepted(response.StatusCode, rawBody))
+        {
+            AppLog.Info($"iCloud 2FA accepted via {(usePhone ? "phone" : "trusteddevice")} ({(int)response.StatusCode})");
+            return true;
+        }
+
+        var reason = ParseServiceErrorFromText(rawBody);
         AppLog.Warn($"iCloud 2FA rejected via {(usePhone ? "phone" : "trusteddevice")}: " +
                     $"{(int)response.StatusCode} {reason}");
         return false;
+    }
+
+    /// <summary>
+    /// Apple often replies HTTP 409 (instead of 200/204) to a valid HSA2 verification code
+    /// with <c>"securityCode": { "valid": true }</c> and no service errors.
+    /// </summary>
+    public static bool IsVerificationCodeAccepted(HttpStatusCode status, string? rawBody)
+    {
+        var code = (int)status;
+        if (code is >= 200 and < 300) return true;
+        if (status != HttpStatusCode.Conflict || string.IsNullOrWhiteSpace(rawBody)) return false;
+
+        try
+        {
+            var json = JsonNode.Parse(rawBody);
+            if (json is null) return false;
+            var hasErrors = json["service_errors"] is JsonArray { Count: > 0 }
+                            || json["serviceErrors"] is JsonArray { Count: > 0 };
+            if (hasErrors) return false;
+
+            if (json["securityCode"] is JsonObject sec)
+            {
+                if (sec["valid"]?.GetValue<bool>() == true) return true;
+                var tooMany = sec["tooManyCodesValidated"]?.GetValue<bool>() ?? false;
+                var locked = sec["securityCodeLocked"]?.GetValue<bool>() ?? false;
+                if (tooMany || locked) return false;
+            }
+
+            return false;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     /// <summary>
@@ -641,7 +682,7 @@ public sealed class ICloudService : IDisposable
         }
         catch { }
 
-        return text.Length > 360 ? text[..360] : text;
+        return text.Length > 800 ? text[..800] : text;
     }
 
     private static bool IsSmsAcceptedDespiteStatus(HttpStatusCode status, string? rawBody)
