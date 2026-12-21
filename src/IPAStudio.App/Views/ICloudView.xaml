@@ -274,6 +274,7 @@
                                    Style="{StaticResource Text.Caption}" Margin="0,0,0,4" />
                         <TextBox Style="{StaticResource Input.TextBox}"
                                  Text="{Binding AppleId, UpdateSourceTrigger=PropertyChanged}"
+                                 KeyDown="OnPasswordKeyDown"
                                  IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}" />
 
                         <TextBlock Text="{DynamicResource L.ICloud.Password}"
@@ -311,18 +312,124 @@
                                    Foreground="{DynamicResource Brush.Accent}"
                                    Margin="0,6,0,14" />
 
-                        <TextBox x:Name="CodeInput" Style="{StaticResource Input.TextBox}" MaxLength="8"
-                                 FontSize="20"
-                                 Text="{Binding TwoFactorCode, UpdateSourceTrigger=PropertyChanged}"
-                                 IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}">
-                            <TextBox.InputBindings>
-                                <KeyBinding Key="Return" Command="{Binding SubmitCodeCommand}" />
-                            </TextBox.InputBindings>
-                        </TextBox>
+                        <!-- Apple-style 6-box animated OTP input -->
+                        <Grid x:Name="OtpContainer" Margin="0,4,0,4" HorizontalAlignment="Center"
+                              Cursor="IBeam" MouseLeftButtonDown="OnOtpContainerClick">
+                            <Grid.RenderTransform>
+                                <TranslateTransform x:Name="OtpShakeTransform" X="0" />
+                            </Grid.RenderTransform>
+
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                <Border x:Name="OtpBox0" Width="48" Height="56" CornerRadius="12" Margin="0,0,7,0"
+                                        Background="{DynamicResource Brush.Background}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1.25">
+                                    <TextBlock x:Name="OtpChar0" FontSize="24" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource Brush.Text}"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                                               RenderTransformOrigin="0.5,0.5">
+                                        <TextBlock.RenderTransform>
+                                            <TransformGroup>
+                                                <ScaleTransform x:Name="OtpScale0" ScaleX="1" ScaleY="1" />
+                                                <TranslateTransform x:Name="OtpSlide0" Y="0" />
+                                            </TransformGroup>
+                                        </TextBlock.RenderTransform>
+                                    </TextBlock>
+                                </Border>
+                                <Border x:Name="OtpBox1" Width="48" Height="56" CornerRadius="12" Margin="0,0,7,0"
+                                        Background="{DynamicResource Brush.Background}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1.25">
+                                    <TextBlock x:Name="OtpChar1" FontSize="24" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource Brush.Text}"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                                               RenderTransformOrigin="0.5,0.5">
+                                        <TextBlock.RenderTransform>
+                                            <TransformGroup>
+                                                <ScaleTransform x:Name="OtpScale1" ScaleX="1" ScaleY="1" />
+                                                <TranslateTransform x:Name="OtpSlide1" Y="0" />
+                                            </TransformGroup>
+                                        </TextBlock.RenderTransform>
+                                    </TextBlock>
+                                </Border>
+                                <Border x:Name="OtpBox2" Width="48" Height="56" CornerRadius="12" Margin="0,0,16,0"
+                                        Background="{DynamicResource Brush.Background}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1.25">
+                                    <TextBlock x:Name="OtpChar2" FontSize="24" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource Brush.Text}"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                                               RenderTransformOrigin="0.5,0.5">
+                                        <TextBlock.RenderTransform>
+                                            <TransformGroup>
+                                                <ScaleTransform x:Name="OtpScale2" ScaleX="1" ScaleY="1" />
+                                                <TranslateTransform x:Name="OtpSlide2" Y="0" />
+                                            </TransformGroup>
+                                        </TextBlock.RenderTransform>
+                                    </TextBlock>
+                                </Border>
+                                <Border x:Name="OtpBox3" Width="48" Height="56" CornerRadius="12" Margin="0,0,7,0"
+                                        Background="{DynamicResource Brush.Background}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1.25">
+                                    <TextBlock x:Name="OtpChar3" FontSize="24" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource Brush.Text}"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                                               RenderTransformOrigin="0.5,0.5">
+                                        <TextBlock.RenderTransform>
+                                            <TransformGroup>
+                                                <ScaleTransform x:Name="OtpScale3" ScaleX="1" ScaleY="1" />
+                                                <TranslateTransform x:Name="OtpSlide3" Y="0" />
+                                            </TransformGroup>
+                                        </TextBlock.RenderTransform>
+                                    </TextBlock>
+                                </Border>
+                                <Border x:Name="OtpBox4" Width="48" Height="56" CornerRadius="12" Margin="0,0,7,0"
+                                        Background="{DynamicResource Brush.Background}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1.25">
+                                    <TextBlock x:Name="OtpChar4" FontSize="24" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource Brush.Text}"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                                               RenderTransformOrigin="0.5,0.5">
+                                        <TextBlock.RenderTransform>
+                                            <TransformGroup>
+                                                <ScaleTransform x:Name="OtpScale4" ScaleX="1" ScaleY="1" />
+                                                <TranslateTransform x:Name="OtpSlide4" Y="0" />
+                                            </TransformGroup>
+                                        </TextBlock.RenderTransform>
+                                    </TextBlock>
+                                </Border>
+                                <Border x:Name="OtpBox5" Width="48" Height="56" CornerRadius="12"
+                                        Background="{DynamicResource Brush.Background}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1.25">
+                                    <TextBlock x:Name="OtpChar5" FontSize="24" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource Brush.Text}"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                                               RenderTransformOrigin="0.5,0.5">
+                                        <TextBlock.RenderTransform>
+                                            <TransformGroup>
+                                                <ScaleTransform x:Name="OtpScale5" ScaleX="1" ScaleY="1" />
+                                                <TranslateTransform x:Name="OtpSlide5" Y="0" />
+                                            </TransformGroup>
+                                        </TextBlock.RenderTransform>
+                                    </TextBlock>
+                                </Border>
+                            </StackPanel>
+
+                            <!-- Transparent overlay TextBox captures typing, Backspace, paste & Enter seamlessly -->
+                            <TextBox x:Name="CodeInput"
+                                     MaxLength="6"
+                                     Opacity="0.01"
+                                     Background="Transparent"
+                                     BorderThickness="0"
+                                     CaretBrush="Transparent"
+                                     Foreground="Transparent"
+                                     SelectionBrush="Transparent"
+                                     HorizontalAlignment="Stretch"
+                                     VerticalAlignment="Stretch"
+                                     Text="{Binding TwoFactorCode, UpdateSourceTrigger=PropertyChanged}"
+                                     IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}"
+                                     TextChanged="OnCodeInputTextChanged"
+                                     GotFocus="OnCodeInputFocusChanged"
+                                     LostFocus="OnCodeInputFocusChanged"
+                                     PreviewTextInput="OnCodePreviewTextInput"
+                                     PreviewKeyDown="OnCodePreviewKeyDown" />
+                        </Grid>
 
                         <Button Content="{DynamicResource L.ICloud.SubmitCode}"
                                 Style="{StaticResource Button.Primary}"
                                 Command="{Binding SubmitCodeCommand}"
+                                IsDefault="True"
                                 HorizontalAlignment="Stretch" Margin="0,16,0,0" />
                         <Button Content="{DynamicResource L.ICloud.ResendCode}"
                                 Style="{StaticResource Button.Ghost}"

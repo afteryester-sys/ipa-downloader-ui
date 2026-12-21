@@ -17,6 +17,7 @@ public partial class ICloudView : UserControl
     private int _lastTabIndex;
     private int _lastSectionIndex;
     private int _resumeTransitionGeneration;
+    private string _lastOtpText = "";
 
     public ICloudView()
     {
@@ -271,6 +272,18 @@ public partial class ICloudView : UserControl
         if (e.PropertyName is nameof(ICloudAccountTabViewModel.IsSignedIn) or nameof(ICloudAccountTabViewModel.NeedsTwoFactorCode))
         {
             AnimateWorkspaceEnter();
+            if (e.PropertyName == nameof(ICloudAccountTabViewModel.NeedsTwoFactorCode) && tab.NeedsTwoFactorCode)
+            {
+                Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+                {
+                    CodeInput?.Focus();
+                    UpdateOtpBoxes(animateAddedIndex: -1);
+                });
+            }
+        }
+        else if (e.PropertyName == nameof(ICloudAccountTabViewModel.HasError) && tab.HasError && tab.NeedsTwoFactorCode)
+        {
+            AnimateOtpShake();
         }
         else if (e.PropertyName == nameof(ICloudAccountTabViewModel.SelectedTab))
         {
@@ -299,6 +312,113 @@ public partial class ICloudView : UserControl
         if (ActiveTab is not { } tab) return;
 
         if (tab.SignInCommand.CanExecute(null)) tab.SignInCommand.Execute(null);
+    }
+
+    // ────────────────────────── Animated 6-box OTP Input ──────────────────────────
+
+    private void OnOtpContainerClick(object sender, MouseButtonEventArgs e)
+    {
+        CodeInput?.Focus();
+        if (CodeInput is not null)
+            CodeInput.CaretIndex = CodeInput.Text.Length;
+    }
+
+    private void OnCodePreviewTextInput(object sender, TextCompositionEventArgs e)
+    {
+        e.Handled = !e.Text.All(char.IsDigit);
+    }
+
+    private void OnCodePreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key is Key.Enter or Key.Return)
+        {
+            e.Handled = true;
+            if (ActiveTab is { } tab && tab.SubmitCodeCommand.CanExecute(null))
+                tab.SubmitCodeCommand.Execute(null);
+        }
+        else if (e.Key == Key.V && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+        {
+            if (Clipboard.ContainsText())
+            {
+                var digits = new string(Clipboard.GetText().Where(char.IsDigit).Take(6).ToArray());
+                if (CodeInput is not null)
+                {
+                    CodeInput.Text = digits;
+                    CodeInput.CaretIndex = digits.Length;
+                }
+                e.Handled = true;
+            }
+        }
+    }
+
+    private void OnCodeInputFocusChanged(object sender, RoutedEventArgs e)
+    {
+        UpdateOtpBoxes(animateAddedIndex: -1);
+    }
+
+    private void OnCodeInputTextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (CodeInput is null) return;
+        var filtered = new string(CodeInput.Text.Where(char.IsDigit).Take(6).ToArray());
+        if (filtered != CodeInput.Text)
+        {
+            CodeInput.Text = filtered;
+            CodeInput.CaretIndex = filtered.Length;
+            return;
+        }
+
+        var addedIndex = filtered.Length > _lastOtpText.Length ? filtered.Length - 1 : -1;
+        _lastOtpText = filtered;
+        UpdateOtpBoxes(addedIndex);
+    }
+
+    private void UpdateOtpBoxes(int animateAddedIndex)
+    {
+        Border[] boxes = [OtpBox0, OtpBox1, OtpBox2, OtpBox3, OtpBox4, OtpBox5];
+        TextBlock[] chars = [OtpChar0, OtpChar1, OtpChar2, OtpChar3, OtpChar4, OtpChar5];
+        ScaleTransform[] scales = [OtpScale0, OtpScale1, OtpScale2, OtpScale3, OtpScale4, OtpScale5];
+        TranslateTransform[] slides = [OtpSlide0, OtpSlide1, OtpSlide2, OtpSlide3, OtpSlide4, OtpSlide5];
+
+        var text = CodeInput?.Text ?? "";
+        var focused = CodeInput?.IsKeyboardFocused == true;
+        var activeIdx = Math.Min(text.Length, 5);
+
+        var accentBrush = TryFindResource("Brush.Accent") as Brush ?? Brushes.DodgerBlue;
+        var borderBrush = TryFindResource("Brush.Border") as Brush ?? Brushes.LightGray;
+        var accentSoftBrush = TryFindResource("Brush.AccentSoft") as Brush ?? Brushes.AliceBlue;
+        var bgBrush = TryFindResource("Brush.Background") as Brush ?? Brushes.White;
+
+        for (var i = 0; i < 6; i++)
+        {
+            var hasDigit = i < text.Length;
+            chars[i].Text = hasDigit ? text[i].ToString() : "";
+
+            var isCurrent = focused && i == activeIdx;
+            boxes[i].BorderBrush = (isCurrent || hasDigit) ? accentBrush : borderBrush;
+            boxes[i].BorderThickness = new Thickness(isCurrent ? 1.8 : 1.25);
+            boxes[i].Background = isCurrent ? accentSoftBrush : bgBrush;
+
+            if (i == animateAddedIndex && hasDigit)
+            {
+                var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+                var dur = TimeSpan.FromMilliseconds(160);
+                chars[i].BeginAnimation(OpacityProperty, new DoubleAnimation(0.0, 1.0, dur) { EasingFunction = ease });
+                scales[i].BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.72, 1.0, dur) { EasingFunction = ease });
+                scales[i].BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.72, 1.0, dur) { EasingFunction = ease });
+                slides[i].BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(6.0, 0.0, dur) { EasingFunction = ease });
+            }
+        }
+    }
+
+    private void AnimateOtpShake()
+    {
+        var anim = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(260) };
+        anim.KeyFrames.Add(new EasingDoubleKeyFrame(-7, KeyTime.FromPercent(0.18)));
+        anim.KeyFrames.Add(new EasingDoubleKeyFrame(7, KeyTime.FromPercent(0.38)));
+        anim.KeyFrames.Add(new EasingDoubleKeyFrame(-5, KeyTime.FromPercent(0.60)));
+        anim.KeyFrames.Add(new EasingDoubleKeyFrame(4, KeyTime.FromPercent(0.80)));
+        anim.KeyFrames.Add(new EasingDoubleKeyFrame(0, KeyTime.FromPercent(1.0)));
+        OtpShakeTransform.BeginAnimation(TranslateTransform.XProperty, anim);
     }
 
     // The checkbox updates IsSelected through the binding; this just refreshes the

@@ -565,11 +565,24 @@ public sealed class ICloudService : IDisposable
             {
                 _codeRoute = TwoFactorRoute.Phone;
                 AppLog.Info($"icloud: 2FA code sent by {_codePushMode} to " +
-                            $"{_codePhoneNumber ?? "the trusted number"}");
+                            $"{_codePhoneNumber ?? "the trusted number"} ({(int)response.StatusCode})");
                 return true;
             }
 
-            var reason = await ReadServiceErrorAsync(response, ct).ConfigureAwait(false);
+            var rawBody = "";
+            try { rawBody = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false); } catch { }
+
+            // On some non-EU accounts Apple dispatches the SMS and still replies 400/409
+            // echoing the phone metadata without locking or throttling. Recognize that so
+            // the UI switches to the SMS verification route instead of showing a false error.
+            if (IsSmsAcceptedDespiteStatus(response.StatusCode, rawBody))
+            {
+                _codeRoute = TwoFactorRoute.Phone;
+                AppLog.Info($"icloud: 2FA {_codePushMode} returned {(int)response.StatusCode} but appears accepted/sent for {_codePhoneNumber ?? "trusted number"}");
+                return true;
+            }
+
+            var reason = ParseServiceErrorFromText(rawBody);
             AppLog.Warn($"icloud: the 2FA {_codePushMode} request returned " +
                         $"{(int)response.StatusCode} {reason}");
             return false;
@@ -608,17 +621,51 @@ public sealed class ICloudService : IDisposable
         try
         {
             var text = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-            if (string.IsNullOrWhiteSpace(text)) return "(no body)";
-
-            var json = JsonNode.Parse(text);
-            if (json?["service_errors"] is JsonArray { Count: > 0 } errors && errors[0] is JsonObject first)
-                return $"{first["code"]} {first["message"]}";
-
-            return text.Length > 200 ? text[..200] : text;
+            return ParseServiceErrorFromText(text);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             return "(unreadable body)";
+        }
+    }
+
+    private static string ParseServiceErrorFromText(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return "(no body)";
+        try
+        {
+            var json = JsonNode.Parse(text);
+            var errors = (json?["service_errors"] as JsonArray) ?? (json?["serviceErrors"] as JsonArray);
+            if (errors is { Count: > 0 } && errors[0] is JsonObject first)
+                return $"{first["code"]} {first["message"]}";
+        }
+        catch { }
+
+        return text.Length > 360 ? text[..360] : text;
+    }
+
+    private static bool IsSmsAcceptedDespiteStatus(HttpStatusCode status, string? rawBody)
+    {
+        if (status is not (HttpStatusCode.Conflict or HttpStatusCode.BadRequest))
+            return false;
+        if (string.IsNullOrWhiteSpace(rawBody))
+            return false;
+
+        try
+        {
+            var json = JsonNode.Parse(rawBody);
+            if (json is null) return false;
+            var sec = json["securityCode"] as JsonObject;
+            var tooMany = sec?["tooManyCodesSent"]?.GetValue<bool>() ?? false;
+            var locked = sec?["securityCodeLocked"]?.GetValue<bool>() ?? false;
+            var hasPhones = json["trustedPhoneNumbers"] is JsonArray { Count: > 0 };
+            var hasNoServiceError = json["service_errors"] is not JsonArray { Count: > 0 }
+                                    && json["serviceErrors"] is not JsonArray { Count: > 0 };
+            return !tooMany && !locked && (hasPhones || sec is not null) && hasNoServiceError;
+        }
+        catch
+        {
+            return false;
         }
     }
 

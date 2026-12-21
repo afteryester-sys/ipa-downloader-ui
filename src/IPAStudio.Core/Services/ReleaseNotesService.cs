@@ -56,6 +56,23 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.152",
+                    date: "22.12.2026",
+                    title: "Анимированный ввод 2FA-кода iCloud, поддержка Enter и фикс SMS",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "ICLOUD",
+                            "6 отдельных ячеек для кода 2FA с плавной анимацией",
+                            "Поле ввода кода заменено на 6 раздельных ячеек (3 · 3) в стиле Apple с анимацией появления каждой цифры, подсветкой активной ячейки, поддержкой вставки (Ctrl+V), лёгкой тряской при ошибке и нажатием Enter для подтверждения."),
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "ICLOUD",
+                            "Исправлена ложная ошибка при отправке SMS и парсинг ответа Apple",
+                            "Распознаётся успешная отправка SMS на non-EU аккаунтах при ответе 400/409 с данными телефона, автоматически переключая проверку на SMS-маршрут; исправлен парсинг serviceErrors в camelCase."),
+                    }),
+                new ReleaseNote(
                     version: "1.8.151",
                     date: "22.12.2026",
                     title: "Исправлен вход в iCloud (ошибка 503 при инициализации)",
@@ -1887,6 +1904,23 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.152",
+                date: "12/22/2026",
+                title: "Animated 6-box iCloud 2FA input, Enter key & SMS fix",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "ICLOUD",
+                        "Apple-style 6-box animated OTP code input",
+                        "Replaced the plain text box with 6 crisp digit slots (3 · 3) featuring pop-in animations, focus ring, Ctrl+V paste, subtle error shake, and Enter key confirmation."),
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "ICLOUD",
+                        "Fixed false SMS error & camelCase serviceErrors parsing",
+                        "Detects dispatched SMS responses even when Apple replies 400/409 echoing phone metadata, switches verification to the SMS route automatically, and parses both service_errors and serviceErrors."),
+                }),
             new ReleaseNote(
                 version: "1.8.151",
                 date: "12/22/2026",
