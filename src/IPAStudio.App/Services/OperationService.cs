@@ -294,6 +294,12 @@ public sealed partial class OperationService : ObservableObject
     private void CancelOne(Operation operation) => operation.Cancel();
 
     [RelayCommand]
+    private void PauseOne(Operation operation) => operation.Pause();
+
+    [RelayCommand]
+    private void ResumeOne(Operation operation) => operation.Resume();
+
+    [RelayCommand]
     private void ClearFinishedOperations() => ClearFinished();
 
     /// <summary>Asks the shell to reopen the page this operation belongs to.</summary>

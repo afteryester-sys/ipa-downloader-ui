@@ -56,6 +56,33 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.154",
+                    date: "22.12.2026",
+                    title: "Обновлённое меню iCloud: автозагрузка, поиск, пауза и докачка фото",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "ICLOUD",
+                            "Данные загружаются автоматически сразу после входа",
+                            "Исправлена ошибка, из-за которой контакты и другие разделы оставались пустыми до нажатия «Обновить». Переключение вкладок теперь работает независимо даже во время фоновой загрузки фото."),
+                        new ReleaseItem(
+                            ReleaseCategory.Feature,
+                            "ICLOUD",
+                            "Живой поиск по контактам и заметкам",
+                            "Добавлен мгновенный поиск по имени, фамилии, компании, email и цифрам номера телефона, а также по заголовку, тексту и папке заметок со счётчиком результатов и кнопкой очистки."),
+                        new ReleaseItem(
+                            ReleaseCategory.Feature,
+                            "ЗАГРУЗКИ",
+                            "Пауза, докачка после сбоев и авто-продолжение при обрыве сети",
+                            "Очередь загрузки фото сохраняется на диск: при повторном входе в меню iCloud предлагается продолжить прерванную загрузку (с обновлением ссылок). При потере интернета загрузка автоматически ждёт сеть и продолжает с того же файла, а весь прогресс и кнопки Пауза/Продолжить/Отмена видны в кружочке операций."),
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "ДИЗАЙН",
+                            "Новый интерфейс iCloud и плавные анимации",
+                            "Обновлён экран входа и 2FA, разделены кнопки «Обновить» и «Выйти», убраны стандартные синие рамки списков, добавлены аватары инициалов, бейджи папок, кнопка копирования заметки и лёгкие motion-анимации."),
+                    }),
+                new ReleaseNote(
                     version: "1.8.153",
                     date: "22.12.2026",
                     title: "Исправлено принятие верного 2FA-кода в iCloud (HTTP 409 valid: true)",
@@ -1916,6 +1943,33 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.154",
+                date: "12/22/2026",
+                title: "Refreshed iCloud menu: auto-load, search, pause & resumable photo downloads",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "ICLOUD",
+                        "Data loads automatically after sign-in",
+                        "Fixed an issue where contacts and other tabs stayed blank until clicking Refresh. Switching tabs now loads cleanly even while photo downloads run in the background."),
+                    new ReleaseItem(
+                        ReleaseCategory.Feature,
+                        "ICLOUD",
+                        "Live search for Contacts and Notes",
+                        "Added instant search across names, companies, emails, and normalized phone digits for contacts, plus titles, snippets, folders, and loaded bodies for notes."),
+                    new ReleaseItem(
+                        ReleaseCategory.Feature,
+                        "DOWNLOADS",
+                        "Pause, crash recovery & automatic offline retry",
+                        "Photo download queues are persisted atomically to disk. Re-entering the iCloud menu offers to resume unfinished downloads (refreshing expired signed URLs once). Network drops auto-wait and retry the exact same file, with live progress and Pause/Resume/Cancel right inside the Operations circle."),
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "DESIGN",
+                        "Polished iCloud UI & smooth motion animations",
+                        "Refreshed the sign-in and 2FA cards, cleanly separated Refresh and Sign Out buttons, replaced default Windows selection boxes with rounded rows, added contact initial avatars, note folder badges, Copy note button, and lightweight transitions."),
+                }),
             new ReleaseNote(
                 version: "1.8.153",
                 date: "12/22/2026",

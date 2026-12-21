@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.Net.Http;
 using System.Net.NetworkInformation;
+using System.Windows;
 using System.Windows.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -44,26 +45,46 @@ public sealed partial class ICloudAssetViewModel : ObservableObject
 
 /// <summary>
 /// Single isolated iCloud account tab: owns its own <see cref="ICloudService"/>, auth state,
-/// library lists, and an independent pause/resume/offline-resilient photo download queue.
+/// library lists, live search, and a persistent pause/resume/offline-resilient photo download
+/// queue wired into <see cref="OperationService"/>.
 /// </summary>
 public sealed partial class ICloudAccountTabViewModel : ObservableObject, IDisposable
 {
     private readonly ICloudService _icloud;
     private readonly bool _ownsService;
+    private readonly ICloudDownloadStateStore? _stateStore;
+    private readonly OperationService? _operations;
+
     private CancellationTokenSource? _cts;
     private CancellationTokenSource? _downloadCts;
 
     private List<ICloudAsset> _downloadQueue = new();
     private string _downloadFolder = "";
     private string? _downloadAlbumName;
+    private ICloudAlbum? _downloadAlbum;
     private int _downloadIndex;
     private int _downloadDone;
     private int _downloadFailed;
+    private bool _resumedFromDisk;
+    private bool _urlsRefreshedForResume;
+    private Operation? _downloadOp;
+    private ICloudPendingDownloadState? _pendingRecoveryState;
 
-    public ICloudAccountTabViewModel(ICloudService icloud, bool ownsService)
+    private bool _contactsLoaded;
+    private bool _photosLoaded;
+    private bool _notesLoaded;
+    private bool _reloadOnAlbumChange = true;
+
+    public ICloudAccountTabViewModel(
+        ICloudService icloud,
+        bool ownsService,
+        ICloudDownloadStateStore? stateStore = null,
+        OperationService? operations = null)
     {
         _icloud = icloud;
         _ownsService = ownsService;
+        _stateStore = stateStore;
+        _operations = operations;
     }
 
     public string TabTitle => !string.IsNullOrWhiteSpace(AccountName)
@@ -93,15 +114,28 @@ public sealed partial class ICloudAccountTabViewModel : ObservableObject, IDispo
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(TabTitle))]
+    [NotifyCanExecuteChangedFor(nameof(RefreshCommand))]
     private bool _isSignedIn;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(TabTitle))]
     private string _accountName = "";
 
+    /// <summary>True during sign-in, 2FA verification, session restore, or album listing.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowIndeterminateProgress))]
+    [NotifyCanExecuteChangedFor(nameof(RefreshCommand))]
     private bool _isBusy;
+
+    /// <summary>True while fetching Contacts, Photos, or Notes. Kept separate from <see cref="IsBusy"/>
+    /// and <see cref="IsDownloadingPhotos"/> so tab switches and post-login auto-load never block.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowIndeterminateProgress))]
+    [NotifyPropertyChangedFor(nameof(IsContactsEmpty))]
+    [NotifyPropertyChangedFor(nameof(IsNotesEmpty))]
+    [NotifyPropertyChangedFor(nameof(IsPhotosEmpty))]
+    [NotifyCanExecuteChangedFor(nameof(RefreshCommand))]
+    private bool _isLoadingTab;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasStatusText))]
@@ -111,6 +145,14 @@ public sealed partial class ICloudAccountTabViewModel : ObservableObject, IDispo
 
     [ObservableProperty]
     private bool _hasError;
+
+    // ── entry-only recovery prompt state ──
+
+    [ObservableProperty]
+    private bool _hasPendingRecovery;
+
+    [ObservableProperty]
+    private string _pendingRecoveryText = "";
 
     // ── download queue state (pause / resume / offline auto-retry) ──
 
@@ -145,23 +187,62 @@ public sealed partial class ICloudAccountTabViewModel : ObservableObject, IDispo
     private string _downloadCounterText = "";
 
     public bool ShowDownloadControls => IsDownloadingPhotos || IsDownloadPaused;
-    public bool ShowIndeterminateProgress => IsBusy && !IsDownloadingPhotos;
+    public bool ShowIndeterminateProgress => (IsBusy || IsLoadingTab) && !IsDownloadingPhotos;
     public bool CanPauseDownload => IsDownloadingPhotos && !IsDownloadPaused;
     public bool CanResumeDownload => IsDownloadPaused && _downloadQueue.Count > 0;
     private bool CanCancelDownload() => IsDownloadingPhotos || IsDownloadPaused;
 
-    // ── data ──
+    // ── data & live search ──
 
     public ObservableCollection<ICloudContact> Contacts { get; } = new();
+    public ObservableCollection<ICloudContact> FilteredContacts { get; } = new();
+
     public ObservableCollection<ICloudAssetViewModel> Photos { get; } = new();
+
     public ObservableCollection<ICloudNote> Notes { get; } = new();
+    public ObservableCollection<ICloudNote> FilteredNotes { get; } = new();
+
     public ObservableCollection<ICloudAlbum> Albums { get; } = new();
 
     [ObservableProperty]
-    private ICloudAlbum? _selectedAlbum;
+    [NotifyPropertyChangedFor(nameof(HasContactSearch))]
+    [NotifyPropertyChangedFor(nameof(ContactCountBadge))]
+    private string _contactSearchQuery = "";
+
+    public bool HasContactSearch => !string.IsNullOrWhiteSpace(ContactSearchQuery);
+    public bool IsContactsEmpty => _contactsLoaded && Contacts.Count == 0 && !IsLoadingTab;
+    public bool IsContactsEmptyFiltered => _contactsLoaded && Contacts.Count > 0 && FilteredContacts.Count == 0;
+    public string ContactCountBadge => HasContactSearch
+        ? $"{FilteredContacts.Count} / {Contacts.Count}"
+        : Contacts.Count.ToString();
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasNoteSearch))]
+    [NotifyPropertyChangedFor(nameof(NoteCountBadge))]
+    private string _noteSearchQuery = "";
+
+    public bool HasNoteSearch => !string.IsNullOrWhiteSpace(NoteSearchQuery);
+    public bool IsNotesEmpty => _notesLoaded && Notes.Count == 0 && !IsLoadingTab;
+    public bool IsNotesEmptyFiltered => _notesLoaded && Notes.Count > 0 && FilteredNotes.Count == 0;
+    public string NoteCountBadge => HasNoteSearch
+        ? $"{FilteredNotes.Count} / {Notes.Count}"
+        : Notes.Count.ToString();
+
+    public bool IsPhotosEmpty => _photosLoaded && Photos.Count == 0 && !IsLoadingTab;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DownloadAlbumButtonLabel))]
+    private ICloudAlbum? _selectedAlbum;
+
+    public string DownloadAlbumButtonLabel => SelectedAlbum is { IsAllPhotos: true }
+        ? Loc.Get("L.ICloud.DownloadAllPhotos")
+        : Loc.Get("L.ICloud.DownloadAlbum");
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsNoteBodyLoading))]
     private ICloudNote? _openNote;
+
+    public bool IsNoteBodyLoading => OpenNote is not null && OpenNote.Body is null;
 
     /// <summary>0 = contacts, 1 = photos, 2 = notes. Drives which list is loaded.</summary>
     [ObservableProperty]
@@ -369,7 +450,78 @@ public sealed partial class ICloudAccountTabViewModel : ObservableObject, IDispo
         HasError = false;
         AccountName = _icloud.AccountName ?? AppleId;
         StatusText = "";
-        await LoadCurrentTabAsync().ConfigureAwait(true);
+        _contactsLoaded = false;
+        _photosLoaded = false;
+        _notesLoaded = false;
+
+        CheckPendingRecovery();
+
+        // Always force-load on sign-in / 2FA / resume so the screen is never left blank!
+        await LoadCurrentTabAsync(force: true).ConfigureAwait(true);
+    }
+
+    /// <summary>
+    /// Checks disk for an interrupted photo download for this account.
+    /// Called only when entering or signing into the iCloud view — never on app startup.
+    /// </summary>
+    public void CheckPendingRecovery()
+    {
+        if (!IsSignedIn || IsDownloadingPhotos || IsDownloadPaused || _stateStore is null)
+            return;
+
+        if (string.IsNullOrWhiteSpace(AccountName))
+            return;
+
+        var pending = _stateStore.Load(AccountName);
+        if (pending is null || pending.RemainingCount <= 0)
+        {
+            _pendingRecoveryState = null;
+            HasPendingRecovery = false;
+            PendingRecoveryText = "";
+            return;
+        }
+
+        _pendingRecoveryState = pending;
+        var folderLabel = Path.GetFileName(pending.Folder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+        if (string.IsNullOrWhiteSpace(folderLabel)) folderLabel = pending.Folder;
+        PendingRecoveryText = Loc.Format("L.ICloud.RecoveryBody", pending.RemainingCount, pending.TotalCount, folderLabel);
+        HasPendingRecovery = true;
+    }
+
+    [RelayCommand]
+    private async Task ResumePendingRecovery()
+    {
+        var pending = _pendingRecoveryState;
+        if (pending is null) return;
+
+        _pendingRecoveryState = null;
+        HasPendingRecovery = false;
+        PendingRecoveryText = "";
+
+        _downloadQueue = pending.Queue;
+        _downloadFolder = pending.Folder;
+        _downloadAlbumName = pending.AlbumName;
+        _downloadAlbum = pending.ToAlbum();
+        _downloadIndex = Math.Clamp(pending.CurrentIndex, 0, Math.Max(0, pending.Queue.Count - 1));
+        _downloadDone = pending.DoneCount;
+        _downloadFailed = pending.FailedCount;
+        _resumedFromDisk = true;
+        _urlsRefreshedForResume = false;
+        IsDownloadPaused = false;
+        IsWaitingForNetwork = false;
+        UpdateDownloadCounter();
+
+        await RunDownloadQueueAsync().ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private void DismissPendingRecovery()
+    {
+        _pendingRecoveryState = null;
+        HasPendingRecovery = false;
+        PendingRecoveryText = "";
+        if (!string.IsNullOrWhiteSpace(AccountName))
+            _stateStore?.Clear(AccountName);
     }
 
     [RelayCommand]
@@ -388,17 +540,42 @@ public sealed partial class ICloudAccountTabViewModel : ObservableObject, IDispo
         TwoFactorCode = "";
         StatusText = "";
         HasError = false;
+        HasPendingRecovery = false;
+        PendingRecoveryText = "";
+        _pendingRecoveryState = null;
+
+        _contactsLoaded = false;
+        _photosLoaded = false;
+        _notesLoaded = false;
+
+        ContactSearchQuery = "";
+        NoteSearchQuery = "";
+
         Contacts.Clear();
+        FilteredContacts.Clear();
         Photos.Clear();
         Notes.Clear();
+        FilteredNotes.Clear();
         Albums.Clear();
+
         _reloadOnAlbumChange = false;
         SelectedAlbum = null;
         _reloadOnAlbumChange = true;
         OpenNote = null;
+
+        NotifyListStateChanged();
     }
 
-    partial void OnSelectedTabChanged(int value) => _ = LoadCurrentTabAsync();
+    partial void OnSelectedTabChanged(int value) => _ = LoadCurrentTabAsync(force: false);
+
+    partial void OnContactSearchQueryChanged(string value) => ApplyContactFilter();
+    partial void OnNoteSearchQueryChanged(string value) => ApplyNoteFilter();
+
+    [RelayCommand]
+    private void ClearContactSearch() => ContactSearchQuery = "";
+
+    [RelayCommand]
+    private void ClearNoteSearch() => NoteSearchQuery = "";
 
     [RelayCommand]
     private void SetSection(string indexStr)
@@ -409,45 +586,74 @@ public sealed partial class ICloudAccountTabViewModel : ObservableObject, IDispo
         }
     }
 
-    [RelayCommand]
-    private async Task Refresh() => await LoadCurrentTabAsync();
+    private bool CanRefresh() => IsSignedIn && !IsLoadingTab && !IsBusy;
 
-    private async Task LoadCurrentTabAsync()
+    [RelayCommand(CanExecute = nameof(CanRefresh))]
+    private async Task Refresh() => await LoadCurrentTabAsync(force: true).ConfigureAwait(true);
+
+    private bool IsCurrentTabLoaded() => SelectedTab switch
     {
-        if (!IsSignedIn || IsBusy) return;
+        0 => _contactsLoaded,
+        1 => _photosLoaded,
+        _ => _notesLoaded,
+    };
+
+    private async Task LoadCurrentTabAsync(bool force = false)
+    {
+        if (!IsSignedIn) return;
+        if (!force && IsCurrentTabLoaded())
+        {
+            RestoreTabStatusText();
+            return;
+        }
 
         _cts?.Cancel();
+        _cts?.Dispose();
         _cts = new CancellationTokenSource();
         var ct = _cts.Token;
+        var tabIndex = SelectedTab;
 
-        IsBusy = true;
+        IsLoadingTab = true;
         HasError = false;
-        StatusText = Loc.Get("L.ICloud.Loading");
+        if (!IsDownloadingPhotos && !IsDownloadPaused)
+            StatusText = Loc.Get("L.ICloud.Loading");
 
         try
         {
-            switch (SelectedTab)
+            switch (tabIndex)
             {
                 case 0:
                     var contacts = await _icloud.GetContactsAsync(ct).ConfigureAwait(true);
+                    if (ct.IsCancellationRequested) return;
                     Contacts.Clear();
                     foreach (var c in contacts) Contacts.Add(c);
-                    StatusText = contacts.Count == 0
-                        ? Loc.Get("L.ICloud.NoContacts")
-                        : Loc.Format("L.ICloud.ContactCount", contacts.Count);
+                    _contactsLoaded = true;
+                    ApplyContactFilter();
+                    if (!IsDownloadingPhotos && !IsDownloadPaused)
+                    {
+                        StatusText = contacts.Count == 0
+                            ? Loc.Get("L.ICloud.NoContacts")
+                            : Loc.Format("L.ICloud.ContactCount", contacts.Count);
+                    }
+                    ExportContactsCommand.NotifyCanExecuteChanged();
                     break;
 
                 case 1:
-                    if (Albums.Count == 0)
+                    if (Albums.Count == 0 || force)
                     {
+                        var previousRecord = SelectedAlbum?.RecordName;
+                        var previousSmart = SelectedAlbum?.SmartAlbum;
+                        var previousIndex = SelectedAlbum?.Index;
                         var albums = await _icloud.GetAlbumsAsync(ct).ConfigureAwait(true);
-                        foreach (var a in albums) Albums.Add(a);
-                    }
-
-                    if (SelectedAlbum is null)
-                    {
+                        if (ct.IsCancellationRequested) return;
                         _reloadOnAlbumChange = false;
-                        SelectedAlbum = Albums.FirstOrDefault();
+                        Albums.Clear();
+                        foreach (var a in albums) Albums.Add(a);
+                        SelectedAlbum = Albums.FirstOrDefault(a =>
+                                a.RecordName == previousRecord &&
+                                a.SmartAlbum == previousSmart &&
+                                a.Index == previousIndex)
+                            ?? Albums.FirstOrDefault();
                         _reloadOnAlbumChange = true;
                     }
 
@@ -456,12 +662,18 @@ public sealed partial class ICloudAccountTabViewModel : ObservableObject, IDispo
 
                 default:
                     var notes = await _icloud.GetNotesAsync(ct).ConfigureAwait(true);
+                    if (ct.IsCancellationRequested) return;
                     OpenNote = null;
                     Notes.Clear();
                     foreach (var n in notes) Notes.Add(n);
-                    StatusText = notes.Count == 0
-                        ? Loc.Get("L.ICloud.NoNotes")
-                        : Loc.Format("L.ICloud.NoteCount", notes.Count);
+                    _notesLoaded = true;
+                    ApplyNoteFilter();
+                    if (!IsDownloadingPhotos && !IsDownloadPaused)
+                    {
+                        StatusText = notes.Count == 0
+                            ? Loc.Get("L.ICloud.NoNotes")
+                            : Loc.Format("L.ICloud.NoteCount", notes.Count);
+                    }
                     break;
             }
         }
@@ -472,27 +684,82 @@ public sealed partial class ICloudAccountTabViewModel : ObservableObject, IDispo
         catch (ICloudRequestException ex)
         {
             AppLog.Warn($"iCloud load failed: {ex.Message}");
-            Fail(ex.StatusCode is 401 or 421
-                ? Loc.Get("L.ICloud.SessionExpired")
-                : Loc.Format("L.ICloud.LoadFailedCode", ex.StatusCode));
+            if (!IsDownloadingPhotos && !IsDownloadPaused)
+            {
+                Fail(ex.StatusCode is 401 or 421
+                    ? Loc.Get("L.ICloud.SessionExpired")
+                    : Loc.Format("L.ICloud.LoadFailedCode", ex.StatusCode));
+            }
         }
         catch (Exception ex)
         {
             AppLog.Warn($"iCloud load failed: {ex.Message}");
-            Fail(Loc.Get("L.ICloud.LoadFailed"));
+            if (!IsDownloadingPhotos && !IsDownloadPaused)
+            {
+                Fail(Loc.Get("L.ICloud.LoadFailed"));
+            }
         }
         finally
         {
-            IsBusy = false;
+            // Only clear IsLoadingTab if this load is still the active one.
+            if (!ct.IsCancellationRequested)
+                IsLoadingTab = false;
+            else if (_cts?.IsCancellationRequested == true)
+                IsLoadingTab = false;
+            NotifyListStateChanged();
         }
     }
 
-    private bool _reloadOnAlbumChange = true;
+    private void RestoreTabStatusText()
+    {
+        if (IsDownloadingPhotos || IsDownloadPaused || HasError) return;
+        StatusText = SelectedTab switch
+        {
+            0 => Contacts.Count == 0 ? Loc.Get("L.ICloud.NoContacts") : Loc.Format("L.ICloud.ContactCount", Contacts.Count),
+            1 => Photos.Count == 0 ? Loc.Get("L.ICloud.NoPhotos") : Loc.Format("L.ICloud.PhotoCount", Photos.Count),
+            _ => Notes.Count == 0 ? Loc.Get("L.ICloud.NoNotes") : Loc.Format("L.ICloud.NoteCount", Notes.Count),
+        };
+    }
+
+    private void ApplyContactFilter()
+    {
+        var matches = ICloudSearch.FilterContacts(Contacts, ContactSearchQuery);
+        FilteredContacts.Clear();
+        foreach (var c in matches) FilteredContacts.Add(c);
+        OnPropertyChanged(nameof(ContactCountBadge));
+        OnPropertyChanged(nameof(IsContactsEmpty));
+        OnPropertyChanged(nameof(IsContactsEmptyFiltered));
+    }
+
+    private void ApplyNoteFilter()
+    {
+        var matches = ICloudSearch.FilterNotes(Notes, NoteSearchQuery);
+        FilteredNotes.Clear();
+        foreach (var n in matches) FilteredNotes.Add(n);
+        OnPropertyChanged(nameof(NoteCountBadge));
+        OnPropertyChanged(nameof(IsNotesEmpty));
+        OnPropertyChanged(nameof(IsNotesEmptyFiltered));
+    }
+
+    private void NotifyListStateChanged()
+    {
+        OnPropertyChanged(nameof(ContactCountBadge));
+        OnPropertyChanged(nameof(NoteCountBadge));
+        OnPropertyChanged(nameof(IsContactsEmpty));
+        OnPropertyChanged(nameof(IsContactsEmptyFiltered));
+        OnPropertyChanged(nameof(IsNotesEmpty));
+        OnPropertyChanged(nameof(IsNotesEmptyFiltered));
+        OnPropertyChanged(nameof(IsPhotosEmpty));
+        ExportContactsCommand.NotifyCanExecuteChanged();
+        DownloadPhotosCommand.NotifyCanExecuteChanged();
+        DownloadAlbumCommand.NotifyCanExecuteChanged();
+    }
 
     partial void OnSelectedAlbumChanged(ICloudAlbum? value)
     {
         DownloadAlbumCommand.NotifyCanExecuteChanged();
-        if (_reloadOnAlbumChange) _ = LoadCurrentTabAsync();
+        if (_reloadOnAlbumChange && IsSignedIn && SelectedTab == 1)
+            _ = LoadCurrentTabAsync(force: true);
     }
 
     private async Task LoadPhotosAsync(ICloudAlbum? album, CancellationToken ct)
@@ -501,14 +768,21 @@ public sealed partial class ICloudAccountTabViewModel : ObservableObject, IDispo
             ? await _icloud.GetPhotosAsync(ct: ct).ConfigureAwait(true)
             : await _icloud.GetAlbumAssetsAsync(album, ct: ct).ConfigureAwait(true);
 
+        if (ct.IsCancellationRequested) return;
+
         Photos.Clear();
         foreach (var p in photos) Photos.Add(new ICloudAssetViewModel(p));
+        _photosLoaded = true;
         OnPropertyChanged(nameof(SelectedPhotoCount));
+        OnPropertyChanged(nameof(IsPhotosEmpty));
         DownloadPhotosCommand.NotifyCanExecuteChanged();
 
-        StatusText = photos.Count == 0
-            ? Loc.Get("L.ICloud.NoPhotos")
-            : Loc.Format("L.ICloud.PhotoCount", photos.Count);
+        if (!IsDownloadingPhotos && !IsDownloadPaused)
+        {
+            StatusText = photos.Count == 0
+                ? Loc.Get("L.ICloud.NoPhotos")
+                : Loc.Format("L.ICloud.PhotoCount", photos.Count);
+        }
 
         _ = LoadPreviewsAsync(Photos.ToList(), ct);
     }
@@ -539,7 +813,7 @@ public sealed partial class ICloudAccountTabViewModel : ObservableObject, IDispo
                     image.Freeze();
                     Interlocked.Increment(ref loaded);
 
-                    await App.Current.Dispatcher.InvokeAsync(() => row.Preview = image);
+                    await Application.Current.Dispatcher.InvokeAsync(() => row.Preview = image);
                 }
                 finally
                 {
@@ -584,6 +858,7 @@ public sealed partial class ICloudAccountTabViewModel : ObservableObject, IDispo
         if (note is null) return;
 
         OpenNote = note;
+        OnPropertyChanged(nameof(IsNoteBodyLoading));
         if (note.Body is not null) return;
 
         try
@@ -593,6 +868,7 @@ public sealed partial class ICloudAccountTabViewModel : ObservableObject, IDispo
 
             note.Body = body ?? "";
             OnPropertyChanged(nameof(OpenNote));
+            OnPropertyChanged(nameof(IsNoteBodyLoading));
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
@@ -600,11 +876,38 @@ public sealed partial class ICloudAccountTabViewModel : ObservableObject, IDispo
             AppLog.Warn($"icloud: could not open the note ({ex.Message})");
             note.Body = Loc.Get("L.ICloud.NoteBodyFailed");
             OnPropertyChanged(nameof(OpenNote));
+            OnPropertyChanged(nameof(IsNoteBodyLoading));
         }
     }
 
     [RelayCommand]
-    private void CloseNote() => OpenNote = null;
+    private void CloseNote()
+    {
+        OpenNote = null;
+        OnPropertyChanged(nameof(IsNoteBodyLoading));
+    }
+
+    [RelayCommand]
+    private void CopyNote()
+    {
+        if (OpenNote is null) return;
+        try
+        {
+            var text = string.IsNullOrEmpty(OpenNote.Body)
+                ? OpenNote.Title
+                : (string.IsNullOrEmpty(OpenNote.Title) ? OpenNote.Body : $"{OpenNote.Title}\n\n{OpenNote.Body}");
+            Clipboard.SetText(text);
+            if (!IsDownloadingPhotos && !IsDownloadPaused)
+            {
+                HasError = false;
+                StatusText = Loc.Get("L.ICloud.NoteCopied");
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn($"icloud: clipboard copy failed ({ex.Message})");
+        }
+    }
 
     private bool CanExportContacts() => Contacts.Count > 0 && !IsBusy;
 
@@ -665,7 +968,7 @@ public sealed partial class ICloudAccountTabViewModel : ObservableObject, IDispo
         if (dialog.ShowDialog() != true) return;
 
         var selected = Photos.Where(p => p.IsSelected).Select(p => p.Item).ToList();
-        await StartDownloadQueueAsync(selected, dialog.FolderName, albumName: null).ConfigureAwait(true);
+        await StartDownloadQueueAsync(selected, dialog.FolderName, albumName: null, album: null).ConfigureAwait(true);
     }
 
     private bool CanDownloadAlbum() => SelectedAlbum is not null && !IsBusy && !IsDownloadingPhotos && !IsDownloadPaused;
@@ -684,6 +987,7 @@ public sealed partial class ICloudAccountTabViewModel : ObservableObject, IDispo
             : Path.Combine(dialog.FolderName, SafeFolderName(album.Name));
 
         _cts?.Cancel();
+        _cts?.Dispose();
         _cts = new CancellationTokenSource();
         var listCt = _cts.Token;
 
@@ -717,22 +1021,35 @@ public sealed partial class ICloudAccountTabViewModel : ObservableObject, IDispo
         }
 
         IsBusy = false;
-        await StartDownloadQueueAsync(assets, folder, album.Name).ConfigureAwait(true);
+        await StartDownloadQueueAsync(assets, folder, album.Name, album).ConfigureAwait(true);
     }
 
-    private async Task StartDownloadQueueAsync(IReadOnlyList<ICloudAsset> assets, string folder, string? albumName)
+    private async Task StartDownloadQueueAsync(
+        IReadOnlyList<ICloudAsset> assets,
+        string folder,
+        string? albumName,
+        ICloudAlbum? album)
     {
+        // Dismiss any older pending recovery prompt since the user started a fresh queue.
+        _pendingRecoveryState = null;
+        HasPendingRecovery = false;
+        PendingRecoveryText = "";
+
         _downloadCts?.Cancel();
         _downloadQueue = assets.ToList();
         _downloadFolder = folder;
         _downloadAlbumName = albumName;
+        _downloadAlbum = album;
         _downloadIndex = 0;
         _downloadDone = 0;
         _downloadFailed = 0;
+        _resumedFromDisk = false;
+        _urlsRefreshedForResume = false;
         IsDownloadPaused = false;
         IsWaitingForNetwork = false;
         DownloadProgress = 0;
         UpdateDownloadCounter();
+        PersistDownloadState(isPaused: false);
 
         await RunDownloadQueueAsync().ConfigureAwait(true);
     }
@@ -744,7 +1061,14 @@ public sealed partial class ICloudAccountTabViewModel : ObservableObject, IDispo
         IsDownloadPaused = true;
         IsWaitingForNetwork = false;
         _downloadCts?.Cancel();
+        PersistDownloadState(isPaused: true);
+
         StatusText = Loc.Format("L.ICloud.DownloadPaused", _downloadDone, _downloadQueue.Count);
+        if (_downloadOp is { IsRunning: true } op)
+        {
+            op.SetPaused(true);
+            op.Detail = Loc.Format("L.ICloud.OpsPhotosPaused", _downloadDone, _downloadQueue.Count);
+        }
     }
 
     [RelayCommand(CanExecute = nameof(CanResumeDownload))]
@@ -753,21 +1077,42 @@ public sealed partial class ICloudAccountTabViewModel : ObservableObject, IDispo
         if (!IsDownloadPaused || _downloadQueue.Count == 0) return;
         IsDownloadPaused = false;
         HasError = false;
+        PersistDownloadState(isPaused: false);
+        _downloadOp?.SetPaused(false);
         await RunDownloadQueueAsync().ConfigureAwait(true);
     }
 
     [RelayCommand(CanExecute = nameof(CanCancelDownload))]
     private void CancelDownload()
     {
+        var done = _downloadDone;
+        var total = _downloadQueue.Count;
+
         IsDownloadPaused = false;
         IsWaitingForNetwork = false;
         _downloadCts?.Cancel();
-        var done = _downloadDone;
         _downloadQueue.Clear();
         _downloadIndex = 0;
+        _resumedFromDisk = false;
+        _urlsRefreshedForResume = false;
         IsDownloadingPhotos = false;
         DownloadProgress = 0;
         DownloadCounterText = "";
+
+        if (!string.IsNullOrWhiteSpace(AccountName))
+            _stateStore?.Clear(AccountName);
+
+        if (_downloadOp is { IsRunning: true } op)
+        {
+            _downloadOp = null;
+            op.Finish(OperationState.Cancelled,
+                total > 0 ? Loc.Format("L.ICloud.OpsPhotosCancelled", done, total) : null);
+        }
+        else
+        {
+            _downloadOp = null;
+        }
+
         if (done > 0)
         {
             StatusText = Loc.Format("L.ICloud.Downloaded", done);
@@ -779,7 +1124,68 @@ public sealed partial class ICloudAccountTabViewModel : ObservableObject, IDispo
         var total = _downloadQueue.Count;
         var completed = _downloadDone + _downloadFailed;
         DownloadCounterText = total > 0 ? $"{completed} / {total}" : "";
-        DownloadProgress = total > 0 ? Math.Clamp(100.0 * completed / total, 0, 100) : 0;
+        var progress = total > 0 ? Math.Clamp(100.0 * completed / total, 0, 100) : 0;
+        DownloadProgress = progress;
+
+        if (_downloadOp is { IsRunning: true } op)
+        {
+            op.Progress = progress;
+        }
+    }
+
+    private void PersistDownloadState(bool isPaused)
+    {
+        if (_stateStore is null || string.IsNullOrWhiteSpace(AccountName) || _downloadQueue.Count == 0)
+            return;
+
+        _stateStore.Save(new ICloudPendingDownloadState
+        {
+            AccountName = AccountName,
+            Folder = _downloadFolder,
+            AlbumName = _downloadAlbumName,
+            AlbumRecordName = _downloadAlbum?.RecordName,
+            AlbumSmartAlbum = _downloadAlbum?.SmartAlbum,
+            AlbumIndex = _downloadAlbum?.Index,
+            AlbumIncludesDeleted = _downloadAlbum?.IncludesDeleted ?? false,
+            TotalCount = _downloadQueue.Count,
+            DoneCount = _downloadDone,
+            FailedCount = _downloadFailed,
+            CurrentIndex = _downloadIndex,
+            IsPaused = isPaused,
+            Queue = _downloadQueue,
+        });
+    }
+
+    private void EnsureDownloadOperation()
+    {
+        if (_operations is null) return;
+        if (_downloadOp is { IsRunning: true } existing)
+        {
+            existing.SetPaused(false);
+            return;
+        }
+
+        var subtitle = !string.IsNullOrWhiteSpace(_downloadAlbumName)
+            ? $"{AccountName} · {_downloadAlbumName}"
+            : AccountName;
+
+        _downloadOp = _operations.Start(new Operation(
+            OperationKind.Photos,
+            Page.ICloud,
+            Loc.Get("L.ICloud.OpsPhotosTitle"),
+            subtitle,
+            cancel: () => RunOnUi(CancelDownload),
+            pause: () => RunOnUi(PauseDownload),
+            resume: () => RunOnUi(() => _ = ResumeDownload())));
+    }
+
+    private static void RunOnUi(Action action)
+    {
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is null || dispatcher.CheckAccess())
+            action();
+        else
+            dispatcher.InvokeAsync(action);
     }
 
     private async Task RunDownloadQueueAsync()
@@ -791,8 +1197,9 @@ public sealed partial class ICloudAccountTabViewModel : ObservableObject, IDispo
         var ct = _downloadCts.Token;
 
         IsDownloadingPhotos = true;
-        IsBusy = true;
         HasError = false;
+        EnsureDownloadOperation();
+        UpdateDownloadCounter();
 
         try
         {
@@ -802,25 +1209,41 @@ public sealed partial class ICloudAccountTabViewModel : ObservableObject, IDispo
             {
                 ct.ThrowIfCancellationRequested();
 
-                // Wait for internet if connection dropped before starting the next file
+                // Wait for internet if connection dropped before starting the next file.
                 if (!NetworkInterface.GetIsNetworkAvailable())
                 {
                     await WaitForNetworkAsync(ct).ConfigureAwait(true);
                 }
 
                 var asset = _downloadQueue[_downloadIndex];
-                StatusText = _downloadAlbumName is null
+                var activeStatus = _downloadAlbumName is null
                     ? Loc.Format("L.ICloud.Downloading", _downloadIndex + 1, _downloadQueue.Count)
                     : Loc.Format("L.ICloud.DownloadingAlbum", _downloadAlbumName, _downloadIndex + 1, _downloadQueue.Count);
+                StatusText = activeStatus;
+                if (_downloadOp is { IsRunning: true } op)
+                    op.Detail = activeStatus;
 
                 try
                 {
                     var path = await _icloud.DownloadAssetAsync(asset, _downloadFolder, ct).ConfigureAwait(true);
+
+                    // Signed CloudKit URLs expire after an app exit or long pause; refresh once and retry.
+                    if (path is null && _resumedFromDisk && !_urlsRefreshedForResume)
+                    {
+                        var refreshed = await TryRefreshQueueUrlsAsync(ct).ConfigureAwait(true);
+                        if (refreshed)
+                        {
+                            asset = _downloadQueue[_downloadIndex];
+                            path = await _icloud.DownloadAssetAsync(asset, _downloadFolder, ct).ConfigureAwait(true);
+                        }
+                    }
+
                     if (path is null) _downloadFailed++;
                     else _downloadDone++;
 
                     _downloadIndex++;
                     UpdateDownloadCounter();
+                    PersistDownloadState(isPaused: false);
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested)
                 {
@@ -841,21 +1264,45 @@ public sealed partial class ICloudAccountTabViewModel : ObservableObject, IDispo
                     _downloadFailed++;
                     _downloadIndex++;
                     UpdateDownloadCounter();
+                    PersistDownloadState(isPaused: false);
                 }
             }
 
-            StatusText = _downloadFailed == 0
+            var finalStatus = _downloadFailed == 0
                 ? Loc.Format("L.ICloud.Downloaded", _downloadDone)
                 : Loc.Format("L.ICloud.DownloadedWithErrors", _downloadDone, _downloadFailed);
+            var finalOpDetail = _downloadFailed == 0
+                ? Loc.Format("L.ICloud.OpsPhotosDone", _downloadDone)
+                : Loc.Format("L.ICloud.OpsPhotosDoneErrors", _downloadDone, _downloadFailed);
+
+            StatusText = finalStatus;
             HasError = _downloadFailed > 0;
             _downloadQueue.Clear();
+            _resumedFromDisk = false;
+            _urlsRefreshedForResume = false;
             DownloadProgress = 100;
+
+            if (!string.IsNullOrWhiteSpace(AccountName))
+                _stateStore?.Clear(AccountName);
+
+            if (_downloadOp is { IsRunning: true } doneOp)
+            {
+                doneOp.Progress = 100;
+                doneOp.Finish(OperationState.Done, finalOpDetail);
+                _downloadOp = null;
+            }
         }
         catch (OperationCanceledException)
         {
             if (IsDownloadPaused)
             {
+                PersistDownloadState(isPaused: true);
                 StatusText = Loc.Format("L.ICloud.DownloadPaused", _downloadDone, _downloadQueue.Count);
+                if (_downloadOp is { IsRunning: true } pausedOp)
+                {
+                    pausedOp.SetPaused(true);
+                    pausedOp.Detail = Loc.Format("L.ICloud.OpsPhotosPaused", _downloadDone, _downloadQueue.Count);
+                }
             }
             else
             {
@@ -866,12 +1313,65 @@ public sealed partial class ICloudAccountTabViewModel : ObservableObject, IDispo
         {
             AppLog.Warn($"iCloud download failed: {ex.Message}");
             Fail(Loc.Get("L.ICloud.DownloadFailed"));
+            if (_downloadOp is { IsRunning: true } failOp)
+            {
+                failOp.Finish(OperationState.Failed, Loc.Get("L.ICloud.DownloadFailed"));
+                _downloadOp = null;
+            }
         }
         finally
         {
             IsWaitingForNetwork = false;
             IsDownloadingPhotos = false;
-            IsBusy = false;
+        }
+    }
+
+    private async Task<bool> TryRefreshQueueUrlsAsync(CancellationToken ct)
+    {
+        _urlsRefreshedForResume = true;
+        StatusText = Loc.Get("L.ICloud.RefreshingUrls");
+        if (_downloadOp is { IsRunning: true } op)
+            op.Detail = Loc.Get("L.ICloud.RefreshingUrls");
+
+        try
+        {
+            var freshList = _downloadAlbum is not null
+                ? await _icloud.GetAlbumAssetsAsync(_downloadAlbum, ct: ct).ConfigureAwait(true)
+                : await _icloud.GetPhotosAsync(ct: ct).ConfigureAwait(true);
+
+            if (freshList.Count == 0) return false;
+
+            var byId = freshList
+                .Where(a => !string.IsNullOrEmpty(a.RecordName) && !string.IsNullOrEmpty(a.DownloadUrl))
+                .ToDictionary(a => a.RecordName, a => a, StringComparer.Ordinal);
+
+            var updated = 0;
+            for (var i = _downloadIndex; i < _downloadQueue.Count; i++)
+            {
+                var current = _downloadQueue[i];
+                if (byId.TryGetValue(current.RecordName, out var fresh))
+                {
+                    _downloadQueue[i] = fresh;
+                    updated++;
+                }
+            }
+
+            if (updated > 0)
+            {
+                PersistDownloadState(isPaused: false);
+                AppLog.Info($"iCloud: refreshed signed URLs for {updated} queued photo(s)");
+                return true;
+            }
+            return false;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn($"iCloud: could not refresh photo URLs ({ex.Message})");
+            return false;
         }
     }
 
@@ -880,6 +1380,8 @@ public sealed partial class ICloudAccountTabViewModel : ObservableObject, IDispo
         IsWaitingForNetwork = true;
         HasError = false;
         StatusText = Loc.Format("L.ICloud.WaitingNetwork", _downloadDone, _downloadQueue.Count);
+        if (_downloadOp is { IsRunning: true } op)
+            op.Detail = Loc.Format("L.ICloud.OpsPhotosWaitingNetwork", _downloadDone, _downloadQueue.Count);
 
         while (!ct.IsCancellationRequested)
         {
@@ -943,6 +1445,8 @@ public sealed partial class ICloudViewModel : ObservableObject, IPageAware
     private readonly ICloudService _primaryService;
     private readonly ToolLocator _tools;
     private readonly AuthService? _auth;
+    private readonly OperationService? _operations;
+    private readonly ICloudDownloadStateStore _downloadStateStore;
     private INavigator? _navigator;
 
     public ObservableCollection<ICloudAccountTabViewModel> Tabs { get; } = new();
@@ -964,22 +1468,29 @@ public sealed partial class ICloudViewModel : ObservableObject, IPageAware
     public bool CanCloseTabs => Tabs.Count > 1;
     public bool ShowAccountTabs => !ShowResumePrompt && !IsCheckingSavedSession && (Tabs.Count > 1 || Tabs.Any(t => t.IsSignedIn));
 
-    public ICloudViewModel(ICloudService primaryService, ToolLocator tools, AuthService? auth = null, AppActivityTracker? activity = null)
+    public ICloudViewModel(
+        ICloudService primaryService,
+        ToolLocator tools,
+        AuthService? auth = null,
+        AppActivityTracker? activity = null,
+        OperationService? operations = null)
     {
         _primaryService = primaryService;
         _tools = tools;
         _auth = auth;
+        _operations = operations ?? App.Services?.GetService(typeof(OperationService)) as OperationService;
+        _downloadStateStore = new ICloudDownloadStateStore(_tools);
 
         var initialTab = CreateWatchedTab(_primaryService, ownsService: false);
         Tabs.Add(initialTab);
         ActiveTab = initialTab;
 
-        activity?.RegisterBusyProbe("icloud", () => Tabs.Any(t => t.IsBusy || t.IsDownloadingPhotos));
+        activity?.RegisterBusyProbe("icloud", () => Tabs.Any(t => t.IsBusy || t.IsLoadingTab || t.IsDownloadingPhotos));
     }
 
     private ICloudAccountTabViewModel CreateWatchedTab(ICloudService service, bool ownsService)
     {
-        var tab = new ICloudAccountTabViewModel(service, ownsService);
+        var tab = new ICloudAccountTabViewModel(service, ownsService, _downloadStateStore, _operations);
         tab.PropertyChanged += OnTabPropertyChanged;
         return tab;
     }
@@ -997,6 +1508,12 @@ public sealed partial class ICloudViewModel : ObservableObject, IPageAware
         _navigator = navigator;
 
         if (IsCheckingSavedSession) return;
+
+        // If already signed in and returning to the iCloud page, check for unfinished photo downloads.
+        if (ActiveTab is { IsSignedIn: true } active)
+        {
+            active.CheckPendingRecovery();
+        }
 
         if (Tabs.All(t => !t.IsSignedIn && !t.IsBusy))
         {

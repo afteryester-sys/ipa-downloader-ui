@@ -177,6 +177,8 @@
     <sys:String x:Key="L.Ops.Title">Current operations</sys:String>
     <sys:String x:Key="L.Ops.Empty">No active operations.</sys:String>
     <sys:String x:Key="L.Ops.Return">Return</sys:String>
+    <sys:String x:Key="L.Ops.Pause">Pause</sys:String>
+    <sys:String x:Key="L.Ops.Resume">Resume</sys:String>
     <sys:String x:Key="L.Ops.Cancel">Cancel</sys:String>
     <sys:String x:Key="L.Ops.ClearFinished">Clear finished</sys:String>
     <sys:String x:Key="L.Ops.State.Running">Running</sys:String>
@@ -1049,6 +1051,26 @@
     <sys:String x:Key="L.ICloud.Resume">Resume</sys:String>
     <sys:String x:Key="L.ICloud.DownloadPaused">Paused ({0} of {1} downloaded). Click Resume to continue.</sys:String>
     <sys:String x:Key="L.ICloud.WaitingNetwork">Connection lost — waiting for internet to auto-resume ({0} of {1} downloaded)…</sys:String>
+    <sys:String x:Key="L.ICloud.SearchContactsPlaceholder">Search by name, phone, email…</sys:String>
+    <sys:String x:Key="L.ICloud.SearchNotesPlaceholder">Search by title, text, or folder…</sys:String>
+    <sys:String x:Key="L.ICloud.NoSearchResults">No matching results found.</sys:String>
+    <sys:String x:Key="L.ICloud.ClearSearch">Clear search</sys:String>
+    <sys:String x:Key="L.ICloud.RecoveryTitle">Unfinished photo download</sys:String>
+    <sys:String x:Key="L.ICloud.RecoveryBody">{0} of {1} photos left to download (folder: {2}). Resume downloading?</sys:String>
+    <sys:String x:Key="L.ICloud.RecoveryResume">Resume</sys:String>
+    <sys:String x:Key="L.ICloud.RecoveryDismiss">Discard</sys:String>
+    <sys:String x:Key="L.ICloud.DownloadAllPhotos">Download all photos</sys:String>
+    <sys:String x:Key="L.ICloud.CopyNote">Copy</sys:String>
+    <sys:String x:Key="L.ICloud.NoteCopied">Note copied</sys:String>
+    <sys:String x:Key="L.ICloud.NoteLoading">Loading note…</sys:String>
+    <sys:String x:Key="L.ICloud.OpenNoteHint">Double-click or press Enter to open</sys:String>
+    <sys:String x:Key="L.ICloud.OpsPhotosTitle">iCloud Photos</sys:String>
+    <sys:String x:Key="L.ICloud.OpsPhotosPaused">Paused — {0} of {1}</sys:String>
+    <sys:String x:Key="L.ICloud.OpsPhotosWaitingNetwork">Offline — waiting to resume ({0} of {1})</sys:String>
+    <sys:String x:Key="L.ICloud.OpsPhotosDone">Downloaded: {0}</sys:String>
+    <sys:String x:Key="L.ICloud.OpsPhotosDoneErrors">Downloaded: {0}, failed: {1}</sys:String>
+    <sys:String x:Key="L.ICloud.OpsPhotosCancelled">Cancelled ({0} of {1})</sys:String>
+    <sys:String x:Key="L.ICloud.RefreshingUrls">Refreshing photo links…</sys:String>
 
 
     <!-- ===== On the device (apps installed on the connected iPhone/iPad) ===== -->

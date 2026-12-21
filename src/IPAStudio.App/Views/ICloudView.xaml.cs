@@ -1,7 +1,10 @@
 using System;
 using System.ComponentModel;
+using System.Globalization;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -9,6 +12,34 @@ using System.Windows.Threading;
 using IPAStudio.App.ViewModels;
 
 namespace IPAStudio.App.Views;
+
+/// <summary>Extracts 1–2 uppercase initials for clean contact avatar badges.</summary>
+public sealed class InitialsConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        if (value is not string name || string.IsNullOrWhiteSpace(name))
+            return "·";
+
+        var parts = name.Trim().Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0) return "·";
+        if (parts.Length == 1)
+        {
+            var first = parts[0].FirstOrDefault(char.IsLetterOrDigit);
+            return first == '\0' ? "·" : char.ToUpper(first, culture).ToString();
+        }
+
+        var c1 = parts[0].FirstOrDefault(char.IsLetterOrDigit);
+        var c2 = parts[^1].FirstOrDefault(char.IsLetterOrDigit);
+        if (c1 == '\0' && c2 == '\0') return "·";
+        if (c2 == '\0') return char.ToUpper(c1, culture).ToString();
+        if (c1 == '\0') return char.ToUpper(c2, culture).ToString();
+        return $"{char.ToUpper(c1, culture)}{char.ToUpper(c2, culture)}";
+    }
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
+        => throw new NotSupportedException();
+}
 
 public partial class ICloudView : UserControl
 {
@@ -171,10 +202,10 @@ public partial class ICloudView : UserControl
             if (_vm is not { ShowResumePrompt: true }) return;
 
             var ease = new QuarticEase { EasingMode = EasingMode.EaseOut };
-            var dur = TimeSpan.FromMilliseconds(310);
+            var dur = TimeSpan.FromMilliseconds(300);
 
             ResumePromptCard.BeginAnimation(OpacityProperty,
-                new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(240)) { EasingFunction = ease });
+                new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(220)) { EasingFunction = ease });
             ResumePromptScale.BeginAnimation(ScaleTransform.ScaleXProperty,
                 new DoubleAnimation(0.94, 1.0, dur) { EasingFunction = ease });
             ResumePromptScale.BeginAnimation(ScaleTransform.ScaleYProperty,
@@ -187,7 +218,7 @@ public partial class ICloudView : UserControl
     private void AnimateResumePromptOutAndShowWorkspace(int generation)
     {
         var easeIn = new CubicEase { EasingMode = EasingMode.EaseIn };
-        var dur = TimeSpan.FromMilliseconds(155);
+        var dur = TimeSpan.FromMilliseconds(150);
 
         var fadeOut = new DoubleAnimation(0, dur) { EasingFunction = easeIn };
         fadeOut.Completed += (_, _) =>
@@ -210,19 +241,27 @@ public partial class ICloudView : UserControl
     private void AnimateWorkspaceEnter()
     {
         var ease = new QuarticEase { EasingMode = EasingMode.EaseOut };
-        var dur = TimeSpan.FromMilliseconds(280);
+        var dur = TimeSpan.FromMilliseconds(260);
 
         ActiveTabSlide.BeginAnimation(TranslateTransform.XProperty, null);
         ActiveTabSlide.X = 0;
 
         ActiveTabHost.BeginAnimation(OpacityProperty,
-            new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(220)) { EasingFunction = ease });
+            new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(200)) { EasingFunction = ease });
         ActiveTabScale.BeginAnimation(ScaleTransform.ScaleXProperty,
-            new DoubleAnimation(0.982, 1.0, dur) { EasingFunction = ease });
+            new DoubleAnimation(0.985, 1.0, dur) { EasingFunction = ease });
         ActiveTabScale.BeginAnimation(ScaleTransform.ScaleYProperty,
-            new DoubleAnimation(0.982, 1.0, dur) { EasingFunction = ease });
+            new DoubleAnimation(0.985, 1.0, dur) { EasingFunction = ease });
         ActiveTabSlide.BeginAnimation(TranslateTransform.YProperty,
-            new DoubleAnimation(14, 0, dur) { EasingFunction = ease });
+            new DoubleAnimation(12, 0, dur) { EasingFunction = ease });
+    }
+
+    private void AnimateSlideFadeIn(FrameworkElement element, TranslateTransform slide, double fromY = -8)
+    {
+        var ease = new QuarticEase { EasingMode = EasingMode.EaseOut };
+        var dur = TimeSpan.FromMilliseconds(230);
+        element.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, dur) { EasingFunction = ease });
+        slide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(fromY, 0, dur) { EasingFunction = ease });
     }
 
     private void OnVmPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -235,10 +274,7 @@ public partial class ICloudView : UserControl
         }
         else if (e.PropertyName == nameof(ICloudViewModel.ShowAccountTabs) && _vm.ShowAccountTabs)
         {
-            var ease = new QuarticEase { EasingMode = EasingMode.EaseOut };
-            var dur = TimeSpan.FromMilliseconds(240);
-            AccountTabStripHost.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, dur) { EasingFunction = ease });
-            AccountTabStripSlide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(-8, 0, dur) { EasingFunction = ease });
+            AnimateSlideFadeIn(AccountTabStripHost, AccountTabStripSlide, fromY: -8);
         }
         else if (e.PropertyName == nameof(ICloudViewModel.ActiveTab))
         {
@@ -253,13 +289,13 @@ public partial class ICloudView : UserControl
             if (!_vm.ShowResumePrompt && !_vm.IsCheckingSavedSession)
             {
                 var ease = new QuarticEase { EasingMode = EasingMode.EaseOut };
-                var dur = TimeSpan.FromMilliseconds(250);
+                var dur = TimeSpan.FromMilliseconds(240);
                 ActiveTabSlide.BeginAnimation(TranslateTransform.YProperty, null);
                 ActiveTabSlide.Y = 0;
                 ActiveTabHost.BeginAnimation(OpacityProperty,
-                    new DoubleAnimation(0.15, 1.0, TimeSpan.FromMilliseconds(200)) { EasingFunction = ease });
+                    new DoubleAnimation(0.15, 1.0, TimeSpan.FromMilliseconds(190)) { EasingFunction = ease });
                 ActiveTabSlide.BeginAnimation(TranslateTransform.XProperty,
-                    new DoubleAnimation(dir * 18, 0, dur) { EasingFunction = ease });
+                    new DoubleAnimation(dir * 16, 0, dur) { EasingFunction = ease });
             }
         }
     }
@@ -285,6 +321,22 @@ public partial class ICloudView : UserControl
         {
             AnimateOtpShake();
         }
+        else if (e.PropertyName == nameof(ICloudAccountTabViewModel.HasPendingRecovery) && tab.HasPendingRecovery)
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+            {
+                if (RecoveryBanner is not null && RecoveryBannerSlide is not null)
+                    AnimateSlideFadeIn(RecoveryBanner, RecoveryBannerSlide, fromY: -10);
+            });
+        }
+        else if (e.PropertyName == nameof(ICloudAccountTabViewModel.OpenNote) && tab.OpenNote is not null)
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+            {
+                if (NoteReaderHost is not null && NoteReaderSlide is not null)
+                    AnimateSlideFadeIn(NoteReaderHost, NoteReaderSlide, fromY: 14);
+            });
+        }
         else if (e.PropertyName == nameof(ICloudAccountTabViewModel.SelectedTab))
         {
             var dir = tab.SelectedTab >= _lastSectionIndex ? 1 : -1;
@@ -293,7 +345,7 @@ public partial class ICloudView : UserControl
             var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
             var dur = TimeSpan.FromMilliseconds(220);
             SectionContentHost.BeginAnimation(OpacityProperty,
-                new DoubleAnimation(0.2, 1.0, TimeSpan.FromMilliseconds(180)) { EasingFunction = ease });
+                new DoubleAnimation(0.18, 1.0, TimeSpan.FromMilliseconds(180)) { EasingFunction = ease });
             SectionContentSlide.BeginAnimation(TranslateTransform.XProperty,
                 new DoubleAnimation(dir * 14, 0, dur) { EasingFunction = ease });
         }

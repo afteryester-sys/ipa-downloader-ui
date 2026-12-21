@@ -1288,28 +1288,47 @@
                                                 <TextBlock Text="{Binding DisplayStatusText}" Style="{StaticResource Text.Caption}"
                                                            TextWrapping="Wrap" Margin="0,6,0,0" />
 
-                                                <Grid Margin="0,10,0,0">
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="*" />
-                                                        <ColumnDefinition Width="8" />
-                                                        <ColumnDefinition Width="*" />
-                                                    </Grid.ColumnDefinitions>
-                                                    <Button Grid.Column="0"
-                                                            Content="{DynamicResource L.Ops.Return}"
-                                                            Style="{StaticResource Button.Secondary}"
-                                                            HorizontalAlignment="Stretch"
-                                                            Command="{Binding DataContext.ReturnCommand,
-                                                                      RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                            CommandParameter="{Binding}" />
-                                                    <Button Grid.Column="2"
-                                                            Content="{DynamicResource L.Ops.Cancel}"
-                                                            Style="{StaticResource Button.Secondary}"
-                                                            HorizontalAlignment="Stretch"
-                                                            Command="{Binding DataContext.CancelOneCommand,
-                                                                      RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                            CommandParameter="{Binding}"
-                                                            Visibility="{Binding IsRunning, Converter={StaticResource BoolToVis}}" />
-                                                </Grid>
+                                                <StackPanel Margin="0,10,0,0">
+                                                    <Grid Margin="0,0,0,6"
+                                                          Visibility="{Binding HasPauseOrResume, Converter={StaticResource BoolToVis}}">
+                                                        <Button Content="{DynamicResource L.Ops.Pause}"
+                                                                Style="{StaticResource Button.Secondary}"
+                                                                HorizontalAlignment="Stretch"
+                                                                Command="{Binding DataContext.PauseOneCommand,
+                                                                          RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                CommandParameter="{Binding}"
+                                                                Visibility="{Binding CanPause, Converter={StaticResource BoolToVis}}" />
+                                                        <Button Content="{DynamicResource L.Ops.Resume}"
+                                                                Style="{StaticResource Button.Primary}"
+                                                                HorizontalAlignment="Stretch"
+                                                                Command="{Binding DataContext.ResumeOneCommand,
+                                                                          RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                CommandParameter="{Binding}"
+                                                                Visibility="{Binding CanResume, Converter={StaticResource BoolToVis}}" />
+                                                    </Grid>
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="8" />
+                                                            <ColumnDefinition Width="*" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <Button Grid.Column="0"
+                                                                Content="{DynamicResource L.Ops.Return}"
+                                                                Style="{StaticResource Button.Secondary}"
+                                                                HorizontalAlignment="Stretch"
+                                                                Command="{Binding DataContext.ReturnCommand,
+                                                                          RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                CommandParameter="{Binding}" />
+                                                        <Button Grid.Column="2"
+                                                                Content="{DynamicResource L.Ops.Cancel}"
+                                                                Style="{StaticResource Button.Secondary}"
+                                                                HorizontalAlignment="Stretch"
+                                                                Command="{Binding DataContext.CancelOneCommand,
+                                                                          RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                CommandParameter="{Binding}"
+                                                                Visibility="{Binding IsRunning, Converter={StaticResource BoolToVis}}" />
+                                                    </Grid>
+                                                </StackPanel>
                                             </StackPanel>
                                         </Border>
                                     </DataTemplate>

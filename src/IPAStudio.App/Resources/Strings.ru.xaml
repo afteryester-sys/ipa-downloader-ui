@@ -177,6 +177,8 @@
     <sys:String x:Key="L.Ops.Title">Текущие операции</sys:String>
     <sys:String x:Key="L.Ops.Empty">Нет активных операций.</sys:String>
     <sys:String x:Key="L.Ops.Return">Вернуться</sys:String>
+    <sys:String x:Key="L.Ops.Pause">Пауза</sys:String>
+    <sys:String x:Key="L.Ops.Resume">Продолжить</sys:String>
     <sys:String x:Key="L.Ops.Cancel">Отменить</sys:String>
     <sys:String x:Key="L.Ops.ClearFinished">Убрать завершённые</sys:String>
     <sys:String x:Key="L.Ops.State.Running">Выполняется</sys:String>
@@ -963,6 +965,26 @@
     <sys:String x:Key="L.ICloud.Resume">Продолжить</sys:String>
     <sys:String x:Key="L.ICloud.DownloadPaused">Пауза (скачано {0} из {1}). Нажмите «Продолжить» для докачки.</sys:String>
     <sys:String x:Key="L.ICloud.WaitingNetwork">Нет интернета — ожидание сети для авто-возобновления (скачано {0} из {1})…</sys:String>
+    <sys:String x:Key="L.ICloud.SearchContactsPlaceholder">Поиск по имени, телефону, почте…</sys:String>
+    <sys:String x:Key="L.ICloud.SearchNotesPlaceholder">Поиск по названию, тексту или папке…</sys:String>
+    <sys:String x:Key="L.ICloud.NoSearchResults">Ничего не найдено по запросу.</sys:String>
+    <sys:String x:Key="L.ICloud.ClearSearch">Очистить поиск</sys:String>
+    <sys:String x:Key="L.ICloud.RecoveryTitle">Незавершённая загрузка фото</sys:String>
+    <sys:String x:Key="L.ICloud.RecoveryBody">Осталось скачать {0} из {1} фото (папка: {2}). Продолжить докачку?</sys:String>
+    <sys:String x:Key="L.ICloud.RecoveryResume">Продолжить</sys:String>
+    <sys:String x:Key="L.ICloud.RecoveryDismiss">Не нужно</sys:String>
+    <sys:String x:Key="L.ICloud.DownloadAllPhotos">Скачать все фото</sys:String>
+    <sys:String x:Key="L.ICloud.CopyNote">Копировать</sys:String>
+    <sys:String x:Key="L.ICloud.NoteCopied">Заметка скопирована</sys:String>
+    <sys:String x:Key="L.ICloud.NoteLoading">Загружаем заметку…</sys:String>
+    <sys:String x:Key="L.ICloud.OpenNoteHint">Двойной клик или Enter, чтобы открыть</sys:String>
+    <sys:String x:Key="L.ICloud.OpsPhotosTitle">Фото iCloud</sys:String>
+    <sys:String x:Key="L.ICloud.OpsPhotosPaused">На паузе — {0} из {1}</sys:String>
+    <sys:String x:Key="L.ICloud.OpsPhotosWaitingNetwork">Нет сети — ждём восстановления ({0} из {1})</sys:String>
+    <sys:String x:Key="L.ICloud.OpsPhotosDone">Скачано: {0}</sys:String>
+    <sys:String x:Key="L.ICloud.OpsPhotosDoneErrors">Скачано: {0}, ошибок: {1}</sys:String>
+    <sys:String x:Key="L.ICloud.OpsPhotosCancelled">Отменено ({0} из {1})</sys:String>
+    <sys:String x:Key="L.ICloud.RefreshingUrls">Обновляем ссылки на фото…</sys:String>
 
 
     <!-- ===== On the device (apps installed on the connected iPhone/iPad) ===== -->

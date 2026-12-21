@@ -92,10 +92,17 @@ public sealed partial class Operation : ObservableObject
     [ObservableProperty]
     private string _detail = "";
 
+    [ObservableProperty]
+    private bool _isPaused;
+
     public bool IsRunning => State == OperationState.Running;
 
     /// <summary>True once the operation can no longer change on its own.</summary>
     public bool IsFinished => State != OperationState.Running;
+
+    public bool CanPause => IsRunning && _pause is not null && !IsPaused;
+    public bool CanResume => IsRunning && _resume is not null && IsPaused;
+    public bool HasPauseOrResume => CanPause || CanResume;
 
     public string StateText => State switch
     {
@@ -112,6 +119,8 @@ public sealed partial class Operation : ObservableObject
     /// it — a queue calls <c>Cancel</c>, a page trips its own token source.
     /// </summary>
     private readonly Action? _cancel;
+    private readonly Action? _pause;
+    private readonly Action? _resume;
 
     public Operation(
         OperationKind kind,
@@ -120,7 +129,9 @@ public sealed partial class Operation : ObservableObject
         string subtitle,
         Device? returnDevice = null,
         QueueService? queue = null,
-        Action? cancel = null)
+        Action? cancel = null,
+        Action? pause = null,
+        Action? resume = null)
     {
         Kind = kind;
         ReturnPage = returnPage;
@@ -129,12 +140,49 @@ public sealed partial class Operation : ObservableObject
         ReturnDevice = returnDevice;
         Queue = queue;
         _cancel = cancel;
+        _pause = pause;
+        _resume = resume;
+    }
+
+    public void Pause()
+    {
+        if (!CanPause) return;
+        IsPaused = true;
+        try
+        {
+            _pause?.Invoke();
+        }
+        catch (Exception ex)
+        {
+            AppLog.Info($"operations: pause of '{Title}' threw ({ex.Message})");
+        }
+    }
+
+    public void Resume()
+    {
+        if (!CanResume) return;
+        IsPaused = false;
+        try
+        {
+            _resume?.Invoke();
+        }
+        catch (Exception ex)
+        {
+            AppLog.Info($"operations: resume of '{Title}' threw ({ex.Message})");
+        }
+    }
+
+    /// <summary>Keeps the paused badge synced when pause/resume is triggered from the page UI.</summary>
+    public void SetPaused(bool paused)
+    {
+        IsPaused = paused;
     }
 
     public void Cancel()
     {
         if (IsFinished) return;
 
+        IsPaused = false;
         try
         {
             _cancel?.Invoke();
@@ -157,6 +205,7 @@ public sealed partial class Operation : ObservableObject
     {
         if (IsFinished) return;
 
+        IsPaused = false;
         State = state;
         if (detail is not null) Detail = detail;
         if (state == OperationState.Done) Progress = 100;
@@ -170,6 +219,7 @@ public sealed partial class Operation : ObservableObject
     {
         if (IsRunning) return;
 
+        IsPaused = false;
         State = OperationState.Running;
         Detail = detail ?? "";
         if (Queue is not null)
@@ -182,8 +232,18 @@ public sealed partial class Operation : ObservableObject
     {
         OnPropertyChanged(nameof(IsRunning));
         OnPropertyChanged(nameof(IsFinished));
+        OnPropertyChanged(nameof(CanPause));
+        OnPropertyChanged(nameof(CanResume));
+        OnPropertyChanged(nameof(HasPauseOrResume));
         OnPropertyChanged(nameof(StateText));
         OnPropertyChanged(nameof(DisplayStatusText));
+    }
+
+    partial void OnIsPausedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanPause));
+        OnPropertyChanged(nameof(CanResume));
+        OnPropertyChanged(nameof(HasPauseOrResume));
     }
 
     partial void OnDetailChanged(string value)

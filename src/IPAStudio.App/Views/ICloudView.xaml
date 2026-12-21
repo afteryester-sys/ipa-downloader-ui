@@ -3,21 +3,23 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:sys="clr-namespace:System;assembly=mscorlib"
              xmlns:conv="clr-namespace:IPAStudio.App.Converters"
-             xmlns:ctrl="clr-namespace:IPAStudio.App.Controls">
+             xmlns:ctrl="clr-namespace:IPAStudio.App.Controls"
+             xmlns:views="clr-namespace:IPAStudio.App.Views">
     <UserControl.Resources>
         <conv:BoolToVisibilityConverter x:Key="BoolToVis" />
         <conv:InverseBoolConverter x:Key="InverseBool" />
         <conv:IntEqualsConverter x:Key="IntEquals" />
         <conv:IntEqualsToVisibilityConverter x:Key="TabVis" />
         <conv:NullToCollapsedConverter x:Key="NullToVis" />
+        <views:InitialsConverter x:Key="Initials" />
 
         <sys:Int32 x:Key="TabContacts">0</sys:Int32>
         <sys:Int32 x:Key="TabPhotos">1</sys:Int32>
         <sys:Int32 x:Key="TabNotes">2</sys:Int32>
 
         <Style x:Key="SectionTabButton" TargetType="Button">
-            <Setter Property="Height" Value="28" />
-            <Setter Property="Padding" Value="15,0" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="Padding" Value="16,0" />
             <Setter Property="FontSize" Value="12.5" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Cursor" Value="Hand" />
@@ -29,7 +31,7 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border Background="{TemplateBinding Background}"
-                                CornerRadius="14"
+                                CornerRadius="15"
                                 Padding="{TemplateBinding Padding}"
                                 SnapsToDevicePixels="True">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -43,7 +45,7 @@
                     <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
                 </Trigger>
                 <Trigger Property="IsPressed" Value="True">
-                    <Setter Property="Opacity" Value="0.8" />
+                    <Setter Property="Opacity" Value="0.82" />
                 </Trigger>
             </Style.Triggers>
         </Style>
@@ -69,9 +71,93 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
+
+        <!-- Clean Apple-like ListBoxItem with no default Windows blue selection box -->
+        <Style x:Key="ICloudListRow" TargetType="ListBoxItem">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="0,0,0,2" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="RowSurface"
+                                CornerRadius="10"
+                                Background="Transparent"
+                                BorderBrush="Transparent"
+                                BorderThickness="1"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="RowSurface" Property="Background" Value="{DynamicResource Brush.SurfaceHover}" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="RowSurface" Property="Background" Value="{DynamicResource Brush.AccentSoft}" />
+                                <Setter TargetName="RowSurface" Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Clean rounded Album sidebar item -->
+        <Style x:Key="ICloudAlbumItem" TargetType="ListBoxItem">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="0,0,0,3" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="AlbumPill"
+                                CornerRadius="9"
+                                Padding="10,7"
+                                Background="Transparent"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="AlbumPill" Property="Background" Value="{DynamicResource Brush.SurfaceHover}" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="AlbumPill" Property="Background" Value="{DynamicResource Brush.AccentSoft}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Subtle action icon+text toolbar button -->
+        <Style x:Key="ICloudBarButton" TargetType="Button" BasedOn="{StaticResource Button.Secondary}">
+            <Setter Property="Height" Value="34" />
+            <Setter Property="Padding" Value="13,0" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FontWeight" Value="Medium" />
+        </Style>
+
+        <!-- Photo tile hover lift -->
+        <Style x:Key="PhotoTileBorder" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="12" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+                    <Setter Property="Background" Value="{DynamicResource Brush.SurfaceHover}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
     </UserControl.Resources>
 
-    <Grid Margin="32,24,32,32">
+    <Grid Margin="32,24,32,28">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -94,9 +180,10 @@
             </StackPanel>
         </Grid>
 
-        <!-- ===== Multi-Account Tab Strip (shown once signed in or when 2+ tabs are open) ===== -->
-        <ScrollViewer x:Name="AccountTabStripHost" Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
-                      Margin="0,0,0,16"
+        <!-- ===== Multi-Account Tab Strip ===== -->
+        <ScrollViewer x:Name="AccountTabStripHost" Grid.Row="1"
+                      HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
+                      Margin="0,0,0,14"
                       Visibility="{Binding ShowAccountTabs, Converter={StaticResource BoolToVis}}">
             <ScrollViewer.RenderTransform>
                 <TranslateTransform x:Name="AccountTabStripSlide" Y="0" />
@@ -188,9 +275,8 @@
                     </ListBox.ItemTemplate>
                 </ListBox>
 
-                <!-- Inline "+ Add Account" pill button right beside the open tabs -->
                 <Button Style="{StaticResource Button.Secondary}"
-                        Height="36" Padding="13,0" VerticalAlignment="Center"
+                        Height="36" Padding="14,0" VerticalAlignment="Center"
                         Command="{Binding AddAccountTabCommand}">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock Text="&#xE710;" FontFamily="Segoe MDL2 Assets" FontSize="11.5"
@@ -202,7 +288,7 @@
             </StackPanel>
         </ScrollViewer>
 
-        <!-- ===== Active Tab Content Host (visibility & transitions orchestrated smoothly in code-behind) ===== -->
+        <!-- ===== Active Tab Content Host ===== -->
         <Grid x:Name="ActiveTabHost" Grid.Row="2" DataContext="{Binding ActiveTab}"
               RenderTransformOrigin="0.5,0.5">
             <Grid.RenderTransform>
@@ -216,560 +302,957 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-        <!-- ===== Signed out: credentials, then the 2FA code ===== -->
-        <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto"
-                      Visibility="{Binding IsSignedIn, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
-            <!-- Centred: this is the only thing on screen at this point, and left-aligning
-                 it under a full-width header just looks like a layout bug. The right margin
-                 matches the header's, so the card sits centred in the same visual column. -->
-            <StackPanel Width="460" HorizontalAlignment="Center" VerticalAlignment="Center"
-                        Margin="0,24,0,24">
+            <!-- ===== Signed out: credentials, then the 2FA code ===== -->
+            <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto"
+                          Visibility="{Binding IsSignedIn, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
+                <StackPanel Width="448" HorizontalAlignment="Center" VerticalAlignment="Center"
+                            Margin="0,18,0,24">
 
-                <!-- Inline status banner inside the sign-in column (instead of lonely bottom-left corner text) -->
-                <Border CornerRadius="12" Padding="14,11" Margin="0,0,0,14"
-                        BorderThickness="1"
-                        Visibility="{Binding HasStatusText, Converter={StaticResource BoolToVis}}">
-                    <Border.Style>
-                        <Style TargetType="Border">
-                            <Setter Property="Background" Value="{DynamicResource Brush.SurfaceHover}" />
-                            <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding HasError}" Value="True">
-                                    <Setter Property="Background" Value="{DynamicResource Brush.DangerSoft}" />
-                                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </Border.Style>
-                    <StackPanel>
-                        <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" FontSize="12.5" FontWeight="Medium">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Body}">
-                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding HasError}" Value="True">
-                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
-                        <ProgressBar Style="{StaticResource Progress.Slim}" IsIndeterminate="True"
-                                     Margin="0,8,0,0"
-                                     Visibility="{Binding ShowIndeterminateProgress, Converter={StaticResource BoolToVis}}" />
-                    </StackPanel>
-                </Border>
+                    <!-- Inline status/error banner with icon -->
+                    <Border CornerRadius="12" Padding="14,11" Margin="0,0,0,14"
+                            BorderThickness="1"
+                            Visibility="{Binding HasStatusText, Converter={StaticResource BoolToVis}}">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasError}" Value="True">
+                                        <Setter Property="Background" Value="{DynamicResource Brush.DangerSoft}" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <StackPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" FontFamily="Segoe MDL2 Assets" FontSize="14"
+                                           VerticalAlignment="Top" Margin="0,1,10,0">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Text" Value="&#xE946;" />
+                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Accent}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasError}" Value="True">
+                                                    <Setter Property="Text" Value="&#xEA39;" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <TextBlock Grid.Column="1" Text="{Binding StatusText}"
+                                           TextWrapping="Wrap" FontSize="12.5" FontWeight="Medium" LineHeight="18">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Body}">
+                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasError}" Value="True">
+                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Grid>
+                            <ProgressBar Style="{StaticResource Progress.Slim}" IsIndeterminate="True"
+                                         Margin="0,10,0,0"
+                                         Visibility="{Binding ShowIndeterminateProgress, Converter={StaticResource BoolToVis}}" />
+                        </StackPanel>
+                    </Border>
 
-                <!-- Step 1: Apple ID and password -->
-                <Border Style="{StaticResource Card}" Padding="20" Margin="0,0,0,16"
-                        Visibility="{Binding NeedsTwoFactorCode, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
-                    <StackPanel>
-                        <TextBlock Text="{DynamicResource L.ICloud.SignInHeader}"
-                                   Style="{StaticResource Text.Body}" FontWeight="SemiBold" />
-                        <TextBlock Text="{DynamicResource L.ICloud.SignInHint}"
-                                   Style="{StaticResource Text.Caption}" TextWrapping="Wrap"
-                                   Margin="0,2,0,14" />
+                    <!-- Step 1: Apple ID and password -->
+                    <Border Style="{StaticResource Card}" CornerRadius="18" Padding="28,26" Margin="0,0,0,16"
+                            Visibility="{Binding NeedsTwoFactorCode, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
+                        <Border.Effect>
+                            <DropShadowEffect BlurRadius="24" ShadowDepth="6" Opacity="0.08" Color="#000000" />
+                        </Border.Effect>
+                        <StackPanel>
+                            <Border Width="52" Height="52" CornerRadius="15"
+                                    Background="{DynamicResource Brush.AccentSoft}"
+                                    HorizontalAlignment="Center" Margin="0,0,0,16">
+                                <TextBlock Text="&#xE753;" FontFamily="Segoe MDL2 Assets" FontSize="22"
+                                           Foreground="{DynamicResource Brush.Accent}"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
 
-                        <TextBlock Text="{DynamicResource L.ICloud.AppleId}"
-                                   Style="{StaticResource Text.Caption}" Margin="0,0,0,4" />
-                        <TextBox Style="{StaticResource Input.TextBox}"
-                                 Text="{Binding AppleId, UpdateSourceTrigger=PropertyChanged}"
-                                 KeyDown="OnPasswordKeyDown"
-                                 IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}" />
+                            <TextBlock Text="{DynamicResource L.ICloud.SignInHeader}"
+                                       Style="{StaticResource Text.Body}" FontSize="17" FontWeight="SemiBold"
+                                       HorizontalAlignment="Center" />
+                            <TextBlock Text="{DynamicResource L.ICloud.SignInHint}"
+                                       Style="{StaticResource Text.Caption}" TextWrapping="Wrap"
+                                       TextAlignment="Center" Margin="0,4,0,20" />
 
-                        <TextBlock Text="{DynamicResource L.ICloud.Password}"
-                                   Style="{StaticResource Text.Caption}" Margin="0,12,0,4" />
-                        <PasswordBox x:Name="PasswordInput" Style="{StaticResource Input.PasswordBox}"
-                                     PasswordChanged="OnPasswordChanged" KeyDown="OnPasswordKeyDown"
+                            <TextBlock Text="{DynamicResource L.ICloud.AppleId}"
+                                       Style="{StaticResource Text.Caption}" FontWeight="Medium" Margin="0,0,0,5" />
+                            <TextBox Style="{StaticResource Input.TextBox}"
+                                     Text="{Binding AppleId, UpdateSourceTrigger=PropertyChanged}"
+                                     KeyDown="OnPasswordKeyDown"
                                      IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}" />
 
-                        <!-- Say plainly where the password goes; people are right to be wary. -->
-                        <TextBlock Text="{DynamicResource L.ICloud.PrivacyNote}"
-                                   Style="{StaticResource Text.Caption}" TextWrapping="Wrap"
-                                   Opacity="0.8" Margin="0,10,0,0" />
+                            <TextBlock Text="{DynamicResource L.ICloud.Password}"
+                                       Style="{StaticResource Text.Caption}" FontWeight="Medium" Margin="0,14,0,5" />
+                            <PasswordBox x:Name="PasswordInput" Style="{StaticResource Input.PasswordBox}"
+                                         PasswordChanged="OnPasswordChanged" KeyDown="OnPasswordKeyDown"
+                                         IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}" />
 
-                        <Button Content="{DynamicResource L.ICloud.SignIn}"
-                                Style="{StaticResource Button.Primary}"
-                                Command="{Binding SignInCommand}"
-                                HorizontalAlignment="Stretch" Margin="0,16,0,0" />
-                    </StackPanel>
-                </Border>
+                            <Border CornerRadius="10" Padding="12,9" Margin="0,14,0,0"
+                                    Background="{DynamicResource Brush.SurfaceHover}">
+                                <TextBlock Text="{DynamicResource L.ICloud.PrivacyNote}"
+                                           Style="{StaticResource Text.Caption}" FontSize="11.5"
+                                           TextWrapping="Wrap" LineHeight="16" Opacity="0.88" />
+                            </Border>
 
-                <!-- Step 2: the six-digit code from a trusted device -->
-                <Border Style="{StaticResource Card}" Padding="20" Margin="0,0,0,16"
-                        Visibility="{Binding NeedsTwoFactorCode, Converter={StaticResource BoolToVis}}">
-                    <StackPanel>
-                        <TextBlock Text="{DynamicResource L.ICloud.TwoFactorHeader}"
-                                   Style="{StaticResource Text.Body}" FontWeight="SemiBold" />
-                        <TextBlock Text="{DynamicResource L.ICloud.TwoFactorHint}"
-                                   Style="{StaticResource Text.Caption}" TextWrapping="Wrap"
-                                   Margin="0,2,0,0" />
+                            <Button Content="{DynamicResource L.ICloud.SignIn}"
+                                    Style="{StaticResource Button.Primary}"
+                                    Command="{Binding SignInCommand}"
+                                    Height="40"
+                                    HorizontalAlignment="Stretch" Margin="0,18,0,0" />
+                        </StackPanel>
+                    </Border>
 
-                        <!-- Apple decides the delivery route, so it is reported rather than
-                             assumed: accounts with no second device get an SMS or a call. -->
-                        <TextBlock Text="{Binding TwoFactorDeliveryText}"
-                                   Style="{StaticResource Text.Caption}" TextWrapping="Wrap"
-                                   Foreground="{DynamicResource Brush.Accent}"
-                                   Margin="0,6,0,14" />
+                    <!-- Step 2: the six-digit code from a trusted device -->
+                    <Border Style="{StaticResource Card}" CornerRadius="18" Padding="28,26" Margin="0,0,0,16"
+                            Visibility="{Binding NeedsTwoFactorCode, Converter={StaticResource BoolToVis}}">
+                        <Border.Effect>
+                            <DropShadowEffect BlurRadius="24" ShadowDepth="6" Opacity="0.08" Color="#000000" />
+                        </Border.Effect>
+                        <StackPanel>
+                            <Border Width="48" Height="48" CornerRadius="14"
+                                    Background="{DynamicResource Brush.AccentSoft}"
+                                    HorizontalAlignment="Center" Margin="0,0,0,14">
+                                <TextBlock Text="&#xE72E;" FontFamily="Segoe MDL2 Assets" FontSize="20"
+                                           Foreground="{DynamicResource Brush.Accent}"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
 
-                        <!-- Apple-style 6-box animated OTP input -->
-                        <Grid x:Name="OtpContainer" Margin="0,4,0,4" HorizontalAlignment="Center"
-                              Cursor="IBeam" MouseLeftButtonDown="OnOtpContainerClick">
-                            <Grid.RenderTransform>
-                                <TranslateTransform x:Name="OtpShakeTransform" X="0" />
-                            </Grid.RenderTransform>
+                            <TextBlock Text="{DynamicResource L.ICloud.TwoFactorHeader}"
+                                       Style="{StaticResource Text.Body}" FontSize="17" FontWeight="SemiBold"
+                                       HorizontalAlignment="Center" />
+                            <TextBlock Text="{DynamicResource L.ICloud.TwoFactorHint}"
+                                       Style="{StaticResource Text.Caption}" TextWrapping="Wrap"
+                                       TextAlignment="Center" Margin="0,4,0,0" />
 
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                <Border x:Name="OtpBox0" Width="48" Height="56" CornerRadius="12" Margin="0,0,7,0"
-                                        Background="{DynamicResource Brush.Background}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1.25">
-                                    <TextBlock x:Name="OtpChar0" FontSize="24" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource Brush.Text}"
-                                               HorizontalAlignment="Center" VerticalAlignment="Center"
-                                               RenderTransformOrigin="0.5,0.5">
-                                        <TextBlock.RenderTransform>
-                                            <TransformGroup>
-                                                <ScaleTransform x:Name="OtpScale0" ScaleX="1" ScaleY="1" />
-                                                <TranslateTransform x:Name="OtpSlide0" Y="0" />
-                                            </TransformGroup>
-                                        </TextBlock.RenderTransform>
-                                    </TextBlock>
-                                </Border>
-                                <Border x:Name="OtpBox1" Width="48" Height="56" CornerRadius="12" Margin="0,0,7,0"
-                                        Background="{DynamicResource Brush.Background}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1.25">
-                                    <TextBlock x:Name="OtpChar1" FontSize="24" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource Brush.Text}"
-                                               HorizontalAlignment="Center" VerticalAlignment="Center"
-                                               RenderTransformOrigin="0.5,0.5">
-                                        <TextBlock.RenderTransform>
-                                            <TransformGroup>
-                                                <ScaleTransform x:Name="OtpScale1" ScaleX="1" ScaleY="1" />
-                                                <TranslateTransform x:Name="OtpSlide1" Y="0" />
-                                            </TransformGroup>
-                                        </TextBlock.RenderTransform>
-                                    </TextBlock>
-                                </Border>
-                                <Border x:Name="OtpBox2" Width="48" Height="56" CornerRadius="12" Margin="0,0,16,0"
-                                        Background="{DynamicResource Brush.Background}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1.25">
-                                    <TextBlock x:Name="OtpChar2" FontSize="24" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource Brush.Text}"
-                                               HorizontalAlignment="Center" VerticalAlignment="Center"
-                                               RenderTransformOrigin="0.5,0.5">
-                                        <TextBlock.RenderTransform>
-                                            <TransformGroup>
-                                                <ScaleTransform x:Name="OtpScale2" ScaleX="1" ScaleY="1" />
-                                                <TranslateTransform x:Name="OtpSlide2" Y="0" />
-                                            </TransformGroup>
-                                        </TextBlock.RenderTransform>
-                                    </TextBlock>
-                                </Border>
-                                <Border x:Name="OtpBox3" Width="48" Height="56" CornerRadius="12" Margin="0,0,7,0"
-                                        Background="{DynamicResource Brush.Background}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1.25">
-                                    <TextBlock x:Name="OtpChar3" FontSize="24" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource Brush.Text}"
-                                               HorizontalAlignment="Center" VerticalAlignment="Center"
-                                               RenderTransformOrigin="0.5,0.5">
-                                        <TextBlock.RenderTransform>
-                                            <TransformGroup>
-                                                <ScaleTransform x:Name="OtpScale3" ScaleX="1" ScaleY="1" />
-                                                <TranslateTransform x:Name="OtpSlide3" Y="0" />
-                                            </TransformGroup>
-                                        </TextBlock.RenderTransform>
-                                    </TextBlock>
-                                </Border>
-                                <Border x:Name="OtpBox4" Width="48" Height="56" CornerRadius="12" Margin="0,0,7,0"
-                                        Background="{DynamicResource Brush.Background}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1.25">
-                                    <TextBlock x:Name="OtpChar4" FontSize="24" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource Brush.Text}"
-                                               HorizontalAlignment="Center" VerticalAlignment="Center"
-                                               RenderTransformOrigin="0.5,0.5">
-                                        <TextBlock.RenderTransform>
-                                            <TransformGroup>
-                                                <ScaleTransform x:Name="OtpScale4" ScaleX="1" ScaleY="1" />
-                                                <TranslateTransform x:Name="OtpSlide4" Y="0" />
-                                            </TransformGroup>
-                                        </TextBlock.RenderTransform>
-                                    </TextBlock>
-                                </Border>
-                                <Border x:Name="OtpBox5" Width="48" Height="56" CornerRadius="12"
-                                        Background="{DynamicResource Brush.Background}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1.25">
-                                    <TextBlock x:Name="OtpChar5" FontSize="24" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource Brush.Text}"
-                                               HorizontalAlignment="Center" VerticalAlignment="Center"
-                                               RenderTransformOrigin="0.5,0.5">
-                                        <TextBlock.RenderTransform>
-                                            <TransformGroup>
-                                                <ScaleTransform x:Name="OtpScale5" ScaleX="1" ScaleY="1" />
-                                                <TranslateTransform x:Name="OtpSlide5" Y="0" />
-                                            </TransformGroup>
-                                        </TextBlock.RenderTransform>
-                                    </TextBlock>
-                                </Border>
+                            <TextBlock Text="{Binding TwoFactorDeliveryText}"
+                                       Style="{StaticResource Text.Caption}" TextWrapping="Wrap"
+                                       TextAlignment="Center"
+                                       Foreground="{DynamicResource Brush.Accent}"
+                                       FontWeight="Medium"
+                                       Margin="0,8,0,16" />
+
+                            <!-- Apple-style 6-box animated OTP input -->
+                            <Grid x:Name="OtpContainer" Margin="0,2,0,4" HorizontalAlignment="Center"
+                                  Cursor="IBeam" MouseLeftButtonDown="OnOtpContainerClick">
+                                <Grid.RenderTransform>
+                                    <TranslateTransform x:Name="OtpShakeTransform" X="0" />
+                                </Grid.RenderTransform>
+
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                    <Border x:Name="OtpBox0" Width="48" Height="56" CornerRadius="12" Margin="0,0,7,0"
+                                            Background="{DynamicResource Brush.Background}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1.25">
+                                        <TextBlock x:Name="OtpChar0" FontSize="24" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource Brush.Text}"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                   RenderTransformOrigin="0.5,0.5">
+                                            <TextBlock.RenderTransform>
+                                                <TransformGroup>
+                                                    <ScaleTransform x:Name="OtpScale0" ScaleX="1" ScaleY="1" />
+                                                    <TranslateTransform x:Name="OtpSlide0" Y="0" />
+                                                </TransformGroup>
+                                            </TextBlock.RenderTransform>
+                                        </TextBlock>
+                                    </Border>
+                                    <Border x:Name="OtpBox1" Width="48" Height="56" CornerRadius="12" Margin="0,0,7,0"
+                                            Background="{DynamicResource Brush.Background}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1.25">
+                                        <TextBlock x:Name="OtpChar1" FontSize="24" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource Brush.Text}"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                   RenderTransformOrigin="0.5,0.5">
+                                            <TextBlock.RenderTransform>
+                                                <TransformGroup>
+                                                    <ScaleTransform x:Name="OtpScale1" ScaleX="1" ScaleY="1" />
+                                                    <TranslateTransform x:Name="OtpSlide1" Y="0" />
+                                                </TransformGroup>
+                                            </TextBlock.RenderTransform>
+                                        </TextBlock>
+                                    </Border>
+                                    <Border x:Name="OtpBox2" Width="48" Height="56" CornerRadius="12" Margin="0,0,16,0"
+                                            Background="{DynamicResource Brush.Background}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1.25">
+                                        <TextBlock x:Name="OtpChar2" FontSize="24" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource Brush.Text}"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                   RenderTransformOrigin="0.5,0.5">
+                                            <TextBlock.RenderTransform>
+                                                <TransformGroup>
+                                                    <ScaleTransform x:Name="OtpScale2" ScaleX="1" ScaleY="1" />
+                                                    <TranslateTransform x:Name="OtpSlide2" Y="0" />
+                                                </TransformGroup>
+                                            </TextBlock.RenderTransform>
+                                        </TextBlock>
+                                    </Border>
+                                    <Border x:Name="OtpBox3" Width="48" Height="56" CornerRadius="12" Margin="0,0,7,0"
+                                            Background="{DynamicResource Brush.Background}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1.25">
+                                        <TextBlock x:Name="OtpChar3" FontSize="24" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource Brush.Text}"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                   RenderTransformOrigin="0.5,0.5">
+                                            <TextBlock.RenderTransform>
+                                                <TransformGroup>
+                                                    <ScaleTransform x:Name="OtpScale3" ScaleX="1" ScaleY="1" />
+                                                    <TranslateTransform x:Name="OtpSlide3" Y="0" />
+                                                </TransformGroup>
+                                            </TextBlock.RenderTransform>
+                                        </TextBlock>
+                                    </Border>
+                                    <Border x:Name="OtpBox4" Width="48" Height="56" CornerRadius="12" Margin="0,0,7,0"
+                                            Background="{DynamicResource Brush.Background}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1.25">
+                                        <TextBlock x:Name="OtpChar4" FontSize="24" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource Brush.Text}"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                   RenderTransformOrigin="0.5,0.5">
+                                            <TextBlock.RenderTransform>
+                                                <TransformGroup>
+                                                    <ScaleTransform x:Name="OtpScale4" ScaleX="1" ScaleY="1" />
+                                                    <TranslateTransform x:Name="OtpSlide4" Y="0" />
+                                                </TransformGroup>
+                                            </TextBlock.RenderTransform>
+                                        </TextBlock>
+                                    </Border>
+                                    <Border x:Name="OtpBox5" Width="48" Height="56" CornerRadius="12"
+                                            Background="{DynamicResource Brush.Background}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1.25">
+                                        <TextBlock x:Name="OtpChar5" FontSize="24" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource Brush.Text}"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                   RenderTransformOrigin="0.5,0.5">
+                                            <TextBlock.RenderTransform>
+                                                <TransformGroup>
+                                                    <ScaleTransform x:Name="OtpScale5" ScaleX="1" ScaleY="1" />
+                                                    <TranslateTransform x:Name="OtpSlide5" Y="0" />
+                                                </TransformGroup>
+                                            </TextBlock.RenderTransform>
+                                        </TextBlock>
+                                    </Border>
+                                </StackPanel>
+
+                                <TextBox x:Name="CodeInput"
+                                         MaxLength="6"
+                                         Opacity="0.01"
+                                         Background="Transparent"
+                                         BorderThickness="0"
+                                         CaretBrush="Transparent"
+                                         Foreground="Transparent"
+                                         SelectionBrush="Transparent"
+                                         HorizontalAlignment="Stretch"
+                                         VerticalAlignment="Stretch"
+                                         Text="{Binding TwoFactorCode, UpdateSourceTrigger=PropertyChanged}"
+                                         IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}"
+                                         TextChanged="OnCodeInputTextChanged"
+                                         GotFocus="OnCodeInputFocusChanged"
+                                         LostFocus="OnCodeInputFocusChanged"
+                                         PreviewTextInput="OnCodePreviewTextInput"
+                                         PreviewKeyDown="OnCodePreviewKeyDown" />
+                            </Grid>
+
+                            <Button Content="{DynamicResource L.ICloud.SubmitCode}"
+                                    Style="{StaticResource Button.Primary}"
+                                    Command="{Binding SubmitCodeCommand}"
+                                    IsDefault="True"
+                                    Height="40"
+                                    HorizontalAlignment="Stretch" Margin="0,18,0,0" />
+
+                            <Rectangle Height="1" Fill="{DynamicResource Brush.Border}" Margin="0,14,0,10" Opacity="0.7" />
+
+                            <Button Content="{DynamicResource L.ICloud.ResendCode}"
+                                    Style="{StaticResource Button.Secondary}"
+                                    Command="{Binding ResendCodeCommand}"
+                                    IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}"
+                                    HorizontalAlignment="Stretch" Margin="0,0,0,8" />
+
+                            <Button Content="{DynamicResource L.ICloud.SendSms}"
+                                    Style="{StaticResource Button.Secondary}"
+                                    Command="{Binding SendCodeBySmsCommand}"
+                                    IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}"
+                                    Visibility="{Binding CanSendSms, Converter={StaticResource BoolToVis}}"
+                                    HorizontalAlignment="Stretch" Margin="0,0,0,8" />
+
+                            <Button Content="{DynamicResource L.ICloud.StartOver}"
+                                    Style="{StaticResource Button.Ghost}"
+                                    Command="{Binding SignOutCommand}"
+                                    HorizontalAlignment="Stretch" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- ===== Signed in: contacts / photos / notes ===== -->
+            <Grid Grid.Row="0" Visibility="{Binding IsSignedIn, Converter={StaticResource BoolToVis}}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <!-- Top toolbar: segmented switcher on left, account pill + clearly separated actions on right -->
+                <Grid Grid.Row="0" Margin="0,0,0,14">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0"
+                            Background="{DynamicResource Brush.SurfaceHover}"
+                            BorderBrush="{DynamicResource Brush.Border}"
+                            BorderThickness="1"
+                            CornerRadius="19" Height="38" Padding="3"
+                            VerticalAlignment="Center">
+                        <Grid ctrl:SegmentedSlider.ActiveIndex="{Binding SelectedTab}"
+                              ctrl:SegmentedSlider.IndicatorBrush="{DynamicResource Brush.Accent}"
+                              ctrl:SegmentedSlider.CornerRadius="15"
+                              ctrl:SegmentedSlider.HasShadow="True">
+                            <StackPanel Orientation="Horizontal">
+                                <Button Content="{DynamicResource L.ICloud.TabContacts}"
+                                        Style="{StaticResource SectionTab.Contacts}"
+                                        Command="{Binding SetSectionCommand}" CommandParameter="0" />
+                                <Button Content="{DynamicResource L.ICloud.TabPhotos}"
+                                        Style="{StaticResource SectionTab.Photos}"
+                                        Command="{Binding SetSectionCommand}" CommandParameter="1" />
+                                <Button Content="{DynamicResource L.ICloud.TabNotes}"
+                                        Style="{StaticResource SectionTab.Notes}"
+                                        Command="{Binding SetSectionCommand}" CommandParameter="2" />
                             </StackPanel>
-
-                            <!-- Transparent overlay TextBox captures typing, Backspace, paste & Enter seamlessly -->
-                            <TextBox x:Name="CodeInput"
-                                     MaxLength="6"
-                                     Opacity="0.01"
-                                     Background="Transparent"
-                                     BorderThickness="0"
-                                     CaretBrush="Transparent"
-                                     Foreground="Transparent"
-                                     SelectionBrush="Transparent"
-                                     HorizontalAlignment="Stretch"
-                                     VerticalAlignment="Stretch"
-                                     Text="{Binding TwoFactorCode, UpdateSourceTrigger=PropertyChanged}"
-                                     IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}"
-                                     TextChanged="OnCodeInputTextChanged"
-                                     GotFocus="OnCodeInputFocusChanged"
-                                     LostFocus="OnCodeInputFocusChanged"
-                                     PreviewTextInput="OnCodePreviewTextInput"
-                                     PreviewKeyDown="OnCodePreviewKeyDown" />
                         </Grid>
+                    </Border>
 
-                        <Button Content="{DynamicResource L.ICloud.SubmitCode}"
-                                Style="{StaticResource Button.Primary}"
-                                Command="{Binding SubmitCodeCommand}"
-                                IsDefault="True"
-                                HorizontalAlignment="Stretch" Margin="0,16,0,0" />
-                        <Button Content="{DynamicResource L.ICloud.ResendCode}"
-                                Style="{StaticResource Button.Ghost}"
-                                Command="{Binding ResendCodeCommand}"
-                                IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}"
-                                HorizontalAlignment="Stretch" Margin="0,8,0,0" />
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <!-- Account badge pill -->
+                        <Border CornerRadius="17" Height="34" Padding="11,0"
+                                Background="{DynamicResource Brush.Surface}"
+                                BorderBrush="{DynamicResource Brush.Border}"
+                                BorderThickness="1"
+                                VerticalAlignment="Center"
+                                ctrl:CopyOnClick.Text="{Binding AccountName}"
+                                Cursor="Hand"
+                                ToolTip="{Binding AccountName}">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Ellipse Width="7" Height="7" Fill="{DynamicResource Brush.Success}"
+                                         Margin="0,0,7,0" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding AccountName}" FontSize="12" FontWeight="Medium"
+                                           Foreground="{DynamicResource Brush.TextMuted}"
+                                           MaxWidth="190" TextTrimming="CharacterEllipsis"
+                                           VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Border>
 
-                        <!-- Only while the code is going to the devices: once it has been
-                             texted there is nothing to switch to. -->
-                        <Button Content="{DynamicResource L.ICloud.SendSms}"
-                                Style="{StaticResource Button.Ghost}"
-                                Command="{Binding SendCodeBySmsCommand}"
-                                IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}"
-                                Visibility="{Binding CanSendSms, Converter={StaticResource BoolToVis}}"
-                                HorizontalAlignment="Stretch" Margin="0,8,0,0" />
-                        <Button Content="{DynamicResource L.ICloud.StartOver}"
-                                Style="{StaticResource Button.Ghost}"
-                                Command="{Binding SignOutCommand}"
-                                HorizontalAlignment="Stretch" Margin="0,8,0,0" />
+                        <!-- Subtle vertical divider -->
+                        <Rectangle Width="1" Height="20" Fill="{DynamicResource Brush.Border}"
+                                   Margin="12,0" VerticalAlignment="Center" />
+
+                        <!-- Clearly separated Refresh button -->
+                        <Button Style="{StaticResource ICloudBarButton}"
+                                Command="{Binding RefreshCommand}"
+                                Margin="0,0,8,0">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="12"
+                                           VerticalAlignment="Center" Margin="0,0,7,0" />
+                                <TextBlock Text="{DynamicResource L.ICloud.Refresh}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+
+                        <!-- Clearly separated Sign out button -->
+                        <Button Style="{StaticResource ICloudBarButton}"
+                                Command="{Binding SignOutCommand}">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="&#xE7E8;" FontFamily="Segoe MDL2 Assets" FontSize="12"
+                                           VerticalAlignment="Center" Margin="0,0,7,0" />
+                                <TextBlock Text="{DynamicResource L.ICloud.SignOut}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
                     </StackPanel>
-                </Border>
-            </StackPanel>
-        </ScrollViewer>
+                </Grid>
 
-        <!-- ===== Signed in: contacts / photos / notes ===== -->
-        <Grid Grid.Row="0" Visibility="{Binding IsSignedIn, Converter={StaticResource BoolToVis}}">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
-
-            <!-- Account bar and capsule section switcher -->
-            <Grid Grid.Row="0" Margin="0,0,0,14">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-
-                <Border Grid.Column="0"
-                        Background="{DynamicResource Brush.SurfaceHover}"
-                        BorderBrush="{DynamicResource Brush.Border}"
+                <!-- Entry-only recovery banner for interrupted photo downloads -->
+                <Border x:Name="RecoveryBanner" Grid.Row="1"
+                        CornerRadius="14" Padding="16,12" Margin="0,0,0,12"
+                        Background="{DynamicResource Brush.AccentSoft}"
+                        BorderBrush="{DynamicResource Brush.Accent}"
                         BorderThickness="1"
-                        CornerRadius="18" Height="36" Padding="3"
-                        VerticalAlignment="Center">
-                    <Grid ctrl:SegmentedSlider.ActiveIndex="{Binding SelectedTab}"
-                          ctrl:SegmentedSlider.IndicatorBrush="{DynamicResource Brush.Accent}"
-                          ctrl:SegmentedSlider.CornerRadius="14"
-                          ctrl:SegmentedSlider.HasShadow="True">
-                        <StackPanel Orientation="Horizontal">
-                            <Button Content="{DynamicResource L.ICloud.TabContacts}"
-                                    Style="{StaticResource SectionTab.Contacts}"
-                                    Command="{Binding SetSectionCommand}" CommandParameter="0" />
-                            <Button Content="{DynamicResource L.ICloud.TabPhotos}"
-                                    Style="{StaticResource SectionTab.Photos}"
-                                    Command="{Binding SetSectionCommand}" CommandParameter="1" />
-                            <Button Content="{DynamicResource L.ICloud.TabNotes}"
-                                    Style="{StaticResource SectionTab.Notes}"
-                                    Command="{Binding SetSectionCommand}" CommandParameter="2" />
+                        Visibility="{Binding HasPendingRecovery, Converter={StaticResource BoolToVis}}">
+                    <Border.RenderTransform>
+                        <TranslateTransform x:Name="RecoveryBannerSlide" Y="0" />
+                    </Border.RenderTransform>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" Width="36" Height="36" CornerRadius="10"
+                                Background="{DynamicResource Brush.Surface}"
+                                Margin="0,0,12,0" VerticalAlignment="Center">
+                            <TextBlock Text="&#xE896;" FontFamily="Segoe MDL2 Assets" FontSize="15"
+                                       Foreground="{DynamicResource Brush.Accent}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,14,0">
+                            <TextBlock Text="{DynamicResource L.ICloud.RecoveryTitle}"
+                                       FontSize="13" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource Brush.Text}" />
+                            <TextBlock Text="{Binding PendingRecoveryText}"
+                                       Style="{StaticResource Text.Caption}"
+                                       TextWrapping="Wrap" Margin="0,2,0,0" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Content="{DynamicResource L.ICloud.RecoveryDismiss}"
+                                    Style="{StaticResource Button.Ghost}"
+                                    Command="{Binding DismissPendingRecoveryCommand}"
+                                    Margin="0,0,8,0" />
+                            <Button Content="{DynamicResource L.ICloud.RecoveryResume}"
+                                    Style="{StaticResource Button.Primary}"
+                                    Padding="16,7"
+                                    Command="{Binding ResumePendingRecoveryCommand}" />
                         </StackPanel>
                     </Grid>
                 </Border>
 
-                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding AccountName}" Style="{StaticResource Text.Caption}"
-                               ctrl:CopyOnClick.Text="{Binding AccountName}"
-                               VerticalAlignment="Center" Margin="0,0,12,0" />
-                    <Button Content="{DynamicResource L.ICloud.Refresh}" Style="{StaticResource Button.Ghost}"
-                            Command="{Binding RefreshCommand}"
-                            IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}"
-                            Margin="0,0,8,0" />
-                    <Button Content="{DynamicResource L.ICloud.SignOut}" Style="{StaticResource Button.Ghost}"
-                            Command="{Binding SignOutCommand}" />
-                </StackPanel>
-            </Grid>
+                <!-- Animated Section Content Container -->
+                <Grid x:Name="SectionContentHost" Grid.Row="2" RenderTransformOrigin="0.5,0.5">
+                    <Grid.RenderTransform>
+                        <TranslateTransform x:Name="SectionContentSlide" X="0" Y="0" />
+                    </Grid.RenderTransform>
 
-            <!-- Animated Section Content Container -->
-            <Grid x:Name="SectionContentHost" Grid.Row="1" RenderTransformOrigin="0.5,0.5">
-                <Grid.RenderTransform>
-                    <TranslateTransform x:Name="SectionContentSlide" X="0" Y="0" />
-                </Grid.RenderTransform>
-
-            <!-- Contacts -->
-            <Border Style="{StaticResource Card}" Padding="4"
-                    Visibility="{Binding SelectedTab, Converter={StaticResource TabVis}, ConverterParameter={StaticResource TabContacts}}">
-                <ListBox ItemsSource="{Binding Contacts}" Background="Transparent" BorderThickness="0"
-                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                    <ListBox.ItemTemplate>
-                        <DataTemplate>
-                            <StackPanel Margin="8,6">
-                                <TextBlock Text="{Binding DisplayName}" Style="{StaticResource Text.Body}"
-                                           FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Text="{Binding Summary}" Style="{StaticResource Text.Caption}"
-                                           TextTrimming="CharacterEllipsis" />
-                            </StackPanel>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
-            </Border>
-
-            <!-- Photos -->
-            <Border Style="{StaticResource Card}" Padding="4"
-                    Visibility="{Binding SelectedTab, Converter={StaticResource TabVis}, ConverterParameter={StaticResource TabPhotos}}">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-
-                    <!-- Albums, with "all photos" first. Hidden when the account has none
-                         so the grid keeps the full width. -->
-                    <ListBox Grid.Column="0" Width="180" Margin="4,4,10,4"
-                             ItemsSource="{Binding Albums}"
-                             SelectedItem="{Binding SelectedAlbum}"
-                             Background="Transparent" BorderThickness="0"
-                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                        <ListBox.Style>
-                            <Style TargetType="ListBox">
-                                <Setter Property="Visibility" Value="Visible" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding Albums.Count}" Value="1">
-                                        <Setter Property="Visibility" Value="Collapsed" />
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding Albums.Count}" Value="0">
-                                        <Setter Property="Visibility" Value="Collapsed" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </ListBox.Style>
-                        <ListBox.ItemTemplate>
-                            <DataTemplate>
-                                <TextBlock Text="{Binding Name}" Margin="6,5"
-                                           Style="{StaticResource Text.Body}"
-                                           TextTrimming="CharacterEllipsis"
-                                           ToolTip="{Binding Name}" />
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
-
-                    <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto">
-                    <ItemsControl ItemsSource="{Binding Photos}" Margin="6">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <WrapPanel Orientation="Horizontal" />
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Border Width="132" Margin="6" Padding="6"
-                                        Background="{StaticResource Brush.Surface}"
-                                        CornerRadius="{StaticResource Radius.Control}">
-                                    <StackPanel>
-                                        <!-- Bound to the fetched bitmap rather than the CloudKit
-                                             url: that url is signed for the logged-in session
-                                             and an unauthenticated fetch by the image control
-                                             gets a 401, leaving every tile blank. -->
-                                        <Border Height="104" Background="{StaticResource Brush.SurfaceHover}"
-                                                CornerRadius="{StaticResource Radius.Control}">
-                                            <Grid>
-                                                <Image Stretch="UniformToFill"
-                                                       Source="{Binding Preview}" />
-
-                                                <!-- Marks a video, which is otherwise
-                                                     indistinguishable from a still. -->
-                                                <TextBlock Text="&#xE768;" FontFamily="Segoe MDL2 Assets"
-                                                           FontSize="13" Margin="6"
-                                                           Foreground="{StaticResource Brush.Text}"
-                                                           HorizontalAlignment="Left" VerticalAlignment="Bottom"
-                                                           Visibility="{Binding Item.IsVideo, Converter={StaticResource BoolToVis}}" />
-                                            </Grid>
-                                        </Border>
-
-                                        <CheckBox IsChecked="{Binding IsSelected}"
-                                                  Checked="OnPhotoCheckChanged" Unchecked="OnPhotoCheckChanged"
-                                                  Margin="0,6,0,0" FontSize="11"
-                                                  ToolTip="{Binding Item.FileName}">
-                                            <TextBlock Text="{Binding Item.FileName}" MaxWidth="88"
-                                                       TextTrimming="CharacterEllipsis" />
-                                        </CheckBox>
-                                        <TextBlock Text="{Binding Item.SizeText}"
-                                                   Style="{StaticResource Text.Caption}" FontSize="10"
-                                                   Margin="22,0,0,0" />
-                                    </StackPanel>
-                                </Border>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                    </ScrollViewer>
-                </Grid>
-            </Border>
-
-            <!-- Notes -->
-            <Border Style="{StaticResource Card}" Padding="4"
-                    Visibility="{Binding SelectedTab, Converter={StaticResource TabVis}, ConverterParameter={StaticResource TabNotes}}">
-                <Grid>
-                    <ListBox ItemsSource="{Binding Notes}" Background="Transparent" BorderThickness="0"
-                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                             MouseDoubleClick="OnNoteActivated" KeyDown="OnNoteKeyDown">
-                        <ListBox.ItemTemplate>
-                            <DataTemplate>
-                                <StackPanel Margin="8,6">
-                                    <TextBlock Text="{Binding Title}" Style="{StaticResource Text.Body}"
-                                               FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{Binding Snippet}" Style="{StaticResource Text.Caption}"
-                                               TextTrimming="CharacterEllipsis" />
-                                </StackPanel>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
-
-                    <!-- Reader, over the list. Selecting a note in the list did nothing
-                         before: the body is not part of the list query. -->
-                    <Border Background="{StaticResource Brush.Surface}"
-                            Visibility="{Binding OpenNote, Converter={StaticResource NullToVis}}">
-                        <Grid Margin="12">
+                    <!-- ===== CONTACTS ===== -->
+                    <Border Style="{StaticResource Card}" CornerRadius="14" Padding="0"
+                            Visibility="{Binding SelectedTab, Converter={StaticResource TabVis}, ConverterParameter={StaticResource TabContacts}}">
+                        <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="*" />
                             </Grid.RowDefinitions>
 
-                            <Grid Grid.Row="0" Margin="0,0,0,10">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0">
-                                    <TextBlock Text="{Binding OpenNote.Title}"
-                                               Style="{StaticResource Text.Body}" FontWeight="SemiBold"
-                                               TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{Binding OpenNote.Folder}"
-                                               Style="{StaticResource Text.Caption}" />
-                                </StackPanel>
-                                <Button Grid.Column="1" Content="{DynamicResource L.ICloud.CloseNote}"
-                                        Style="{StaticResource Button.Ghost}"
-                                        Command="{Binding CloseNoteCommand}" />
-                            </Grid>
+                            <!-- Search bar header -->
+                            <Border Grid.Row="0" Padding="14,11"
+                                    BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,0,1">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
 
-                            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                                <TextBox Text="{Binding OpenNote.Body, Mode=OneWay}"
-                                         IsReadOnly="True" TextWrapping="Wrap"
+                                    <Border Grid.Column="0" CornerRadius="10" Height="36"
+                                            Background="{DynamicResource Brush.SurfaceHover}"
+                                            BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="&#xE721;" FontFamily="Segoe MDL2 Assets"
+                                                       FontSize="13" Foreground="{DynamicResource Brush.TextMuted}"
+                                                       Margin="11,0,8,0" VerticalAlignment="Center" />
+                                            <Grid Grid.Column="1" VerticalAlignment="Center">
+                                                <TextBlock Text="{DynamicResource L.ICloud.SearchContactsPlaceholder}"
+                                                           FontSize="12.5" Foreground="{DynamicResource Brush.TextMuted}"
+                                                           IsHitTestVisible="False" VerticalAlignment="Center"
+                                                           Visibility="{Binding ContactSearchQuery, Converter={StaticResource NullToVis}, ConverterParameter=invert}" />
+                                                <TextBox Text="{Binding ContactSearchQuery, UpdateSourceTrigger=PropertyChanged}"
+                                                         FontSize="12.5"
+                                                         Foreground="{DynamicResource Brush.Text}"
+                                                         CaretBrush="{DynamicResource Brush.Text}"
+                                                         Background="Transparent" BorderThickness="0"
+                                                         VerticalAlignment="Center" Padding="0" />
+                                            </Grid>
+                                            <Button Grid.Column="2" Style="{StaticResource Button.Ghost}"
+                                                    Width="26" Height="26" Padding="0" Margin="4,0,5,0"
+                                                    Command="{Binding ClearContactSearchCommand}"
+                                                    ToolTip="{DynamicResource L.ICloud.ClearSearch}"
+                                                    Visibility="{Binding HasContactSearch, Converter={StaticResource BoolToVis}}">
+                                                <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="10"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Button>
+                                        </Grid>
+                                    </Border>
+
+                                    <Border Grid.Column="1" CornerRadius="8" Padding="9,4" Margin="10,0,0,0"
+                                            Background="{DynamicResource Brush.SurfaceHover}"
+                                            VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding ContactCountBadge}" FontSize="12" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource Brush.TextMuted}" />
+                                    </Border>
+                                </Grid>
+                            </Border>
+
+                            <!-- Contacts list -->
+                            <Grid Grid.Row="1">
+                                <ListBox ItemsSource="{Binding FilteredContacts}"
+                                         ItemContainerStyle="{StaticResource ICloudListRow}"
                                          Background="Transparent" BorderThickness="0"
-                                         Foreground="{DynamicResource Brush.Text}" />
-                            </ScrollViewer>
+                                         Padding="8"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid Margin="10,8">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <Border Grid.Column="0" Width="36" Height="36" CornerRadius="18"
+                                                        Background="{DynamicResource Brush.AccentSoft}"
+                                                        Margin="0,0,12,0" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding DisplayName, Converter={StaticResource Initials}}"
+                                                               FontSize="12.5" FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource Brush.Accent}"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                </Border>
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding DisplayName}" Style="{StaticResource Text.Body}"
+                                                               FontSize="13.5" FontWeight="SemiBold"
+                                                               TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Text="{Binding Summary}" Style="{StaticResource Text.Caption}"
+                                                               FontSize="12" Margin="0,1,0,0"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               Visibility="{Binding Summary, Converter={StaticResource NullToVis}}" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+
+                                <!-- Empty state: no contacts -->
+                                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24"
+                                            Visibility="{Binding IsContactsEmpty, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Text="&#xE77B;" FontFamily="Segoe MDL2 Assets" FontSize="28"
+                                               Foreground="{DynamicResource Brush.TextMuted}" Opacity="0.55"
+                                               HorizontalAlignment="Center" Margin="0,0,0,10" />
+                                    <TextBlock Text="{DynamicResource L.ICloud.NoContacts}"
+                                               Style="{StaticResource Text.Caption}" FontSize="13" />
+                                </StackPanel>
+
+                                <!-- Empty state: search yielded no matches -->
+                                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24"
+                                            Visibility="{Binding IsContactsEmptyFiltered, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="26"
+                                               Foreground="{DynamicResource Brush.TextMuted}" Opacity="0.55"
+                                               HorizontalAlignment="Center" Margin="0,0,0,10" />
+                                    <TextBlock Text="{DynamicResource L.ICloud.NoSearchResults}"
+                                               Style="{StaticResource Text.Caption}" FontSize="13" Margin="0,0,0,10" />
+                                    <Button Content="{DynamicResource L.ICloud.ClearSearch}"
+                                            Style="{StaticResource Button.Secondary}"
+                                            Command="{Binding ClearContactSearchCommand}"
+                                            HorizontalAlignment="Center" />
+                                </StackPanel>
+                            </Grid>
+                        </Grid>
+                    </Border>
+
+                    <!-- ===== PHOTOS ===== -->
+                    <Border Style="{StaticResource Card}" CornerRadius="14" Padding="0"
+                            Visibility="{Binding SelectedTab, Converter={StaticResource TabVis}, ConverterParameter={StaticResource TabPhotos}}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <!-- Albums sidebar -->
+                            <Border Grid.Column="0" Width="204"
+                                    BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,1,0">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Albums.Count}" Value="1">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Albums.Count}" Value="0">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <ListBox ItemsSource="{Binding Albums}"
+                                         SelectedItem="{Binding SelectedAlbum}"
+                                         ItemContainerStyle="{StaticResource ICloudAlbumItem}"
+                                         Background="Transparent" BorderThickness="0"
+                                         Padding="8"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid ToolTip="{Binding Name}">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0" Text="&#xEB9F;" FontFamily="Segoe MDL2 Assets"
+                                                           FontSize="12.5" Foreground="{DynamicResource Brush.Accent}"
+                                                           Margin="0,0,8,0" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="1" Text="{Binding Name}"
+                                                           FontSize="12.5" FontWeight="Medium"
+                                                           Foreground="{DynamicResource Brush.Text}"
+                                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </Border>
+
+                            <!-- Photo grid -->
+                            <Grid Grid.Column="1">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="8">
+                                    <ItemsControl ItemsSource="{Binding Photos}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <WrapPanel Orientation="Horizontal" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Width="138" Margin="6" Padding="6"
+                                                        Style="{StaticResource PhotoTileBorder}">
+                                                    <StackPanel>
+                                                        <Border Height="106"
+                                                                Background="{DynamicResource Brush.SurfaceHover}"
+                                                                CornerRadius="8" ClipToBounds="True">
+                                                            <Grid>
+                                                                <Image Stretch="UniformToFill"
+                                                                       Source="{Binding Preview}" />
+                                                                <Border CornerRadius="6" Padding="5,2" Margin="5"
+                                                                        Background="#AA000000"
+                                                                        HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                                                                        Visibility="{Binding Item.IsVideo, Converter={StaticResource BoolToVis}}">
+                                                                    <TextBlock Text="&#xE768;" FontFamily="Segoe MDL2 Assets"
+                                                                               FontSize="10" Foreground="White" />
+                                                                </Border>
+                                                            </Grid>
+                                                        </Border>
+
+                                                        <CheckBox IsChecked="{Binding IsSelected}"
+                                                                  Checked="OnPhotoCheckChanged" Unchecked="OnPhotoCheckChanged"
+                                                                  Margin="0,6,0,0" FontSize="11"
+                                                                  ToolTip="{Binding Item.FileName}">
+                                                            <TextBlock Text="{Binding Item.FileName}" MaxWidth="92"
+                                                                       TextTrimming="CharacterEllipsis" />
+                                                        </CheckBox>
+                                                        <TextBlock Text="{Binding Item.SizeText}"
+                                                                   Style="{StaticResource Text.Caption}" FontSize="10"
+                                                                   Margin="22,0,0,0" />
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+
+                                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24"
+                                            Visibility="{Binding IsPhotosEmpty, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Text="&#xEB9F;" FontFamily="Segoe MDL2 Assets" FontSize="28"
+                                               Foreground="{DynamicResource Brush.TextMuted}" Opacity="0.55"
+                                               HorizontalAlignment="Center" Margin="0,0,0,10" />
+                                    <TextBlock Text="{DynamicResource L.ICloud.NoPhotos}"
+                                               Style="{StaticResource Text.Caption}" FontSize="13" />
+                                </StackPanel>
+                            </Grid>
+                        </Grid>
+                    </Border>
+
+                    <!-- ===== NOTES ===== -->
+                    <Border Style="{StaticResource Card}" CornerRadius="14" Padding="0"
+                            Visibility="{Binding SelectedTab, Converter={StaticResource TabVis}, ConverterParameter={StaticResource TabNotes}}">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+
+                            <!-- Search bar header -->
+                            <Border Grid.Row="0" Padding="14,11"
+                                    BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,0,1">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <Border Grid.Column="0" CornerRadius="10" Height="36"
+                                            Background="{DynamicResource Brush.SurfaceHover}"
+                                            BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="&#xE721;" FontFamily="Segoe MDL2 Assets"
+                                                       FontSize="13" Foreground="{DynamicResource Brush.TextMuted}"
+                                                       Margin="11,0,8,0" VerticalAlignment="Center" />
+                                            <Grid Grid.Column="1" VerticalAlignment="Center">
+                                                <TextBlock Text="{DynamicResource L.ICloud.SearchNotesPlaceholder}"
+                                                           FontSize="12.5" Foreground="{DynamicResource Brush.TextMuted}"
+                                                           IsHitTestVisible="False" VerticalAlignment="Center"
+                                                           Visibility="{Binding NoteSearchQuery, Converter={StaticResource NullToVis}, ConverterParameter=invert}" />
+                                                <TextBox Text="{Binding NoteSearchQuery, UpdateSourceTrigger=PropertyChanged}"
+                                                         FontSize="12.5"
+                                                         Foreground="{DynamicResource Brush.Text}"
+                                                         CaretBrush="{DynamicResource Brush.Text}"
+                                                         Background="Transparent" BorderThickness="0"
+                                                         VerticalAlignment="Center" Padding="0" />
+                                            </Grid>
+                                            <Button Grid.Column="2" Style="{StaticResource Button.Ghost}"
+                                                    Width="26" Height="26" Padding="0" Margin="4,0,5,0"
+                                                    Command="{Binding ClearNoteSearchCommand}"
+                                                    ToolTip="{DynamicResource L.ICloud.ClearSearch}"
+                                                    Visibility="{Binding HasNoteSearch, Converter={StaticResource BoolToVis}}">
+                                                <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="10"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Button>
+                                        </Grid>
+                                    </Border>
+
+                                    <TextBlock Grid.Column="1" Text="{DynamicResource L.ICloud.OpenNoteHint}"
+                                               Style="{StaticResource Text.Caption}" FontSize="11.5"
+                                               Opacity="0.78" Margin="14,0,0,0" VerticalAlignment="Center" />
+
+                                    <Border Grid.Column="2" CornerRadius="8" Padding="9,4" Margin="10,0,0,0"
+                                            Background="{DynamicResource Brush.SurfaceHover}"
+                                            VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding NoteCountBadge}" FontSize="12" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource Brush.TextMuted}" />
+                                    </Border>
+                                </Grid>
+                            </Border>
+
+                            <!-- Notes list + reader overlay -->
+                            <Grid Grid.Row="1">
+                                <ListBox ItemsSource="{Binding FilteredNotes}"
+                                         ItemContainerStyle="{StaticResource ICloudListRow}"
+                                         Background="Transparent" BorderThickness="0"
+                                         Padding="8"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                         MouseDoubleClick="OnNoteActivated" KeyDown="OnNoteKeyDown">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid Margin="12,10">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <Border Grid.Column="0" Width="32" Height="32" CornerRadius="9"
+                                                        Background="{DynamicResource Brush.SurfaceHover}"
+                                                        Margin="0,0,12,0" VerticalAlignment="Top">
+                                                    <TextBlock Text="&#xE70B;" FontFamily="Segoe MDL2 Assets" FontSize="13.5"
+                                                               Foreground="{DynamicResource Brush.Accent}"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                </Border>
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Title}" Style="{StaticResource Text.Body}"
+                                                               FontSize="13.5" FontWeight="SemiBold"
+                                                               TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Text="{Binding Snippet}" Style="{StaticResource Text.Caption}"
+                                                               FontSize="12" Margin="0,2,0,0"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               Visibility="{Binding Snippet, Converter={StaticResource NullToVis}}" />
+                                                </StackPanel>
+                                                <Border Grid.Column="2" CornerRadius="7" Padding="8,3"
+                                                        Margin="10,0,0,0"
+                                                        Background="{DynamicResource Brush.SurfaceHover}"
+                                                        VerticalAlignment="Center"
+                                                        Visibility="{Binding Folder, Converter={StaticResource NullToVis}}">
+                                                    <TextBlock Text="{Binding Folder}" FontSize="11"
+                                                               Foreground="{DynamicResource Brush.TextMuted}"
+                                                               MaxWidth="130" TextTrimming="CharacterEllipsis" />
+                                                </Border>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+
+                                <!-- Empty state: no notes -->
+                                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24"
+                                            Visibility="{Binding IsNotesEmpty, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Text="&#xE70B;" FontFamily="Segoe MDL2 Assets" FontSize="28"
+                                               Foreground="{DynamicResource Brush.TextMuted}" Opacity="0.55"
+                                               HorizontalAlignment="Center" Margin="0,0,0,10" />
+                                    <TextBlock Text="{DynamicResource L.ICloud.NoNotes}"
+                                               Style="{StaticResource Text.Caption}" FontSize="13" />
+                                </StackPanel>
+
+                                <!-- Empty state: search yielded no matches -->
+                                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24"
+                                            Visibility="{Binding IsNotesEmptyFiltered, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="26"
+                                               Foreground="{DynamicResource Brush.TextMuted}" Opacity="0.55"
+                                               HorizontalAlignment="Center" Margin="0,0,0,10" />
+                                    <TextBlock Text="{DynamicResource L.ICloud.NoSearchResults}"
+                                               Style="{StaticResource Text.Caption}" FontSize="13" Margin="0,0,0,10" />
+                                    <Button Content="{DynamicResource L.ICloud.ClearSearch}"
+                                            Style="{StaticResource Button.Secondary}"
+                                            Command="{Binding ClearNoteSearchCommand}"
+                                            HorizontalAlignment="Center" />
+                                </StackPanel>
+
+                                <!-- Note Reader overlay -->
+                                <Border x:Name="NoteReaderHost"
+                                        Background="{DynamicResource Brush.Surface}"
+                                        CornerRadius="0,0,14,14"
+                                        Visibility="{Binding OpenNote, Converter={StaticResource NullToVis}}">
+                                    <Border.RenderTransform>
+                                        <TranslateTransform x:Name="NoteReaderSlide" Y="0" />
+                                    </Border.RenderTransform>
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="*" />
+                                        </Grid.RowDefinitions>
+
+                                        <Border Grid.Row="0" Padding="18,14"
+                                                BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,0,1">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Grid.Column="0" Margin="0,0,14,0" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding OpenNote.Title}"
+                                                               Style="{StaticResource Text.Body}"
+                                                               FontSize="16" FontWeight="SemiBold"
+                                                               TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Text="{Binding OpenNote.Folder}"
+                                                               Style="{StaticResource Text.Caption}" Margin="0,2,0,0"
+                                                               Visibility="{Binding OpenNote.Folder, Converter={StaticResource NullToVis}}" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Button Style="{StaticResource ICloudBarButton}"
+                                                            Command="{Binding CopyNoteCommand}"
+                                                            Margin="0,0,8,0">
+                                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                            <TextBlock Text="&#xE8C8;" FontFamily="Segoe MDL2 Assets" FontSize="12"
+                                                                       VerticalAlignment="Center" Margin="0,0,7,0" />
+                                                            <TextBlock Text="{DynamicResource L.ICloud.CopyNote}" VerticalAlignment="Center" />
+                                                        </StackPanel>
+                                                    </Button>
+                                                    <Button Content="{DynamicResource L.ICloud.CloseNote}"
+                                                            Style="{StaticResource Button.Ghost}"
+                                                            Height="34" Padding="14,0"
+                                                            Command="{Binding CloseNoteCommand}" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+
+                                        <ProgressBar Grid.Row="1" Style="{StaticResource Progress.Slim}"
+                                                     IsIndeterminate="True" Margin="18,10,18,0"
+                                                     Visibility="{Binding IsNoteBodyLoading, Converter={StaticResource BoolToVis}}" />
+
+                                        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" Padding="18,14">
+                                            <TextBox Text="{Binding OpenNote.Body, Mode=OneWay}"
+                                                     IsReadOnly="True" TextWrapping="Wrap"
+                                                     FontSize="13.5"
+                                                     Background="Transparent" BorderThickness="0"
+                                                     Foreground="{DynamicResource Brush.Text}" />
+                                        </ScrollViewer>
+                                    </Grid>
+                                </Border>
+                            </Grid>
                         </Grid>
                     </Border>
                 </Grid>
-            </Border>
+            </Grid>
+
+            <!-- ===== Footer: status plus actions for current tab ===== -->
+            <Grid Grid.Row="1" Margin="0,14,0,0"
+                  Visibility="{Binding IsSignedIn, Converter={StaticResource BoolToVis}}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,16,0">
+                    <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Caption}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasError}" Value="True">
+                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,6,0,0"
+                                Visibility="{Binding ShowDownloadControls, Converter={StaticResource BoolToVis}}">
+                        <ProgressBar Style="{StaticResource Progress.Slim}"
+                                     Width="230" Maximum="100" Value="{Binding DownloadProgress, Mode=OneWay}"
+                                     VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding DownloadCounterText}" Style="{StaticResource Text.Caption}"
+                                   FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
+
+                    <ProgressBar Style="{StaticResource Progress.Slim}" IsIndeterminate="True"
+                                 Margin="0,6,0,0" MaxWidth="240" HorizontalAlignment="Left"
+                                 Visibility="{Binding ShowIndeterminateProgress, Converter={StaticResource BoolToVis}}" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <!-- Download queue controls -->
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center"
+                                Visibility="{Binding ShowDownloadControls, Converter={StaticResource BoolToVis}}">
+                        <Button Content="{DynamicResource L.ICloud.Pause}"
+                                Style="{StaticResource Button.Secondary}"
+                                Command="{Binding PauseDownloadCommand}"
+                                Visibility="{Binding CanPauseDownload, Converter={StaticResource BoolToVis}}"
+                                Margin="0,0,8,0" />
+                        <Button Content="{DynamicResource L.ICloud.Resume}"
+                                Style="{StaticResource Button.Primary}"
+                                Command="{Binding ResumeDownloadCommand}"
+                                Visibility="{Binding CanResumeDownload, Converter={StaticResource BoolToVis}}"
+                                Margin="0,0,8,0" />
+                        <Button Content="{DynamicResource L.Cancel}"
+                                Style="{StaticResource Button.Danger}"
+                                Command="{Binding CancelDownloadCommand}" />
+                        <Rectangle Width="1" Height="22" Fill="{DynamicResource Brush.Border}"
+                                   Margin="12,0" VerticalAlignment="Center" />
+                    </StackPanel>
+
+                    <!-- Contacts: export -->
+                    <Button Content="{DynamicResource L.ICloud.ExportContacts}"
+                            Style="{StaticResource Button.Primary}"
+                            Command="{Binding ExportContactsCommand}"
+                            Visibility="{Binding SelectedTab, Converter={StaticResource TabVis}, ConverterParameter={StaticResource TabContacts}}" />
+
+                    <!-- Photos: actions -->
+                    <WrapPanel Orientation="Horizontal" HorizontalAlignment="Right"
+                               Visibility="{Binding SelectedTab, Converter={StaticResource TabVis}, ConverterParameter={StaticResource TabPhotos}}">
+                        <Button Content="{DynamicResource L.ICloud.SelectAll}"
+                                Style="{StaticResource Button.Secondary}"
+                                Command="{Binding ToggleSelectAllPhotosCommand}" Margin="0,0,8,0" />
+                        <Button Content="{Binding DownloadAlbumButtonLabel}"
+                                Style="{StaticResource Button.Secondary}"
+                                Command="{Binding DownloadAlbumCommand}"
+                                ToolTip="{Binding SelectedAlbum.Name}" Margin="0,0,8,0" />
+                        <Button Content="{DynamicResource L.ICloud.Download}"
+                                Style="{StaticResource Button.Primary}"
+                                Command="{Binding DownloadPhotosCommand}" />
+                    </WrapPanel>
+                </StackPanel>
             </Grid>
         </Grid>
 
-        <!-- ===== Footer: status plus the action for the current tab (shown once signed in) ===== -->
-        <Grid Grid.Row="1" Margin="0,14,0,0"
-              Visibility="{Binding IsSignedIn, Converter={StaticResource BoolToVis}}">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-
-            <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                <!-- One status line; it turns red when HasError is set. -->
-                <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap">
-                    <TextBlock.Style>
-                        <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Caption}">
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding HasError}" Value="True">
-                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </TextBlock.Style>
-                </TextBlock>
-
-                <!-- Determinate download progress + counter -->
-                <StackPanel Orientation="Horizontal" Margin="0,6,0,0"
-                            Visibility="{Binding ShowDownloadControls, Converter={StaticResource BoolToVis}}">
-                    <ProgressBar Style="{StaticResource Progress.Slim}"
-                                 Width="220" Maximum="100" Value="{Binding DownloadProgress, Mode=OneWay}"
-                                 VerticalAlignment="Center" />
-                    <TextBlock Text="{Binding DownloadCounterText}" Style="{StaticResource Text.Caption}"
-                               FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center" />
-                </StackPanel>
-
-                <!-- Indeterminate progress while signing in or loading -->
-                <ProgressBar Style="{StaticResource Progress.Slim}" IsIndeterminate="True"
-                             Margin="0,6,0,0" MaxWidth="240" HorizontalAlignment="Left"
-                             Visibility="{Binding ShowIndeterminateProgress, Converter={StaticResource BoolToVis}}" />
-            </StackPanel>
-
-            <StackPanel Grid.Column="1" Orientation="Horizontal"
-                        Visibility="{Binding IsSignedIn, Converter={StaticResource BoolToVis}}">
-                <!-- Pause / Resume / Cancel controls while a photo download queue is active or paused -->
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,4"
-                            Visibility="{Binding ShowDownloadControls, Converter={StaticResource BoolToVis}}">
-                    <Button Content="{DynamicResource L.ICloud.Pause}"
-                            Style="{StaticResource Button.Secondary}"
-                            Command="{Binding PauseDownloadCommand}"
-                            Visibility="{Binding CanPauseDownload, Converter={StaticResource BoolToVis}}"
-                            Margin="0,0,6,0" />
-                    <Button Content="{DynamicResource L.ICloud.Resume}"
-                            Style="{StaticResource Button.Primary}"
-                            Command="{Binding ResumeDownloadCommand}"
-                            Visibility="{Binding CanResumeDownload, Converter={StaticResource BoolToVis}}"
-                            Margin="0,0,6,0" />
-                    <Button Content="{DynamicResource L.Cancel}"
-                            Style="{StaticResource Button.Danger}"
-                            Command="{Binding CancelDownloadCommand}" />
-                </StackPanel>
-
-                <!-- Contacts: export to a .vcf anything can import -->
-                <Button Content="{DynamicResource L.ICloud.ExportContacts}"
-                        Style="{StaticResource Button.Primary}"
-                        Command="{Binding ExportContactsCommand}"
-                        Visibility="{Binding SelectedTab, Converter={StaticResource TabVis}, ConverterParameter={StaticResource TabContacts}}" />
-
-                <!-- Photos: select all, take the whole album, or download the ticked ones. -->
-                <WrapPanel Orientation="Horizontal" HorizontalAlignment="Right"
-                           Visibility="{Binding SelectedTab, Converter={StaticResource TabVis}, ConverterParameter={StaticResource TabPhotos}}">
-                    <Button Content="{DynamicResource L.ICloud.SelectAll}"
-                            Style="{StaticResource Button.Secondary}"
-                            Command="{Binding ToggleSelectAllPhotosCommand}" Margin="0,0,8,4" />
-                    <Button Content="{DynamicResource L.ICloud.DownloadAlbum}"
-                            Style="{StaticResource Button.Secondary}"
-                            Command="{Binding DownloadAlbumCommand}"
-                            ToolTip="{Binding SelectedAlbum.Name}" Margin="0,0,8,4" />
-                    <Button Content="{DynamicResource L.ICloud.Download}"
-                            Style="{StaticResource Button.Primary}"
-                            Command="{Binding DownloadPhotosCommand}" Margin="0,0,0,4" />
-                </WrapPanel>
-            </StackPanel>
-        </Grid>
-        </Grid>
-
-        <!-- ===== Subtle Delayed Checking Indicator while probing saved session ===== -->
+        <!-- ===== Subtle Delayed Checking Indicator ===== -->
         <StackPanel x:Name="CheckingSessionHost" Grid.Row="2"
                     HorizontalAlignment="Center" VerticalAlignment="Center"
                     Opacity="0" Visibility="Collapsed">
-            <Border Width="48" Height="48" CornerRadius="14"
+            <Border Width="52" Height="52" CornerRadius="15"
                     Background="{DynamicResource Brush.AccentSoft}"
                     HorizontalAlignment="Center" Margin="0,0,0,14">
-                <TextBlock Text="&#xE753;" FontFamily="Segoe MDL2 Assets" FontSize="20"
+                <TextBlock Text="&#xE753;" FontFamily="Segoe MDL2 Assets" FontSize="22"
                            Foreground="{DynamicResource Brush.Accent}"
                            HorizontalAlignment="Center" VerticalAlignment="Center" />
             </Border>
@@ -780,16 +1263,20 @@
                          IsIndeterminate="True" Width="180" HorizontalAlignment="Center" />
         </StackPanel>
 
-        <!-- ===== Clean Centered Saved Session Card (animated enter/exit via code-behind) ===== -->
+        <!-- ===== Saved Session Resume Card ===== -->
         <ScrollViewer x:Name="ResumePromptHost" Grid.Row="2" VerticalScrollBarVisibility="Auto"
                       Visibility="Collapsed">
             <Border x:Name="ResumePromptCard"
                     Style="{StaticResource Card}"
-                    Width="460" Padding="28,26"
+                    CornerRadius="18"
+                    Width="448" Padding="28,26"
                     Margin="0,24,0,24"
                     HorizontalAlignment="Center" VerticalAlignment="Center"
                     Opacity="0"
                     RenderTransformOrigin="0.5,0.5">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="24" ShadowDepth="6" Opacity="0.08" Color="#000000" />
+                </Border.Effect>
                 <Border.RenderTransform>
                     <TransformGroup>
                         <ScaleTransform x:Name="ResumePromptScale" ScaleX="0.94" ScaleY="0.94" />
@@ -838,13 +1325,13 @@
                     <Button Content="{DynamicResource L.ICloud.ContinueSession}"
                             Style="{StaticResource Button.Primary}"
                             HorizontalAlignment="Stretch"
-                            Padding="16,12"
+                            Height="40"
                             Command="{Binding ResumeSavedSessionCommand}" />
 
                     <Button Content="{DynamicResource L.ICloud.UseAnotherAccount}"
                             Style="{StaticResource Button.Secondary}"
                             HorizontalAlignment="Stretch"
-                            Padding="16,11" Margin="0,10,0,0"
+                            Height="38" Margin="0,10,0,0"
                             Command="{Binding UseAnotherAccountCommand}" />
                 </StackPanel>
             </Border>
