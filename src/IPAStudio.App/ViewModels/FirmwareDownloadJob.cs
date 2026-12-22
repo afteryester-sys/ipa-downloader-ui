@@ -30,6 +30,15 @@ public sealed partial class FirmwareDownloadJob : ObservableObject
     public string DestinationPath { get; }
     public bool IsSingleDownload { get; set; }
 
+    /// <summary>True when the user explicitly paused this job so auto-resume and schedules leave it paused.</summary>
+    public bool IsUserPaused { get; set; }
+
+    /// <summary>True once the job has been permanently stopped/removed so late async tasks cannot restart it.</summary>
+    public bool IsStopped { get; set; }
+
+    /// <summary>True once obsolete firmwares for this job's device were already pruned when this download started.</summary>
+    public bool ObsoletePrunedForThisRun { get; set; }
+
     /// <summary>Set by the queue runner; the job itself only exposes the request to stop.</summary>
     public CancellationTokenSource? Cts { get; set; }
 

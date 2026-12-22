@@ -56,6 +56,28 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.157",
+                    date: "23.12.2026",
+                    title: "Полный аудит меню «Прошивки»: точечная очистка, докачка, защита диска и строгое расписание",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "ПРОШИВКИ",
+                            "Точечное удаление старых прошивок по мере скачивания",
+                            "Старая версия удаляется только для того устройства, для которого реально стартует загрузка новой прошивки (в последовательном и параллельном режимах), с числовым сравнением версий и защитой от коллизий имён и активных задач."),
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "ПАУЗА И ДОКАЧКА",
+                            "Надёжная пауза, отмена и возобновление без самопроизвольных рестартов",
+                            "Исправлен сброс IsServicePaused в RecomputeAggregate, добавлена защита _workflowGeneration, проверка Last-Modified при отсутствии ETag, обновление ETag при 200 OK fallback и повтор при HTTP 429 (Retry-After). Остановленные задачи не возобновляются сами."),
+                        new ReleaseItem(
+                            ReleaseCategory.Feature,
+                            "РАСПИСАНИЕ И ДИСК",
+                            "Строгое расписание, сохранение настроек и защита от переполнения диска",
+                            "При включённом расписании любой ручной запуск мониторинга заблокирован всегда (даже внутри окна расписания) — доступно только автообновление по расписанию или «Одиночное скачивание». Добавлена атомарная запись settings.json с .bak-копией и учёт NTFS-резерва .part-файлов с предупреждением и остановкой при нехватке места."),
+                    }),
+                new ReleaseNote(
                     version: "1.8.156",
                     date: "22.12.2026",
                     title: "Доработка окна первого запуска, проверки Apple / iTunes и автоустановки",
@@ -1987,6 +2009,28 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.157",
+                date: "12/23/2026",
+                title: "Firmware menu overhaul: per-device pruning, resume, disk guard & strict schedule",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "FIRMWARE",
+                        "Delete obsolete firmwares per device as downloads start",
+                        "Old IPSW files are now removed only when downloading a newer release for that exact device (both sequential and parallel modes), with numeric version sorting and collision/active-job guards."),
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "PAUSE & RESUME",
+                        "Reliable pause, cancel & resume without unwanted restarts",
+                        "Fixed IsServicePaused resetting in RecomputeAggregate, added _workflowGeneration cancellation guard, Last-Modified validation when ETag is absent, ETag refresh on 200 OK fallback, and HTTP 429 Retry-After handling."),
+                    new ReleaseItem(
+                        ReleaseCategory.Feature,
+                        "SCHEDULE & DISK",
+                        "Strict schedule blocking, atomic settings & NTFS disk-space guard",
+                        "When the schedule is enabled, all manual non-single launches/resumes are blocked even inside the schedule window — only scheduled auto-updates or Single Download can run. Added WriteThrough atomic settings.json with .bak recovery and NTFS-aware disk metrics with warning/critical stops."),
+                }),
             new ReleaseNote(
                 version: "1.8.156",
                 date: "12/22/2026",

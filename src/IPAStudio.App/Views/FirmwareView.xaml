@@ -585,6 +585,7 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
                 <!-- Devices Header (Grid guarantees '+ Добавить' is never clipped by long TSS timestamp) -->
@@ -1203,6 +1204,88 @@
                                     </StackPanel>
                                 </Button>
                             </Grid>
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <!-- Disk Space Metrics & Safeguard Card -->
+                <Border Grid.Row="3" Style="{StaticResource Card}" Padding="12,10" Margin="0,10,0,0">
+                    <StackPanel>
+                        <DockPanel LastChildFill="True">
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding DiskDriveName}" FontSize="10.5"
+                                       FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextMuted}"
+                                       VerticalAlignment="Center" Margin="6,0,0,0" />
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="&#xEDA2;" FontFamily="Segoe MDL2 Assets" FontSize="11"
+                                           Margin="0,0,6,0" VerticalAlignment="Center">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="#30D158" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsDiskSpaceWarning}" Value="True">
+                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Warning}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding IsDiskSpaceCritical}" Value="True">
+                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <TextBlock Text="{DynamicResource L.Firmware.Disk.Title}" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </DockPanel>
+
+                        <ProgressBar Value="{Binding DiskUsedPercent}" Maximum="100" Height="5" Margin="0,7,0,6"
+                                     BorderThickness="0" Background="{DynamicResource Brush.SurfaceActive}">
+                            <ProgressBar.Style>
+                                <Style TargetType="ProgressBar">
+                                    <Setter Property="Foreground" Value="#30D158" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsDiskSpaceWarning}" Value="True">
+                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Warning}" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding IsDiskSpaceCritical}" Value="True">
+                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ProgressBar.Style>
+                        </ProgressBar>
+
+                        <TextBlock Text="{Binding DiskFreeText}" FontSize="10.5" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource Brush.Text}" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding DiskFirmwareUsageText}" Style="{StaticResource Text.Caption}"
+                                   FontSize="10" Margin="0,2,0,0" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding DiskQueueRemainingText}" Style="{StaticResource Text.Caption}"
+                                   FontSize="10" Margin="0,1,0,0" TextWrapping="Wrap"
+                                   Visibility="{Binding HasDiskQueueRemaining, Converter={StaticResource BoolToVis}}" />
+
+                        <!-- Alert Banner on Warning / Critical -->
+                        <Border CornerRadius="6" Padding="8,5" Margin="0,7,0,0"
+                                Visibility="{Binding HasDiskSpaceAlert, Converter={StaticResource BoolToVis}}">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="Background" Value="{DynamicResource Brush.WarningSoft}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsDiskSpaceCritical}" Value="True">
+                                            <Setter Property="Background" Value="{DynamicResource Brush.DangerSoft}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <TextBlock Text="{Binding DiskSpaceAlertText}" FontSize="10" FontWeight="SemiBold" TextWrapping="Wrap">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Warning}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsDiskSpaceCritical}" Value="True">
+                                                <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
                         </Border>
                     </StackPanel>
                 </Border>

@@ -1422,9 +1422,23 @@
     <sys:String x:Key="L.Firmware.Log.NetworkIssue">Network lost for {0}, waiting to reconnect…</sys:String>
     <sys:String x:Key="L.Firmware.Log.NetworkRestoredJob">Connection restored, continuing {0}</sys:String>
     <sys:String x:Key="L.Firmware.Settings.AutoDeleteObsolete">Delete obsolete firmwares</sys:String>
-    <sys:String x:Key="L.Firmware.Settings.AutoDeleteObsolete.Hint">Automatically free space by deleting unsigned legacy IPSW files</sys:String>
+    <sys:String x:Key="L.Firmware.Settings.AutoDeleteObsolete.Hint">Delete the old firmware for a device only when downloading the newer version for that model</sys:String>
     <sys:String x:Key="L.Firmware.Settings.AutoResumePending">Auto-resume pending downloads</sys:String>
     <sys:String x:Key="L.Firmware.Settings.AutoResumePending.Hint">Automatically continue incomplete downloads when starting the app</sys:String>
+    <sys:String x:Key="L.Firmware.Schedule.BlockedTitle">Schedule enabled</sys:String>
+    <sys:String x:Key="L.Firmware.Schedule.BlockedMessage">Scheduled auto-update is enabled ({0:00}:00–{1:00}:00).&#10;&#10;Manual downloads are blocked right now. Disable or change the schedule in firmware settings, or use Single Download mode instead.</sys:String>
+    <sys:String x:Key="L.Firmware.Schedule.OpenSettings">Open settings</sys:String>
+    <sys:String x:Key="L.Firmware.Disk.Title">Disk space</sys:String>
+    <sys:String x:Key="L.Firmware.Disk.FreeSummary">Free: {0} / {1} GB</sys:String>
+    <sys:String x:Key="L.Firmware.Disk.FirmwaresUsed">Firmwares: {0} GB</sys:String>
+    <sys:String x:Key="L.Firmware.Disk.QueueRemaining">Queue remaining: {0} GB</sys:String>
+    <sys:String x:Key="L.Firmware.Disk.WarningTitle">Low disk space</sys:String>
+    <sys:String x:Key="L.Firmware.Disk.WarningAlert">Low disk space on {0}: {1} GB left. Downloads will stop below 2 GB.</sys:String>
+    <sys:String x:Key="L.Firmware.Disk.ProjectedFree">~{0} GB after queue</sys:String>
+    <sys:String x:Key="L.Firmware.Disk.CriticalTitle">Insufficient disk space</sys:String>
+    <sys:String x:Key="L.Firmware.Disk.CriticalAlert">Critically low space on {0}: {1} GB free (min {2} GB).</sys:String>
+    <sys:String x:Key="L.Firmware.Disk.CriticalStopped">Downloads stopped: {0} has {1} GB free (min {2} GB). Free up space and resume.</sys:String>
+    <sys:String x:Key="L.Firmware.Disk.StoppedBadge">Disk full</sys:String>
     <!-- Statistics &amp; Tools Reorganization &amp; Operation Counts (v1.8.70) -->
     <sys:String x:Key="L.Stats.Title">Statistics &amp; Analytics</sys:String>
     <sys:String x:Key="L.Stats.Subtitle">Summary of app installs, transfers, downloads, and connected devices</sys:String>

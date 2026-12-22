@@ -63,6 +63,9 @@ public static class Program
             Console.WriteLine("\n--- DependencyServiceTests ---");
             DependencyServiceTests.RunAll();
 
+            Console.WriteLine("\n--- FirmwareTests ---");
+            FirmwareTests.RunAll();
+
             Console.WriteLine("\n[ALL C# TESTS PASSED SUCCESSFULLY]");
             return 0;
         }

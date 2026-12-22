@@ -509,9 +509,16 @@ public sealed class AppSettings
 /// <summary>Loads and saves settings as JSON in the local app data folder.</summary>
 public sealed class SettingsService
 {
-    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        WriteIndented = true,
+        PropertyNameCaseInsensitive = true,
+        AllowTrailingCommas = true,
+        ReadCommentHandling = JsonCommentHandling.Skip,
+    };
     private readonly ToolLocator _tools;
     private readonly object _ownedLock = new();
+    private readonly object _fileLock = new();
 
     public AppSettings Current { get; private set; } = new();
 
@@ -530,20 +537,72 @@ public sealed class SettingsService
 
     public void Load()
     {
-        try
+        AppSettings? loaded = null;
+        var backupPath = _tools.SettingsFile + ".bak";
+        var recoveredFromBackup = false;
+
+        lock (_fileLock)
         {
             if (File.Exists(_tools.SettingsFile))
             {
-                var json = File.ReadAllText(_tools.SettingsFile);
-                Current = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions) ?? new AppSettings();
-                MigrateAppleAuthBackend();
+                if (TryDeserializeFile(_tools.SettingsFile, out loaded))
+                {
+                    // Valid settings loaded cleanly.
+                }
+                else
+                {
+                    AppLog.Warn($"Settings: '{_tools.SettingsFile}' could not be parsed; attempting backup recovery.");
+                    if (TryDeserializeFile(backupPath, out loaded))
+                    {
+                        recoveredFromBackup = true;
+                        AppLog.Info("Settings: successfully recovered from backup file.");
+                    }
+                    else
+                    {
+                        try
+                        {
+                            var corruptPath = _tools.SettingsFile + ".corrupt";
+                            File.Copy(_tools.SettingsFile, corruptPath, overwrite: true);
+                        }
+                        catch { /* best effort */ }
+                    }
+                }
             }
+            else if (TryDeserializeFile(backupPath, out loaded))
+            {
+                recoveredFromBackup = true;
+                AppLog.Info("Settings: primary file missing; recovered from backup file.");
+            }
+
+            Current = loaded ?? new AppSettings();
+            if (recoveredFromBackup)
+            {
+                WriteFileAtomicLocked(JsonSerializer.Serialize(Current, JsonOptions), updateBackup: false);
+            }
+        }
+
+        if (loaded is not null)
+        {
+            MigrateAppleAuthBackend();
+        }
+        Apply();
+    }
+
+    private static bool TryDeserializeFile(string path, out AppSettings? settings)
+    {
+        settings = null;
+        try
+        {
+            if (!File.Exists(path)) return false;
+            var json = File.ReadAllText(path);
+            if (string.IsNullOrWhiteSpace(json)) return false;
+            settings = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions);
+            return settings is not null;
         }
         catch
         {
-            Current = new AppSettings();
+            return false;
         }
-        Apply();
     }
 
     /// <summary>
@@ -571,9 +630,45 @@ public sealed class SettingsService
 
     public void Save()
     {
-        _tools.EnsureFolders();
-        File.WriteAllText(_tools.SettingsFile, JsonSerializer.Serialize(Current, JsonOptions));
+        lock (_fileLock)
+        {
+            _tools.EnsureFolders();
+            var json = JsonSerializer.Serialize(Current, JsonOptions);
+            WriteFileAtomicLocked(json, updateBackup: true);
+        }
         Apply();
+    }
+
+    private void WriteFileAtomicLocked(string json, bool updateBackup)
+    {
+        var targetPath = _tools.SettingsFile;
+        var tempPath = targetPath + ".tmp";
+        var backupPath = targetPath + ".bak";
+        var dir = Path.GetDirectoryName(targetPath);
+        if (!string.IsNullOrWhiteSpace(dir)) Directory.CreateDirectory(dir);
+
+        var bytes = new System.Text.UTF8Encoding(false).GetBytes(json);
+        using (var fs = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None, 64 * 1024, FileOptions.WriteThrough))
+        {
+            fs.Write(bytes, 0, bytes.Length);
+            fs.Flush(flushToDisk: true);
+        }
+
+        if (updateBackup && File.Exists(targetPath))
+        {
+            try
+            {
+                // Only rotate a valid, non-empty primary file into .bak so we never overwrite
+                // a good backup with a corrupt/empty primary.
+                if (TryDeserializeFile(targetPath, out _))
+                {
+                    File.Copy(targetPath, backupPath, overwrite: true);
+                }
+            }
+            catch { /* keep going with atomic replace */ }
+        }
+
+        File.Move(tempPath, targetPath, overwrite: true);
     }
 
     /// <summary>

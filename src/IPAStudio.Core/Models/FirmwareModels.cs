@@ -157,6 +157,43 @@ public sealed class PersistedFirmwareJob
     public long Downloaded { get; set; }
     public long Total { get; set; }
     public int State { get; set; }
+    /// <summary>True when the user explicitly paused this job so auto-resume and schedules leave it paused.</summary>
+    public bool IsUserPaused { get; set; }
+}
+
+public enum DiskSpaceLevel
+{
+    Ok = 0,
+    Warning = 1,
+    Critical = 2,
+}
+
+public sealed record DiskSpaceMetrics(
+    string DriveName,
+    long TotalBytes,
+    long AvailableBytes,
+    long FirmwaresFolderBytes,
+    long RemainingDownloadBytes,
+    long ProjectedFreeBytes,
+    double UsedPercent,
+    DiskSpaceLevel Level)
+{
+    public bool IsAvailable => TotalBytes > 0 && AvailableBytes >= 0;
+}
+
+public sealed class InsufficientDiskSpaceException : IOException
+{
+    public string DriveName { get; }
+    public long AvailableBytes { get; }
+    public long RequiredBytes { get; }
+
+    public InsufficientDiskSpaceException(string message, string driveName = "", long availableBytes = -1, long requiredBytes = 0, Exception? inner = null)
+        : base(message, inner)
+    {
+        DriveName = driveName;
+        AvailableBytes = availableBytes;
+        RequiredBytes = requiredBytes;
+    }
 }
 
 public sealed class FirmwareLogEntry

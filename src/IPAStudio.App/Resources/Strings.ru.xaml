@@ -1420,9 +1420,23 @@
     <sys:String x:Key="L.Firmware.Log.NetworkIssue">Потеря связи при загрузке {0}, ожидание переподключения…</sys:String>
     <sys:String x:Key="L.Firmware.Log.NetworkRestoredJob">Связь восстановлена, продолжение {0}</sys:String>
     <sys:String x:Key="L.Firmware.Settings.AutoDeleteObsolete">Удалять устаревшие прошивки</sys:String>
-    <sys:String x:Key="L.Firmware.Settings.AutoDeleteObsolete.Hint">Автоматически освобождать место, удаляя неподписываемые старые версии IPSW</sys:String>
+    <sys:String x:Key="L.Firmware.Settings.AutoDeleteObsolete.Hint">Удалять старую прошивку устройства при начале скачивания новой версии для этой же модели</sys:String>
     <sys:String x:Key="L.Firmware.Settings.AutoResumePending">Автоматически возобновлять загрузки</sys:String>
     <sys:String x:Key="L.Firmware.Settings.AutoResumePending.Hint">Автоматически продолжать недокачанные файлы при запуске программы</sys:String>
+    <sys:String x:Key="L.Firmware.Schedule.BlockedTitle">Включено расписание</sys:String>
+    <sys:String x:Key="L.Firmware.Schedule.BlockedMessage">Включено автообновление по расписанию ({0:00}:00–{1:00}:00).&#10;&#10;Ручной запуск скачивания сейчас заблокирован. Отключите или измените расписание в настройках прошивок, либо воспользуйтесь режимом «Одиночное скачивание».</sys:String>
+    <sys:String x:Key="L.Firmware.Schedule.OpenSettings">Открыть настройки</sys:String>
+    <sys:String x:Key="L.Firmware.Disk.Title">Память диска</sys:String>
+    <sys:String x:Key="L.Firmware.Disk.FreeSummary">Свободно: {0} / {1} GB</sys:String>
+    <sys:String x:Key="L.Firmware.Disk.FirmwaresUsed">Прошивки: {0} GB</sys:String>
+    <sys:String x:Key="L.Firmware.Disk.QueueRemaining">Осталось в очереди: {0} GB</sys:String>
+    <sys:String x:Key="L.Firmware.Disk.WarningTitle">Мало места на диске</sys:String>
+    <sys:String x:Key="L.Firmware.Disk.WarningAlert">Мало места на {0}: осталось {1} GB. При снижении ниже 2 GB загрузка остановится.</sys:String>
+    <sys:String x:Key="L.Firmware.Disk.ProjectedFree">~{0} GB после очереди</sys:String>
+    <sys:String x:Key="L.Firmware.Disk.CriticalTitle">Недостаточно места на диске</sys:String>
+    <sys:String x:Key="L.Firmware.Disk.CriticalAlert">Критически мало места на {0}: {1} GB (минимум {2} GB).</sys:String>
+    <sys:String x:Key="L.Firmware.Disk.CriticalStopped">Загрузка остановлена: на диске {0} осталось {1} GB (минимум {2} GB). Освободите место и продолжите.</sys:String>
+    <sys:String x:Key="L.Firmware.Disk.StoppedBadge">Нет места</sys:String>
     <!-- Statistics & Tools Reorganization & Operation Counts (v1.8.70) -->
     <sys:String x:Key="L.Stats.Title">Статистика и аналитика</sys:String>
     <sys:String x:Key="L.Stats.Subtitle">Сводные показатели установок приложений, переносов, загрузок и устройств</sys:String>
