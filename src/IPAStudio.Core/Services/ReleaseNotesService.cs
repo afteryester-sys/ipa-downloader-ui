@@ -56,6 +56,28 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.159",
+                    date: "24.12.2026",
+                    title: "Единый список «Настройки» в стиле macOS System Settings",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "ДИЗАЙН",
+                            "Один аккуратный столбец вместо двух колонок",
+                            "Страница «Настройки» пересобрана в единый центрированный список (ширина до 680 px) с логичной группировкой разделов, тонкими разделителями, едиными иконками 28×28 и компактными сегментными переключателями справа."),
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "ЭЛЕМЕНТЫ",
+                            "Переключатели-тумблеры и спокойная подача BETA-опций",
+                            "Квадратные чекбоксы на строках настроек заменены на аккуратные тумблеры. Блок «Ускоренный формат установки (BETA)» встроен в общую карточку без навязчивой синей заливки."),
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "ВЕРСТКА",
+                            "Фиксированная нижняя панель и выравнивание заголовка",
+                            "Кнопка «Сохранить» перенесена в единственную закреплённую нижнюю панель с непрозрачным фоном — текст карточек больше не просвечивает через подпись автора внизу окна. Заголовок выровнен строго по левому краю карточек."),
+                    }),
+                new ReleaseNote(
                     version: "1.8.158",
                     date: "24.12.2026",
                     title: "Ускоренный формат установки (опционально) и обновлённое меню «Настройки»",
@@ -2031,6 +2053,28 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.159",
+                date: "12/24/2026",
+                title: "Single-column Settings redesign in macOS System Settings style",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "DESIGN",
+                        "One calm centered column instead of two",
+                        "Rebuilt Settings as a single centered column (max 680 px) with grouped rounded cards, clean hairline dividers, uniform 28×28 icon badges, and compact right-aligned segmented controls."),
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "CONTROLS",
+                        "Pill toggle switches and quieter BETA row styling",
+                        "Replaced heavy square checkboxes on settings rows with pill toggle switches and integrated Fast Install Format (BETA) as a clean standard row without the loud tinted background box."),
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "LAYOUT",
+                        "Sticky Save footer & aligned header",
+                        "Consolidated Save into a single opaque sticky footer bar above the developer credit so scrolled cards never bleed behind it, and aligned the header cleanly with the card column."),
+                }),
             new ReleaseNote(
                 version: "1.8.158",
                 date: "12/24/2026",

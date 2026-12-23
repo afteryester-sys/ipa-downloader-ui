@@ -8,8 +8,102 @@
         <conv:NullToCollapsedConverter x:Key="NullToCollapsed" />
         <conv:InverseBoolConverter x:Key="InverseBool" />
 
-        <!-- Local segmented button styles bound to SettingsViewModel -->
-        <Style x:Key="Seg.LangRu" TargetType="Button" BasedOn="{StaticResource ThemeSegButton}">
+        <!-- Subtle pill toggle switch (macOS / iOS System Settings aesthetic) -->
+        <Style x:Key="SettingsSwitch" TargetType="CheckBox">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <Border x:Name="Track" Width="40" Height="22" CornerRadius="11"
+                                Background="{DynamicResource Brush.Border}"
+                                SnapsToDevicePixels="True">
+                            <Border x:Name="Thumb" Width="18" Height="18" CornerRadius="9"
+                                    Background="White" HorizontalAlignment="Left" Margin="2,0,0,0">
+                                <Border.Effect>
+                                    <DropShadowEffect BlurRadius="4" ShadowDepth="1" Opacity="0.18" Color="#000000" />
+                                </Border.Effect>
+                            </Border>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Track" Property="Background" Value="{DynamicResource Brush.Accent}" />
+                                <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right" />
+                                <Setter TargetName="Thumb" Property="Margin" Value="0,0,2,0" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Track" Property="Opacity" Value="0.92" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Track" Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Clean row icon badge (consistent 28x28 rounded square) -->
+        <Style x:Key="RowBadge" TargetType="Border">
+            <Setter Property="Width" Value="28" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="CornerRadius" Value="7" />
+            <Setter Property="Background" Value="{DynamicResource Brush.AccentSoft}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="0,0,12,0" />
+        </Style>
+
+        <Style x:Key="RowHairline" TargetType="Border">
+            <Setter Property="Height" Value="1" />
+            <Setter Property="Background" Value="{DynamicResource Brush.Border}" />
+            <Setter Property="Opacity" Value="0.42" />
+            <Setter Property="Margin" Value="56,0,16,0" />
+        </Style>
+
+        <Style x:Key="RowHairlinePlain" TargetType="Border">
+            <Setter Property="Height" Value="1" />
+            <Setter Property="Background" Value="{DynamicResource Brush.Border}" />
+            <Setter Property="Opacity" Value="0.42" />
+            <Setter Property="Margin" Value="16,0,16,0" />
+        </Style>
+
+        <Style x:Key="RowTitle" TargetType="TextBlock" BasedOn="{StaticResource Text.Body}">
+            <Setter Property="FontSize" Value="13.5" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <Style x:Key="RowHint" TargetType="TextBlock" BasedOn="{StaticResource Text.Caption}">
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="LineHeight" Value="16" />
+            <Setter Property="Margin" Value="0,2,0,0" />
+        </Style>
+
+        <Style x:Key="SettingsValueBadge" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource Brush.AccentSoft}" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="8,2" />
+            <Setter Property="MinWidth" Value="32" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <Style x:Key="CompactPillTrack" TargetType="Border" BasedOn="{StaticResource SettingsPillTrack}">
+            <Setter Property="Height" Value="32" />
+            <Setter Property="CornerRadius" Value="9" />
+            <Setter Property="Padding" Value="2.5" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <!-- Segmented button styles bound to SettingsViewModel -->
+        <Style x:Key="Seg.Base" TargetType="Button" BasedOn="{StaticResource ThemeSegButton}">
+            <Setter Property="Height" Value="25" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Padding" Value="11,0" />
+        </Style>
+
+        <Style x:Key="Seg.LangRu" TargetType="Button" BasedOn="{StaticResource Seg.Base}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding LanguageIsRu}" Value="True">
                     <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
@@ -17,7 +111,7 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
-        <Style x:Key="Seg.LangEn" TargetType="Button" BasedOn="{StaticResource ThemeSegButton}">
+        <Style x:Key="Seg.LangEn" TargetType="Button" BasedOn="{StaticResource Seg.Base}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding LanguageIsEn}" Value="True">
                     <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
@@ -26,7 +120,7 @@
             </Style.Triggers>
         </Style>
 
-        <Style x:Key="Seg.ThemeLight" TargetType="Button" BasedOn="{StaticResource ThemeSegButton}">
+        <Style x:Key="Seg.ThemeLight" TargetType="Button" BasedOn="{StaticResource Seg.Base}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding ThemeIsLight}" Value="True">
                     <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
@@ -34,7 +128,7 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
-        <Style x:Key="Seg.ThemeDark" TargetType="Button" BasedOn="{StaticResource ThemeSegButton}">
+        <Style x:Key="Seg.ThemeDark" TargetType="Button" BasedOn="{StaticResource Seg.Base}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding ThemeIsDark}" Value="True">
                     <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
@@ -43,7 +137,7 @@
             </Style.Triggers>
         </Style>
 
-        <Style x:Key="Seg.IpatoolV2" TargetType="Button" BasedOn="{StaticResource ThemeSegButton}">
+        <Style x:Key="Seg.IpatoolV2" TargetType="Button" BasedOn="{StaticResource Seg.Base}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IpatoolIsV2}" Value="True">
                     <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
@@ -51,7 +145,7 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
-        <Style x:Key="Seg.IpatoolV3" TargetType="Button" BasedOn="{StaticResource ThemeSegButton}">
+        <Style x:Key="Seg.IpatoolV3" TargetType="Button" BasedOn="{StaticResource Seg.Base}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IpatoolIsV3}" Value="True">
                     <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
@@ -60,7 +154,7 @@
             </Style.Triggers>
         </Style>
 
-        <Style x:Key="Seg.ModeBoth" TargetType="Button" BasedOn="{StaticResource ThemeSegButton}">
+        <Style x:Key="Seg.ModeBoth" TargetType="Button" BasedOn="{StaticResource Seg.Base}">
             <Setter Property="FontSize" Value="11.5" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding ModeIsDownloadAndInstall}" Value="True">
@@ -69,7 +163,7 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
-        <Style x:Key="Seg.ModeDl" TargetType="Button" BasedOn="{StaticResource ThemeSegButton}">
+        <Style x:Key="Seg.ModeDl" TargetType="Button" BasedOn="{StaticResource Seg.Base}">
             <Setter Property="FontSize" Value="11.5" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding ModeIsDownloadOnly}" Value="True">
@@ -78,7 +172,7 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
-        <Style x:Key="Seg.ModeInst" TargetType="Button" BasedOn="{StaticResource ThemeSegButton}">
+        <Style x:Key="Seg.ModeInst" TargetType="Button" BasedOn="{StaticResource Seg.Base}">
             <Setter Property="FontSize" Value="11.5" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding ModeIsInstallExistingOnly}" Value="True">
@@ -88,7 +182,8 @@
             </Style.Triggers>
         </Style>
 
-        <Style x:Key="Seg.ResumeRestart" TargetType="Button" BasedOn="{StaticResource ThemeSegButton}">
+        <Style x:Key="Seg.ResumeRestart" TargetType="Button" BasedOn="{StaticResource Seg.Base}">
+            <Setter Property="FontSize" Value="11.5" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding ResumeIsRestartFromScratch}" Value="True">
                     <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
@@ -96,7 +191,8 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
-        <Style x:Key="Seg.ResumeKeep" TargetType="Button" BasedOn="{StaticResource ThemeSegButton}">
+        <Style x:Key="Seg.ResumeKeep" TargetType="Button" BasedOn="{StaticResource Seg.Base}">
+            <Setter Property="FontSize" Value="11.5" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding ResumeIsKeepPartialFiles}" Value="True">
                     <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
@@ -105,7 +201,7 @@
             </Style.Triggers>
         </Style>
 
-        <Style x:Key="Seg.TaskbarGreen" TargetType="Button" BasedOn="{StaticResource ThemeSegButton}">
+        <Style x:Key="Seg.TaskbarGreen" TargetType="Button" BasedOn="{StaticResource Seg.Base}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsTaskbarColorGreen}" Value="True">
                     <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
@@ -113,7 +209,7 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
-        <Style x:Key="Seg.TaskbarAmber" TargetType="Button" BasedOn="{StaticResource ThemeSegButton}">
+        <Style x:Key="Seg.TaskbarAmber" TargetType="Button" BasedOn="{StaticResource Seg.Base}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsTaskbarColorAmber}" Value="True">
                     <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
@@ -122,7 +218,7 @@
             </Style.Triggers>
         </Style>
 
-        <Style x:Key="Seg.FwT2" TargetType="Button" BasedOn="{StaticResource ThemeSegButton}">
+        <Style x:Key="Seg.FwT2" TargetType="Button" BasedOn="{StaticResource Seg.Base}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding FirmwareThreadsIs2}" Value="True">
                     <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
@@ -130,7 +226,7 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
-        <Style x:Key="Seg.FwT4" TargetType="Button" BasedOn="{StaticResource ThemeSegButton}">
+        <Style x:Key="Seg.FwT4" TargetType="Button" BasedOn="{StaticResource Seg.Base}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding FirmwareThreadsIs4}" Value="True">
                     <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
@@ -138,7 +234,7 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
-        <Style x:Key="Seg.FwT8" TargetType="Button" BasedOn="{StaticResource ThemeSegButton}">
+        <Style x:Key="Seg.FwT8" TargetType="Button" BasedOn="{StaticResource Seg.Base}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding FirmwareThreadsIs8}" Value="True">
                     <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
@@ -147,7 +243,8 @@
             </Style.Triggers>
         </Style>
 
-        <Style x:Key="Seg.FwSeq" TargetType="Button" BasedOn="{StaticResource ThemeSegButton}">
+        <Style x:Key="Seg.FwSeq" TargetType="Button" BasedOn="{StaticResource Seg.Base}">
+            <Setter Property="FontSize" Value="11.5" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding FirmwareDownloadSequential}" Value="True">
                     <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
@@ -155,7 +252,8 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
-        <Style x:Key="Seg.FwPar" TargetType="Button" BasedOn="{StaticResource ThemeSegButton}">
+        <Style x:Key="Seg.FwPar" TargetType="Button" BasedOn="{StaticResource Seg.Base}">
+            <Setter Property="FontSize" Value="11.5" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding FirmwareQueueIsParallel}" Value="True">
                     <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
@@ -164,9 +262,10 @@
             </Style.Triggers>
         </Style>
 
-        <Style x:Key="Seg.FwMin" TargetType="Button" BasedOn="{StaticResource ThemeSegButton}">
-            <Setter Property="Height" Value="24" />
+        <Style x:Key="Seg.FwMin" TargetType="Button" BasedOn="{StaticResource Seg.Base}">
+            <Setter Property="Height" Value="22" />
             <Setter Property="FontSize" Value="11" />
+            <Setter Property="Padding" Value="6,0" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding FirmwareCheckIntervalIsMinutes}" Value="True">
                     <Setter Property="Foreground" Value="{DynamicResource Brush.Firmware}" />
@@ -174,9 +273,10 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
-        <Style x:Key="Seg.FwHour" TargetType="Button" BasedOn="{StaticResource ThemeSegButton}">
-            <Setter Property="Height" Value="24" />
+        <Style x:Key="Seg.FwHour" TargetType="Button" BasedOn="{StaticResource Seg.Base}">
+            <Setter Property="Height" Value="22" />
             <Setter Property="FontSize" Value="11" />
+            <Setter Property="Padding" Value="6,0" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding FirmwareCheckIntervalIsMinutes}" Value="False">
                     <Setter Property="Foreground" Value="{DynamicResource Brush.Firmware}" />
@@ -185,7 +285,7 @@
             </Style.Triggers>
         </Style>
 
-        <Style x:Key="Seg.SelPhotosClick" TargetType="Button" BasedOn="{StaticResource ThemeSegButton}">
+        <Style x:Key="Seg.SelPhotosClick" TargetType="Button" BasedOn="{StaticResource Seg.Base}">
             <Setter Property="FontSize" Value="11.5" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding PhotosSelectByClick}" Value="True">
@@ -194,7 +294,7 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
-        <Style x:Key="Seg.SelPhotosCheck" TargetType="Button" BasedOn="{StaticResource ThemeSegButton}">
+        <Style x:Key="Seg.SelPhotosCheck" TargetType="Button" BasedOn="{StaticResource Seg.Base}">
             <Setter Property="FontSize" Value="11.5" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding PhotosSelectByCheckbox}" Value="True">
@@ -204,7 +304,7 @@
             </Style.Triggers>
         </Style>
 
-        <Style x:Key="Seg.SelDeviceClick" TargetType="Button" BasedOn="{StaticResource ThemeSegButton}">
+        <Style x:Key="Seg.SelDeviceClick" TargetType="Button" BasedOn="{StaticResource Seg.Base}">
             <Setter Property="FontSize" Value="11.5" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding OnDeviceSelectByClick}" Value="True">
@@ -213,7 +313,7 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
-        <Style x:Key="Seg.SelDeviceCheck" TargetType="Button" BasedOn="{StaticResource ThemeSegButton}">
+        <Style x:Key="Seg.SelDeviceCheck" TargetType="Button" BasedOn="{StaticResource Seg.Base}">
             <Setter Property="FontSize" Value="11.5" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding OnDeviceSelectByCheckbox}" Value="True">
@@ -223,7 +323,7 @@
             </Style.Triggers>
         </Style>
 
-        <Style x:Key="Seg.SelCatalogClick" TargetType="Button" BasedOn="{StaticResource ThemeSegButton}">
+        <Style x:Key="Seg.SelCatalogClick" TargetType="Button" BasedOn="{StaticResource Seg.Base}">
             <Setter Property="FontSize" Value="11.5" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding CatalogSelectByClick}" Value="True">
@@ -232,7 +332,7 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
-        <Style x:Key="Seg.SelCatalogCheck" TargetType="Button" BasedOn="{StaticResource ThemeSegButton}">
+        <Style x:Key="Seg.SelCatalogCheck" TargetType="Button" BasedOn="{StaticResource Seg.Base}">
             <Setter Property="FontSize" Value="11.5" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding CatalogSelectByCheckbox}" Value="True">
@@ -241,34 +341,25 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
-
-        <Style x:Key="SettingsValueBadge" TargetType="Border">
-            <Setter Property="Background" Value="{DynamicResource Brush.AccentSoft}" />
-            <Setter Property="CornerRadius" Value="7" />
-            <Setter Property="Padding" Value="9,2" />
-            <Setter Property="MinWidth" Value="36" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-        </Style>
     </UserControl.Resources>
 
-    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <Grid Margin="28,22,28,42" MaxWidth="1040" HorizontalAlignment="Stretch">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-                <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
 
-            <!-- Top Header Bar -->
-            <Grid Grid.Row="0" MinHeight="52" Margin="0,0,0,22">
+        <!-- ===== Fixed Header (aligned strictly with the centered single column) ===== -->
+        <Border Grid.Row="0" Padding="28,22,28,14">
+            <Grid MaxWidth="680" HorizontalAlignment="Stretch">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
                 <Button Grid.Column="0" Content="{DynamicResource L.Back}" Style="{StaticResource Button.Back}"
-                        Command="{Binding GoBackCommand}" VerticalAlignment="Center" Margin="0,0,16,0" />
+                        Command="{Binding GoBackCommand}" VerticalAlignment="Center" Margin="0,0,14,0" />
 
                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal">
@@ -276,590 +367,214 @@
                                    FontSize="24" VerticalAlignment="Center" />
                         <Border Background="{DynamicResource Brush.Surface}"
                                 BorderBrush="{DynamicResource Brush.Border}"
-                                BorderThickness="1" CornerRadius="10" Padding="9,2"
-                                Margin="12,2,0,0" VerticalAlignment="Center"
+                                BorderThickness="1" CornerRadius="9" Padding="8,2"
+                                Margin="10,2,0,0" VerticalAlignment="Center"
                                 Visibility="{Binding CurrentVersion, Converter={StaticResource NullToCollapsed}}">
                             <TextBlock Text="{Binding CurrentVersion, StringFormat=v{0}}"
-                                       Style="{StaticResource Text.Caption}" FontSize="11.5" FontWeight="SemiBold" />
+                                       Style="{StaticResource Text.Caption}" FontSize="11" FontWeight="SemiBold" />
                         </Border>
                     </StackPanel>
                     <TextBlock Text="{DynamicResource L.Settings.Subtitle}"
                                Style="{StaticResource Text.Caption}" FontSize="12" Margin="0,2,0,0" />
                 </StackPanel>
-
-                <Button Grid.Column="2" Content="{DynamicResource L.Settings.Save}"
-                        Style="{StaticResource Button.Primary}"
-                        Padding="22,9" FontSize="13" VerticalAlignment="Center"
-                        Margin="0,0,148,0"
-                        Command="{Binding SaveCommand}" />
             </Grid>
+        </Border>
 
-            <!-- Balanced Two-Column Settings Layout -->
-            <Grid Grid.Row="1">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="20" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
+        <!-- ===== Single Calm Centered Column (macOS System Settings style) ===== -->
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel x:Name="ContentColumn" MaxWidth="680" Margin="28,4,28,28" HorizontalAlignment="Stretch">
 
-                <!-- ══════════════════ LEFT COLUMN ══════════════════ -->
-                <StackPanel Grid.Column="0">
-
-                    <!-- General: Language, Theme, Wi-Fi -->
-                    <TextBlock Text="{DynamicResource L.Settings.Section.General}" Style="{StaticResource MenuSectionLabel}" />
-                    <Border Style="{StaticResource MenuGroupCard}" Margin="0,0,0,18">
-                        <StackPanel>
-                            <!-- Language -->
-                            <StackPanel Margin="14,12">
-                                <Grid Margin="0,0,0,8">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <Border Style="{StaticResource SettingsIconBadge}">
-                                        <TextBlock Text="&#xE774;" FontFamily="Segoe MDL2 Assets" FontSize="13"
-                                                   Foreground="{DynamicResource Brush.Accent}"
-                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                    </Border>
-                                    <TextBlock Grid.Column="1" Text="{DynamicResource L.Settings.Language}"
-                                               Style="{StaticResource Text.Body}" FontSize="13.5" FontWeight="Medium"
-                                               VerticalAlignment="Center" />
-                                </Grid>
-                                <Border Style="{StaticResource SettingsPillTrack}">
-                                    <Grid ctrl:SegmentedSlider.ActiveIndex="{Binding LanguageIndex}"
-                                          ctrl:SegmentedSlider.IndicatorBrush="{DynamicResource Brush.Surface}"
-                                          ctrl:SegmentedSlider.CornerRadius="7.5"
-                                          ctrl:SegmentedSlider.HasShadow="True">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-                                        <Button Grid.Column="0" Content="Русский" Style="{StaticResource Seg.LangRu}"
-                                                Command="{Binding SetLanguageCommand}" CommandParameter="ru" />
-                                        <Button Grid.Column="1" Content="English" Style="{StaticResource Seg.LangEn}"
-                                                Command="{Binding SetLanguageCommand}" CommandParameter="en" />
-                                    </Grid>
-                                </Border>
-                            </StackPanel>
-
-                            <Border Style="{StaticResource SettingsHairline}" />
-
-                            <!-- Theme -->
-                            <StackPanel Margin="14,12">
-                                <Grid Margin="0,0,0,8">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <Border Style="{StaticResource SettingsIconBadge}">
-                                        <TextBlock Text="&#xE790;" FontFamily="Segoe MDL2 Assets" FontSize="13"
-                                                   Foreground="{DynamicResource Brush.Accent}"
-                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                    </Border>
-                                    <TextBlock Grid.Column="1" Text="{DynamicResource L.Settings.Theme}"
-                                               Style="{StaticResource Text.Body}" FontSize="13.5" FontWeight="Medium"
-                                               VerticalAlignment="Center" />
-                                </Grid>
-                                <Border Style="{StaticResource SettingsPillTrack}">
-                                    <Grid ctrl:SegmentedSlider.ActiveIndex="{Binding ThemeIndex}"
-                                          ctrl:SegmentedSlider.IndicatorBrush="{DynamicResource Brush.Surface}"
-                                          ctrl:SegmentedSlider.CornerRadius="7.5"
-                                          ctrl:SegmentedSlider.HasShadow="True">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-                                        <Button Grid.Column="0" Style="{StaticResource Seg.ThemeLight}"
-                                                Command="{Binding SetThemeCommand}" CommandParameter="light">
-                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                <Path Width="12" Height="12" Margin="0,0,6,0" Stretch="Uniform"
-                                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                                      StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                                      Data="M12,8 A4,4 0 1 0 12,16 A4,4 0 1 0 12,8 M12,2 L12,4 M12,20 L12,22 M4.9,4.9 L6.3,6.3 M17.7,17.7 L19.1,19.1 M2,12 L4,12 M20,12 L22,12 M6.3,17.7 L4.9,19.1 M19.1,4.9 L17.7,6.3" />
-                                                <TextBlock Text="{DynamicResource L.Settings.Theme.Light}" VerticalAlignment="Center" />
-                                            </StackPanel>
-                                        </Button>
-                                        <Button Grid.Column="1" Style="{StaticResource Seg.ThemeDark}"
-                                                Command="{Binding SetThemeCommand}" CommandParameter="dark">
-                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                <Path Width="12" Height="12" Margin="0,0,6,0" Stretch="Uniform"
-                                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                                      StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                                      Data="M21,12.8 A9,9 0 1 1 11.2,3 A7,7 0 0 0 21,12.8 Z" />
-                                                <TextBlock Text="{DynamicResource L.Settings.Theme.Dark}" VerticalAlignment="Center" />
-                                            </StackPanel>
-                                        </Button>
-                                    </Grid>
-                                </Border>
-                                <TextBlock Text="{DynamicResource L.Settings.Theme.RestartHint}"
-                                           Style="{StaticResource Text.Caption}" FontSize="11.5"
-                                           TextWrapping="Wrap" Margin="2,7,2,0" />
-                            </StackPanel>
-
-                            <Border Style="{StaticResource SettingsHairline}" />
-
-                            <!-- Wi-Fi Devices -->
-                            <StackPanel Margin="14,12">
-                                <CheckBox Style="{StaticResource Check.Base}"
-                                          Content="{DynamicResource L.Settings.Wifi.Toggle}"
-                                          IsChecked="{Binding WifiDeviceConnection}" />
-                                <TextBlock Style="{StaticResource Text.Caption}" FontSize="11.5"
-                                           TextWrapping="Wrap" Margin="26,5,0,0"
-                                           Text="{DynamicResource L.Settings.Wifi.Hint}" />
-                                <TextBlock Style="{StaticResource Text.Caption}" FontSize="11.5"
-                                           TextWrapping="Wrap" Margin="26,6,0,0"
-                                           Foreground="{DynamicResource Brush.Accent}"
-                                           Text="{Binding WifiStatus}"
-                                           Visibility="{Binding WifiStatus, Converter={StaticResource NullToCollapsed}}" />
-                            </StackPanel>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- Authentication & ipatool -->
-                    <TextBlock Text="{DynamicResource L.Settings.Section.Auth}" Style="{StaticResource MenuSectionLabel}" />
-                    <Border Style="{StaticResource MenuGroupCard}" Margin="0,0,0,18">
-                        <StackPanel>
-                            <StackPanel Margin="14,12">
-                                <Grid Margin="0,0,0,8">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <Border Style="{StaticResource SettingsIconBadge}">
-                                        <TextBlock Text="&#xE8D7;" FontFamily="Segoe MDL2 Assets" FontSize="13"
-                                                   Foreground="{DynamicResource Brush.Accent}"
-                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                    </Border>
-                                    <TextBlock Grid.Column="1" Text="{DynamicResource L.Settings.IpatoolVersion}"
-                                               Style="{StaticResource Text.Body}" FontSize="13.5" FontWeight="Medium"
-                                               VerticalAlignment="Center" />
-                                </Grid>
-                                <Border Style="{StaticResource SettingsPillTrack}">
-                                    <Grid ctrl:SegmentedSlider.ActiveIndex="{Binding IpatoolVersionIndex}"
-                                          ctrl:SegmentedSlider.IndicatorBrush="{DynamicResource Brush.Surface}"
-                                          ctrl:SegmentedSlider.CornerRadius="7.5"
-                                          ctrl:SegmentedSlider.HasShadow="True">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-                                        <Button Grid.Column="0" Content="{DynamicResource L.Settings.IpatoolV2.Short}"
-                                                ToolTip="{DynamicResource L.Settings.IpatoolV2}"
-                                                Style="{StaticResource Seg.IpatoolV2}"
-                                                Command="{Binding SetIpatoolVersionCommand}" CommandParameter="2" />
-                                        <Button Grid.Column="1" Content="{DynamicResource L.Settings.IpatoolV3.Short}"
-                                                ToolTip="{DynamicResource L.Settings.IpatoolV3}"
-                                                Style="{StaticResource Seg.IpatoolV3}"
-                                                Command="{Binding SetIpatoolVersionCommand}" CommandParameter="3" />
-                                    </Grid>
-                                </Border>
-                            </StackPanel>
-
-                            <Border Style="{StaticResource SettingsHairline}" />
-
-                            <StackPanel Margin="14,12">
-                                <CheckBox Style="{StaticResource Check.Base}"
-                                          Content="{DynamicResource L.Settings.BetaAuth.Toggle}"
-                                          IsChecked="{Binding UseBetaAppleAuthentication}" />
-                                <TextBlock Style="{StaticResource Text.Caption}" FontSize="11.5"
-                                           TextWrapping="Wrap" Margin="26,5,0,0"
-                                           Text="{DynamicResource L.Settings.BetaAuth.Hint}" />
-                                <StackPanel Orientation="Horizontal" Margin="26,10,0,0">
-                                    <Button Content="{DynamicResource L.Settings.BetaAuth.Check}"
-                                            Style="{StaticResource MenuCompactSoft}"
-                                            Command="{Binding CheckBetaAuthenticationCommand}" />
-                                    <TextBlock Style="{StaticResource Text.Caption}" FontSize="11.5"
-                                               VerticalAlignment="Center" TextWrapping="Wrap" Margin="10,0,0,0"
-                                               Foreground="{DynamicResource Brush.Accent}"
-                                               Text="{Binding BetaAuthDiagnostic}"
-                                               Visibility="{Binding BetaAuthDiagnostic, Converter={StaticResource NullToCollapsed}}" />
-                                </StackPanel>
-                            </StackPanel>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- Folders -->
-                    <TextBlock Text="{DynamicResource L.Settings.Section.Folders}" Style="{StaticResource MenuSectionLabel}" />
-                    <Border Style="{StaticResource MenuGroupCard}" Margin="0,0,0,18">
-                        <StackPanel>
-                            <StackPanel Margin="14,12">
-                                <TextBlock Text="{DynamicResource L.Settings.AppsFolder}"
-                                           Style="{StaticResource Text.Body}" FontSize="13" FontWeight="Medium"
-                                           Margin="0,0,0,7" />
-                                <TextBox Style="{StaticResource Input.TextBox}"
-                                         FontFamily="Consolas" FontSize="12"
-                                         Text="{Binding AppsFolder, UpdateSourceTrigger=PropertyChanged}" />
-                            </StackPanel>
-
-                            <Border Style="{StaticResource SettingsHairline}" />
-
-                            <StackPanel Margin="14,12">
-                                <TextBlock Text="{DynamicResource L.Settings.ItunesFolder}"
-                                           Style="{StaticResource Text.Body}" FontSize="13" FontWeight="Medium" />
-                                <TextBlock Text="{DynamicResource L.Settings.ItunesFolderHint}"
-                                           Style="{StaticResource Text.Caption}" FontSize="11.5"
-                                           TextWrapping="Wrap" Margin="0,2,0,7" />
-                                <TextBox Style="{StaticResource Input.TextBox}"
-                                         FontFamily="Consolas" FontSize="12"
-                                         Text="{Binding ItunesLibraryFolder, UpdateSourceTrigger=PropertyChanged}" />
-                            </StackPanel>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- Interface & Notifications -->
-                    <TextBlock Text="{DynamicResource L.Settings.Section.Interface}" Style="{StaticResource MenuSectionLabel}" />
-                    <Border Style="{StaticResource MenuGroupCard}" Margin="0,0,0,18">
-                        <StackPanel>
-                            <StackPanel Margin="14,12">
-                                <CheckBox Style="{StaticResource Check.Base}"
-                                          Content="{DynamicResource L.Settings.Multitasking.Toggle}"
-                                          IsChecked="{Binding MultitaskingEnabled}" />
-                                <TextBlock Style="{StaticResource Text.Caption}" FontSize="11.5"
-                                           TextWrapping="Wrap" Margin="26,5,0,0"
-                                           Text="{DynamicResource L.Settings.Multitasking.Hint}" />
-                            </StackPanel>
-
-                            <Border Style="{StaticResource SettingsHairline}" />
-
-                            <StackPanel Margin="14,12">
-                                <CheckBox Style="{StaticResource Check.Base}"
-                                          Content="{DynamicResource L.Settings.Notifications.TaskCompletion}"
-                                          IsChecked="{Binding TaskCompletionNotificationsEnabled}" />
-                                <TextBlock Style="{StaticResource Text.Caption}" FontSize="11.5"
-                                           TextWrapping="Wrap" Margin="26,5,0,0"
-                                           Text="{DynamicResource L.Settings.Notifications.TaskCompletion.Hint}" />
-                            </StackPanel>
-
-                            <Border Style="{StaticResource SettingsHairline}" />
-
-                            <StackPanel Margin="14,12">
-                                <TextBlock Text="{DynamicResource L.Settings.TaskbarProgress.Title}"
-                                           Style="{StaticResource Text.Body}" FontSize="13" FontWeight="Medium" />
-                                <TextBlock Text="{DynamicResource L.Settings.TaskbarProgress.Hint}"
-                                           Style="{StaticResource Text.Caption}" FontSize="11.5"
-                                           TextWrapping="Wrap" Margin="0,2,0,8" />
-                                <Border Style="{StaticResource SettingsPillTrack}">
-                                    <Grid ctrl:SegmentedSlider.ActiveIndex="{Binding TaskbarColorIndex}"
-                                          ctrl:SegmentedSlider.IndicatorBrush="{DynamicResource Brush.Surface}"
-                                          ctrl:SegmentedSlider.CornerRadius="7.5"
-                                          ctrl:SegmentedSlider.HasShadow="True">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-                                        <Button Grid.Column="0" Style="{StaticResource Seg.TaskbarGreen}"
-                                                Command="{Binding SetTaskbarColorCommand}" CommandParameter="green">
-                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                <Ellipse Width="8" Height="8" Fill="{DynamicResource Brush.Success}" Margin="0,0,6,0" />
-                                                <TextBlock Text="{DynamicResource L.Settings.TaskbarProgress.Green.Short}" />
-                                            </StackPanel>
-                                        </Button>
-                                        <Button Grid.Column="1" Style="{StaticResource Seg.TaskbarAmber}"
-                                                Command="{Binding SetTaskbarColorCommand}" CommandParameter="amber">
-                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                <Ellipse Width="8" Height="8" Fill="{DynamicResource Brush.Warning}" Margin="0,0,6,0" />
-                                                <TextBlock Text="{DynamicResource L.Settings.TaskbarProgress.Amber.Short}" />
-                                            </StackPanel>
-                                        </Button>
-                                    </Grid>
-                                </Border>
-                            </StackPanel>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- Selection modes -->
-                    <TextBlock Text="{DynamicResource L.Settings.Selection}" Style="{StaticResource MenuSectionLabel}" />
-                    <Border Style="{StaticResource MenuGroupCard}" Margin="0,0,0,18">
-                        <StackPanel>
-                            <TextBlock Text="{DynamicResource L.Settings.Selection.Hint}"
-                                       Style="{StaticResource Text.Caption}" FontSize="11.5"
-                                       TextWrapping="Wrap" Margin="14,12,14,10" />
-
-                            <Border Style="{StaticResource SettingsHairline}" />
-
-                            <!-- Photos -->
-                            <StackPanel Margin="14,10">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="190" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Text="{DynamicResource L.Settings.Selection.Photos}"
-                                               Style="{StaticResource Text.Body}" FontSize="13" FontWeight="Medium"
-                                               VerticalAlignment="Center" Margin="0,0,10,0" />
-                                    <Border Grid.Column="1" Style="{StaticResource SettingsPillTrack}" Height="30" Padding="2">
-                                        <Grid ctrl:SegmentedSlider.ActiveIndex="{Binding PhotosSelectionIndex}"
-                                              ctrl:SegmentedSlider.IndicatorBrush="{DynamicResource Brush.Surface}"
-                                              ctrl:SegmentedSlider.CornerRadius="7"
-                                              ctrl:SegmentedSlider.HasShadow="True">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="*" />
-                                            </Grid.ColumnDefinitions>
-                                            <Button Grid.Column="0" Height="24" Content="{DynamicResource L.Settings.Selection.ByClick}"
-                                                    Style="{StaticResource Seg.SelPhotosClick}"
-                                                    Command="{Binding SetPhotosSelectionCommand}" CommandParameter="0" />
-                                            <Button Grid.Column="1" Height="24" Content="{DynamicResource L.Settings.Selection.ByCheckbox}"
-                                                    Style="{StaticResource Seg.SelPhotosCheck}"
-                                                    Command="{Binding SetPhotosSelectionCommand}" CommandParameter="1" />
-                                        </Grid>
-                                    </Border>
-                                </Grid>
-                                <CheckBox Style="{StaticResource Check.Base}" Margin="0,8,0,0"
-                                          Content="{DynamicResource L.Settings.Selection.Ctrl}"
-                                          IsChecked="{Binding PhotosCtrlSelects}"
-                                          Visibility="{Binding PhotosSelectByClick, Converter={StaticResource BoolToVis}}" />
-                            </StackPanel>
-
-                            <Border Style="{StaticResource SettingsHairline}" />
-
-                            <!-- On device -->
-                            <StackPanel Margin="14,10">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="190" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Text="{DynamicResource L.Settings.Selection.OnDevice}"
-                                               Style="{StaticResource Text.Body}" FontSize="13" FontWeight="Medium"
-                                               VerticalAlignment="Center" Margin="0,0,10,0" />
-                                    <Border Grid.Column="1" Style="{StaticResource SettingsPillTrack}" Height="30" Padding="2">
-                                        <Grid ctrl:SegmentedSlider.ActiveIndex="{Binding OnDeviceSelectionIndex}"
-                                              ctrl:SegmentedSlider.IndicatorBrush="{DynamicResource Brush.Surface}"
-                                              ctrl:SegmentedSlider.CornerRadius="7"
-                                              ctrl:SegmentedSlider.HasShadow="True">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="*" />
-                                            </Grid.ColumnDefinitions>
-                                            <Button Grid.Column="0" Height="24" Content="{DynamicResource L.Settings.Selection.ByClick}"
-                                                    Style="{StaticResource Seg.SelDeviceClick}"
-                                                    Command="{Binding SetOnDeviceSelectionCommand}" CommandParameter="0" />
-                                            <Button Grid.Column="1" Height="24" Content="{DynamicResource L.Settings.Selection.ByCheckbox}"
-                                                    Style="{StaticResource Seg.SelDeviceCheck}"
-                                                    Command="{Binding SetOnDeviceSelectionCommand}" CommandParameter="1" />
-                                        </Grid>
-                                    </Border>
-                                </Grid>
-                                <CheckBox Style="{StaticResource Check.Base}" Margin="0,8,0,0"
-                                          Content="{DynamicResource L.Settings.Selection.Ctrl}"
-                                          IsChecked="{Binding OnDeviceCtrlSelects}"
-                                          Visibility="{Binding OnDeviceSelectByClick, Converter={StaticResource BoolToVis}}" />
-                            </StackPanel>
-
-                            <Border Style="{StaticResource SettingsHairline}" />
-
-                            <!-- Catalog -->
-                            <StackPanel Margin="14,10,14,12">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="190" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Text="{DynamicResource L.Settings.Selection.Catalog}"
-                                               Style="{StaticResource Text.Body}" FontSize="13" FontWeight="Medium"
-                                               VerticalAlignment="Center" Margin="0,0,10,0" />
-                                    <Border Grid.Column="1" Style="{StaticResource SettingsPillTrack}" Height="30" Padding="2">
-                                        <Grid ctrl:SegmentedSlider.ActiveIndex="{Binding CatalogSelectionIndex}"
-                                              ctrl:SegmentedSlider.IndicatorBrush="{DynamicResource Brush.Surface}"
-                                              ctrl:SegmentedSlider.CornerRadius="7"
-                                              ctrl:SegmentedSlider.HasShadow="True">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="*" />
-                                            </Grid.ColumnDefinitions>
-                                            <Button Grid.Column="0" Height="24" Content="{DynamicResource L.Settings.Selection.ByClick}"
-                                                    Style="{StaticResource Seg.SelCatalogClick}"
-                                                    Command="{Binding SetCatalogSelectionCommand}" CommandParameter="0" />
-                                            <Button Grid.Column="1" Height="24" Content="{DynamicResource L.Settings.Selection.ByCheckbox}"
-                                                    Style="{StaticResource Seg.SelCatalogCheck}"
-                                                    Command="{Binding SetCatalogSelectionCommand}" CommandParameter="1" />
-                                        </Grid>
-                                    </Border>
-                                </Grid>
-                                <CheckBox Style="{StaticResource Check.Base}" Margin="0,8,0,0"
-                                          Content="{DynamicResource L.Settings.Selection.Ctrl}"
-                                          IsChecked="{Binding CatalogCtrlSelects}"
-                                          Visibility="{Binding CatalogSelectByClick, Converter={StaticResource BoolToVis}}" />
-                                <TextBlock Text="{DynamicResource L.Settings.Selection.Ctrl.Hint}"
-                                           Style="{StaticResource Text.Caption}" FontSize="11"
-                                           TextWrapping="Wrap" Margin="0,8,0,0" />
-                            </StackPanel>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- Account -->
-                    <TextBlock Text="{DynamicResource L.Settings.Account}" Style="{StaticResource MenuSectionLabel}" />
-                    <Border Style="{StaticResource MenuGroupCard}" Margin="0,0,0,18">
-                        <Grid Margin="14,12">
+                <!-- ── 1. GENERAL ── -->
+                <TextBlock Text="{DynamicResource L.Settings.Section.General}" Style="{StaticResource MenuSectionLabel}" Margin="10,0,0,6" />
+                <Border Style="{StaticResource MenuGroupCard}" Margin="0,0,0,22">
+                    <StackPanel>
+                        <!-- Language -->
+                        <Grid Margin="16,12">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <Border Style="{StaticResource SettingsIconBadge}">
-                                <TextBlock Text="&#xE77B;" FontFamily="Segoe MDL2 Assets" FontSize="13"
+                            <Border Grid.Column="0" Style="{StaticResource RowBadge}">
+                                <TextBlock Text="&#xE774;" FontFamily="Segoe MDL2 Assets" FontSize="13.5"
                                            Foreground="{DynamicResource Brush.Accent}"
                                            HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,10,0">
-                                <TextBlock Text="{DynamicResource L.Settings.Account}"
-                                           Style="{StaticResource Text.Body}" FontSize="13" FontWeight="Medium" />
-                                <TextBlock Text="{Binding AccountEmail}" Style="{StaticResource Text.Caption}"
-                                           FontSize="12" TextTrimming="CharacterEllipsis" />
-                            </StackPanel>
-                            <Button Grid.Column="2" Content="{DynamicResource L.Settings.SignOut}"
-                                    Style="{StaticResource MenuCompactDangerSoft}"
-                                    VerticalAlignment="Center"
-                                    Command="{Binding SignOutCommand}" />
-                        </Grid>
-                    </Border>
-
-                    <!-- Support & Feedback -->
-                    <TextBlock Text="{DynamicResource L.Settings.Section.Support}" Style="{StaticResource MenuSectionLabel}" />
-                    <Border Style="{StaticResource MenuGroupCard}" Margin="0,0,0,18">
-                        <StackPanel>
-                            <!-- Bug report row button matching menu -->
-                            <Button Style="{StaticResource MenuRowButton}" Click="OpenBugReport_Click">
-                                <Grid>
+                            <TextBlock Grid.Column="1" Text="{DynamicResource L.Settings.Language}"
+                                       Style="{StaticResource RowTitle}" Margin="0,0,12,0" />
+                            <Border Grid.Column="2" Style="{StaticResource CompactPillTrack}" Width="196">
+                                <Grid ctrl:SegmentedSlider.ActiveIndex="{Binding LanguageIndex}"
+                                      ctrl:SegmentedSlider.IndicatorBrush="{DynamicResource Brush.Surface}"
+                                      ctrl:SegmentedSlider.CornerRadius="6.5"
+                                      ctrl:SegmentedSlider.HasShadow="True">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
-                                    <Border Style="{StaticResource SettingsIconBadge}" Background="{DynamicResource Brush.WarningSoft}">
-                                        <TextBlock Text="&#xE7BA;" FontFamily="Segoe MDL2 Assets" FontSize="13"
-                                                   Foreground="{DynamicResource Brush.Warning}"
-                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                    </Border>
-                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                        <TextBlock Text="{DynamicResource L.BugReport.MenuTitle}"
-                                                   Style="{StaticResource Text.Body}" FontSize="13" FontWeight="Medium" />
-                                        <TextBlock Text="{DynamicResource L.BugReport.Subtitle}"
-                                                   Style="{StaticResource Text.Caption}" FontSize="11.5" TextWrapping="Wrap" />
-                                    </StackPanel>
-                                    <TextBlock Grid.Column="2" Text="&#xE76C;" FontFamily="Segoe MDL2 Assets" FontSize="10"
-                                               Foreground="{DynamicResource Brush.TextMuted}" Opacity="0.7"
-                                               VerticalAlignment="Center" Margin="8,0,2,0" />
+                                    <Button Grid.Column="0" Content="Русский" Style="{StaticResource Seg.LangRu}"
+                                            Command="{Binding SetLanguageCommand}" CommandParameter="ru" />
+                                    <Button Grid.Column="1" Content="English" Style="{StaticResource Seg.LangEn}"
+                                            Command="{Binding SetLanguageCommand}" CommandParameter="en" />
                                 </Grid>
-                            </Button>
-
-                            <Border Style="{StaticResource SettingsHairline}" />
-
-                            <!-- Remote support -->
-                            <StackPanel Margin="14,12">
-                                <TextBlock Text="{DynamicResource L.Settings.RemoteSupport.Title}"
-                                           Style="{StaticResource Text.Body}" FontSize="13" FontWeight="Medium" />
-                                <TextBlock Text="{DynamicResource L.Settings.RemoteSupport.Hint}"
-                                           Style="{StaticResource Text.Caption}" FontSize="11.5"
-                                           TextWrapping="Wrap" Margin="0,3,0,6" />
-                                <TextBlock Text="{Binding RemoteSupportStatus}"
-                                           Style="{StaticResource Text.Caption}" FontSize="11.5"
-                                           Foreground="{DynamicResource Brush.Accent}"
-                                           TextWrapping="Wrap" Margin="0,0,0,10" />
-                                <WrapPanel>
-                                    <Button Content="{DynamicResource L.Settings.RemoteSupport.Enable}"
-                                            Style="{StaticResource Button.Primary}"
-                                            FontSize="12" Padding="12,7" Margin="0,0,8,8"
-                                            Command="{Binding EnableRemoteSupportCommand}"
-                                            IsEnabled="{Binding CanEnableRemoteSupport}" />
-                                    <Button Content="{DynamicResource L.Settings.RemoteSupport.Disable}"
-                                            Style="{StaticResource MenuCompactDangerSoft}"
-                                            Margin="0,0,8,8"
-                                            Command="{Binding DisableRemoteSupportCommand}"
-                                            IsEnabled="{Binding IsRemoteSupportBusy, Converter={StaticResource InverseBool}}"
-                                            Visibility="{Binding RemoteSupportEnabled, Converter={StaticResource BoolToVis}}" />
-                                    <Button Content="{DynamicResource L.Settings.RemoteSupport.AdminPanel}"
-                                            Style="{StaticResource MenuCompactSoft}"
-                                            Margin="0,0,8,8"
-                                            Command="{Binding OpenAdminPanelCommand}" />
-                                    <Button Content="{DynamicResource L.Settings.RemoteSupport.CreateAdminKey}"
-                                            Style="{StaticResource MenuCompactSoft}"
-                                            Margin="0,0,8,8"
-                                            Command="{Binding CreateAdminKeyCommand}" />
-                                </WrapPanel>
-                            </StackPanel>
-                        </StackPanel>
-                    </Border>
-                </StackPanel>
-
-                <!-- ══════════════════ RIGHT COLUMN ══════════════════ -->
-                <StackPanel Grid.Column="2">
-
-                    <!-- Install & Downloads (includes NEW Fast Install Format toggle!) -->
-                    <TextBlock Text="{DynamicResource L.Settings.Section.Install}" Style="{StaticResource MenuSectionLabel}" />
-                    <Border Style="{StaticResource MenuGroupCard}" Margin="0,0,0,18">
-                        <StackPanel>
-                            <!-- Opt-in Fast Install Format toggle -->
-                            <Border Background="{DynamicResource Brush.AccentSoft}" CornerRadius="10" Margin="8,8,8,4" Padding="12,10">
-                                <StackPanel>
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-                                        <Border Width="24" Height="24" CornerRadius="6"
-                                                Background="{DynamicResource Brush.Accent}" Margin="0,0,10,0"
-                                                VerticalAlignment="Center">
-                                            <TextBlock Text="&#xE945;" FontFamily="Segoe MDL2 Assets" FontSize="12.5"
-                                                       Foreground="White"
-                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                        </Border>
-                                        <CheckBox Grid.Column="1" Style="{StaticResource Check.Base}"
-                                                  FontWeight="SemiBold"
-                                                  Content="{DynamicResource L.Settings.FastInstall.Toggle}"
-                                                  IsChecked="{Binding FastInstallFormat}" />
-                                    </Grid>
-                                    <TextBlock Text="{DynamicResource L.Settings.FastInstall.Hint}"
-                                               Style="{StaticResource Text.Caption}" FontSize="11.5"
-                                               TextWrapping="Wrap" Margin="34,6,0,0" />
-                                </StackPanel>
                             </Border>
+                        </Grid>
 
-                            <Border Style="{StaticResource SettingsHairline}" Margin="14,6,14,0" />
+                        <Border Style="{StaticResource RowHairline}" />
 
-                            <!-- Install mode -->
-                            <StackPanel Margin="14,12">
-                                <TextBlock Text="{DynamicResource L.Settings.InstallMode}"
-                                           Style="{StaticResource Text.Body}" FontSize="13" FontWeight="Medium"
-                                           Margin="0,0,0,8" />
-                                <Border Style="{StaticResource SettingsPillTrack}">
-                                    <Grid ctrl:SegmentedSlider.ActiveIndex="{Binding InstallModeIndex}"
-                                          ctrl:SegmentedSlider.IndicatorBrush="{DynamicResource Brush.Surface}"
-                                          ctrl:SegmentedSlider.CornerRadius="7.5"
-                                          ctrl:SegmentedSlider.HasShadow="True">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-                                        <Button Grid.Column="0" Content="{DynamicResource L.Settings.Mode.DownloadAndInstall.Short}"
-                                                ToolTip="{DynamicResource L.Settings.Mode.DownloadAndInstall}"
-                                                Style="{StaticResource Seg.ModeBoth}"
-                                                Command="{Binding SetInstallModeCommand}" CommandParameter="0" />
-                                        <Button Grid.Column="1" Content="{DynamicResource L.Settings.Mode.DownloadOnly.Short}"
-                                                ToolTip="{DynamicResource L.Settings.Mode.DownloadOnly}"
-                                                Style="{StaticResource Seg.ModeDl}"
-                                                Command="{Binding SetInstallModeCommand}" CommandParameter="1" />
-                                        <Button Grid.Column="2" Content="{DynamicResource L.Settings.Mode.InstallExistingOnly.Short}"
-                                                ToolTip="{DynamicResource L.Settings.Mode.InstallExistingOnly}"
-                                                Style="{StaticResource Seg.ModeInst}"
-                                                Command="{Binding SetInstallModeCommand}" CommandParameter="2" />
-                                    </Grid>
-                                </Border>
+                        <!-- Theme -->
+                        <Grid Margin="16,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Style="{StaticResource RowBadge}">
+                                <TextBlock Text="&#xE790;" FontFamily="Segoe MDL2 Assets" FontSize="13.5"
+                                           Foreground="{DynamicResource Brush.Accent}"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
+                                <TextBlock Text="{DynamicResource L.Settings.Theme}" Style="{StaticResource RowTitle}" />
+                                <TextBlock Text="{DynamicResource L.Settings.Theme.RestartHint}" Style="{StaticResource RowHint}" />
                             </StackPanel>
+                            <Border Grid.Column="2" Style="{StaticResource CompactPillTrack}" Width="216">
+                                <Grid ctrl:SegmentedSlider.ActiveIndex="{Binding ThemeIndex}"
+                                      ctrl:SegmentedSlider.IndicatorBrush="{DynamicResource Brush.Surface}"
+                                      ctrl:SegmentedSlider.CornerRadius="6.5"
+                                      ctrl:SegmentedSlider.HasShadow="True">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Button Grid.Column="0" Style="{StaticResource Seg.ThemeLight}"
+                                            Command="{Binding SetThemeCommand}" CommandParameter="light">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Path Width="11.5" Height="11.5" Margin="0,0,6,0" Stretch="Uniform"
+                                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                  StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                  Data="M12,8 A4,4 0 1 0 12,16 A4,4 0 1 0 12,8 M12,2 L12,4 M12,20 L12,22 M4.9,4.9 L6.3,6.3 M17.7,17.7 L19.1,19.1 M2,12 L4,12 M20,12 L22,12 M6.3,17.7 L4.9,19.1 M19.1,4.9 L17.7,6.3" />
+                                            <TextBlock Text="{DynamicResource L.Settings.Theme.Light}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Grid.Column="1" Style="{StaticResource Seg.ThemeDark}"
+                                            Command="{Binding SetThemeCommand}" CommandParameter="dark">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Path Width="11.5" Height="11.5" Margin="0,0,6,0" Stretch="Uniform"
+                                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                  StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                  Data="M21,12.8 A9,9 0 1 1 11.2,3 A7,7 0 0 0 21,12.8 Z" />
+                                            <TextBlock Text="{DynamicResource L.Settings.Theme.Dark}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                </Grid>
+                            </Border>
+                        </Grid>
 
-                            <Border Style="{StaticResource SettingsHairline}" />
+                        <Border Style="{StaticResource RowHairline}" />
 
-                            <!-- Resume mode -->
-                            <StackPanel Margin="14,12">
-                                <TextBlock Text="{DynamicResource L.Settings.ResumeMode}"
-                                           Style="{StaticResource Text.Body}" FontSize="13" FontWeight="Medium"
-                                           Margin="0,0,0,8" />
-                                <Border Style="{StaticResource SettingsPillTrack}">
+                        <!-- Wi-Fi Devices -->
+                        <Grid Margin="16,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Style="{StaticResource RowBadge}" VerticalAlignment="Top" Margin="0,1,12,0">
+                                <TextBlock Text="&#xE701;" FontFamily="Segoe MDL2 Assets" FontSize="13.5"
+                                           Foreground="{DynamicResource Brush.Accent}"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
+                                <TextBlock Text="{DynamicResource L.Settings.Wifi.Toggle}" Style="{StaticResource RowTitle}" />
+                                <TextBlock Text="{DynamicResource L.Settings.Wifi.Hint}" Style="{StaticResource RowHint}" />
+                                <TextBlock Text="{Binding WifiStatus}" Style="{StaticResource RowHint}"
+                                           Foreground="{DynamicResource Brush.Accent}"
+                                           Visibility="{Binding WifiStatus, Converter={StaticResource NullToCollapsed}}" />
+                            </StackPanel>
+                            <CheckBox Grid.Column="2" Style="{StaticResource SettingsSwitch}"
+                                      IsChecked="{Binding WifiDeviceConnection}" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- ── 2. INSTALL & DOWNLOADS ── -->
+                <TextBlock Text="{DynamicResource L.Settings.Section.Install}" Style="{StaticResource MenuSectionLabel}" Margin="10,0,0,6" />
+                <Border Style="{StaticResource MenuGroupCard}" Margin="0,0,0,22">
+                    <StackPanel>
+                        <!-- Opt-in Fast Install Format (clean switch row, no loud tinted box!) -->
+                        <Grid Margin="16,13">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Style="{StaticResource RowBadge}" VerticalAlignment="Top" Margin="0,1,12,0"
+                                    Background="{DynamicResource Brush.Accent}">
+                                <TextBlock Text="&#xE945;" FontFamily="Segoe MDL2 Assets" FontSize="13.5"
+                                           Foreground="White"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="{DynamicResource L.Settings.FastInstall.Toggle}" Style="{StaticResource RowTitle}" />
+                                </StackPanel>
+                                <TextBlock Text="{DynamicResource L.Settings.FastInstall.Hint}" Style="{StaticResource RowHint}" />
+                            </StackPanel>
+                            <CheckBox Grid.Column="2" Style="{StaticResource SettingsSwitch}"
+                                      IsChecked="{Binding FastInstallFormat}" />
+                        </Grid>
+
+                        <Border Style="{StaticResource RowHairlinePlain}" />
+
+                        <!-- Install mode -->
+                        <Grid Margin="16,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="{DynamicResource L.Settings.InstallMode}"
+                                       Style="{StaticResource RowTitle}" Margin="0,0,12,0" />
+                            <Border Grid.Column="1" Style="{StaticResource CompactPillTrack}" MinWidth="342">
+                                <Grid ctrl:SegmentedSlider.ActiveIndex="{Binding InstallModeIndex}"
+                                      ctrl:SegmentedSlider.IndicatorBrush="{DynamicResource Brush.Surface}"
+                                      ctrl:SegmentedSlider.CornerRadius="6.5"
+                                      ctrl:SegmentedSlider.HasShadow="True">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Button Grid.Column="0" Content="{DynamicResource L.Settings.Mode.DownloadAndInstall.Short}"
+                                            ToolTip="{DynamicResource L.Settings.Mode.DownloadAndInstall}"
+                                            Style="{StaticResource Seg.ModeBoth}"
+                                            Command="{Binding SetInstallModeCommand}" CommandParameter="0" />
+                                    <Button Grid.Column="1" Content="{DynamicResource L.Settings.Mode.DownloadOnly.Short}"
+                                            ToolTip="{DynamicResource L.Settings.Mode.DownloadOnly}"
+                                            Style="{StaticResource Seg.ModeDl}"
+                                            Command="{Binding SetInstallModeCommand}" CommandParameter="1" />
+                                    <Button Grid.Column="2" Content="{DynamicResource L.Settings.Mode.InstallExistingOnly.Short}"
+                                            ToolTip="{DynamicResource L.Settings.Mode.InstallExistingOnly}"
+                                            Style="{StaticResource Seg.ModeInst}"
+                                            Command="{Binding SetInstallModeCommand}" CommandParameter="2" />
+                                </Grid>
+                            </Border>
+                        </Grid>
+
+                        <Border Style="{StaticResource RowHairlinePlain}" />
+
+                        <!-- Resume mode -->
+                        <StackPanel Margin="16,12">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="{DynamicResource L.Settings.ResumeMode}"
+                                           Style="{StaticResource RowTitle}" Margin="0,0,12,0" />
+                                <Border Grid.Column="1" Style="{StaticResource CompactPillTrack}" MinWidth="248">
                                     <Grid ctrl:SegmentedSlider.ActiveIndex="{Binding ResumeModeIndex}"
                                           ctrl:SegmentedSlider.IndicatorBrush="{DynamicResource Brush.Surface}"
-                                          ctrl:SegmentedSlider.CornerRadius="7.5"
+                                          ctrl:SegmentedSlider.CornerRadius="6.5"
                                           ctrl:SegmentedSlider.HasShadow="True">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
@@ -875,118 +590,400 @@
                                                 Command="{Binding SetResumeModeCommand}" CommandParameter="1" />
                                     </Grid>
                                 </Border>
-                                <TextBlock Style="{StaticResource Text.Caption}" FontSize="11.5"
-                                           TextWrapping="Wrap" Margin="2,7,2,0"
-                                           Text="{DynamicResource L.Settings.Resume.Hint}" />
-                            </StackPanel>
+                            </Grid>
+                            <TextBlock Text="{DynamicResource L.Settings.Resume.Hint}" Style="{StaticResource RowHint}" Margin="0,6,0,0" />
+                        </StackPanel>
 
-                            <Border Style="{StaticResource SettingsHairline}" />
+                        <Border Style="{StaticResource RowHairlinePlain}" />
 
-                            <!-- Parallel downloads -->
-                            <StackPanel Margin="14,12">
-                                <Grid Margin="0,0,0,6">
-                                    <TextBlock Text="{DynamicResource L.Settings.ParallelDownloads}"
-                                               Style="{StaticResource Text.Body}" FontSize="13" FontWeight="Medium"
-                                               VerticalAlignment="Center" />
-                                    <Border Style="{StaticResource SettingsValueBadge}" HorizontalAlignment="Right">
-                                        <TextBlock Text="{Binding MaxParallelDownloads}" FontSize="12" FontWeight="SemiBold"
-                                                   Foreground="{DynamicResource Brush.Accent}" HorizontalAlignment="Center" />
-                                    </Border>
+                        <!-- Parallel downloads -->
+                        <StackPanel Margin="16,12">
+                            <Grid Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="{DynamicResource L.Settings.ParallelDownloads}"
+                                           Style="{StaticResource RowTitle}" />
+                                <Border Grid.Column="1" Style="{StaticResource SettingsValueBadge}">
+                                    <TextBlock Text="{Binding MaxParallelDownloads}" FontSize="12" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource Brush.Accent}" HorizontalAlignment="Center" />
+                                </Border>
+                            </Grid>
+                            <Slider Minimum="1" Maximum="6" TickFrequency="1" IsSnapToTickEnabled="True"
+                                    Value="{Binding MaxParallelDownloads}" />
+                            <TextBlock Text="{DynamicResource L.Settings.ParallelDownloads.Hint}" Style="{StaticResource RowHint}" Margin="0,6,0,0" />
+                        </StackPanel>
+
+                        <Border Style="{StaticResource RowHairlinePlain}" />
+
+                        <!-- Parallel installs per device -->
+                        <StackPanel Margin="16,12">
+                            <Grid Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="{DynamicResource L.Settings.ParallelInstalls}"
+                                           Style="{StaticResource RowTitle}" />
+                                <Border Grid.Column="1" Style="{StaticResource SettingsValueBadge}">
+                                    <TextBlock Text="{Binding MaxParallelInstallsPerDevice}" FontSize="12" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource Brush.Accent}" HorizontalAlignment="Center" />
+                                </Border>
+                            </Grid>
+                            <Slider Minimum="1" Maximum="4" TickFrequency="1" IsSnapToTickEnabled="True"
+                                    Value="{Binding MaxParallelInstallsPerDevice}" />
+                            <TextBlock Text="{DynamicResource L.Settings.ParallelInstalls.Hint}" Style="{StaticResource RowHint}" Margin="0,6,0,0" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- ── 3. AUTHENTICATION & IPATOOL ── -->
+                <TextBlock Text="{DynamicResource L.Settings.Section.Auth}" Style="{StaticResource MenuSectionLabel}" Margin="10,0,0,6" />
+                <Border Style="{StaticResource MenuGroupCard}" Margin="0,0,0,22">
+                    <StackPanel>
+                        <!-- ipatool version -->
+                        <Grid Margin="16,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Style="{StaticResource RowBadge}">
+                                <TextBlock Text="&#xE8D7;" FontFamily="Segoe MDL2 Assets" FontSize="13.5"
+                                           Foreground="{DynamicResource Brush.Accent}"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <TextBlock Grid.Column="1" Text="{DynamicResource L.Settings.IpatoolVersion}"
+                                       Style="{StaticResource RowTitle}" Margin="0,0,12,0" />
+                            <Border Grid.Column="2" Style="{StaticResource CompactPillTrack}" MinWidth="248">
+                                <Grid ctrl:SegmentedSlider.ActiveIndex="{Binding IpatoolVersionIndex}"
+                                      ctrl:SegmentedSlider.IndicatorBrush="{DynamicResource Brush.Surface}"
+                                      ctrl:SegmentedSlider.CornerRadius="6.5"
+                                      ctrl:SegmentedSlider.HasShadow="True">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Button Grid.Column="0" Content="{DynamicResource L.Settings.IpatoolV2.Short}"
+                                            ToolTip="{DynamicResource L.Settings.IpatoolV2}"
+                                            Style="{StaticResource Seg.IpatoolV2}"
+                                            Command="{Binding SetIpatoolVersionCommand}" CommandParameter="2" />
+                                    <Button Grid.Column="1" Content="{DynamicResource L.Settings.IpatoolV3.Short}"
+                                            ToolTip="{DynamicResource L.Settings.IpatoolV3}"
+                                            Style="{StaticResource Seg.IpatoolV3}"
+                                            Command="{Binding SetIpatoolVersionCommand}" CommandParameter="3" />
                                 </Grid>
-                                <Slider Minimum="1" Maximum="6" TickFrequency="1" IsSnapToTickEnabled="True"
-                                        Value="{Binding MaxParallelDownloads}" />
-                                <TextBlock Style="{StaticResource Text.Caption}" FontSize="11.5"
-                                           TextWrapping="Wrap" Margin="0,6,0,0"
-                                           Text="{DynamicResource L.Settings.ParallelDownloads.Hint}" />
-                            </StackPanel>
+                            </Border>
+                        </Grid>
 
-                            <Border Style="{StaticResource SettingsHairline}" />
+                        <Border Style="{StaticResource RowHairlinePlain}" />
 
-                            <!-- Parallel installs per device -->
-                            <StackPanel Margin="14,12">
-                                <Grid Margin="0,0,0,6">
-                                    <TextBlock Text="{DynamicResource L.Settings.ParallelInstalls}"
-                                               Style="{StaticResource Text.Body}" FontSize="13" FontWeight="Medium"
-                                               VerticalAlignment="Center" />
-                                    <Border Style="{StaticResource SettingsValueBadge}" HorizontalAlignment="Right">
-                                        <TextBlock Text="{Binding MaxParallelInstallsPerDevice}" FontSize="12" FontWeight="SemiBold"
-                                                   Foreground="{DynamicResource Brush.Accent}" HorizontalAlignment="Center" />
-                                    </Border>
-                                </Grid>
-                                <Slider Minimum="1" Maximum="4" TickFrequency="1" IsSnapToTickEnabled="True"
-                                        Value="{Binding MaxParallelInstallsPerDevice}" />
+                        <!-- Beta Apple auth -->
+                        <StackPanel Margin="16,12">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Margin="0,0,16,0">
+                                    <TextBlock Text="{DynamicResource L.Settings.BetaAuth.Toggle}" Style="{StaticResource RowTitle}" />
+                                    <TextBlock Text="{DynamicResource L.Settings.BetaAuth.Hint}" Style="{StaticResource RowHint}" />
+                                </StackPanel>
+                                <CheckBox Grid.Column="1" Style="{StaticResource SettingsSwitch}"
+                                          IsChecked="{Binding UseBetaAppleAuthentication}" />
+                            </Grid>
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <Button Content="{DynamicResource L.Settings.BetaAuth.Check}"
+                                        Style="{StaticResource MenuCompactSoft}"
+                                        Command="{Binding CheckBetaAuthenticationCommand}" />
                                 <TextBlock Style="{StaticResource Text.Caption}" FontSize="11.5"
-                                           TextWrapping="Wrap" Margin="0,6,0,0"
-                                           Text="{DynamicResource L.Settings.ParallelInstalls.Hint}" />
+                                           VerticalAlignment="Center" TextWrapping="Wrap" Margin="10,0,0,0"
+                                           Foreground="{DynamicResource Brush.Accent}"
+                                           Text="{Binding BetaAuthDiagnostic}"
+                                           Visibility="{Binding BetaAuthDiagnostic, Converter={StaticResource NullToCollapsed}}" />
                             </StackPanel>
                         </StackPanel>
-                    </Border>
+                    </StackPanel>
+                </Border>
 
-                    <!-- Firmware (IPSW) -->
-                    <TextBlock Text="{DynamicResource L.Firmware.Settings.Title}" Style="{StaticResource MenuSectionLabel}" />
-                    <Border Style="{StaticResource MenuGroupCard}" Margin="0,0,0,18">
-                        <StackPanel>
-                            <StackPanel Margin="14,12">
-                                <TextBlock Text="{DynamicResource L.Firmware.Folder}"
-                                           Style="{StaticResource Text.Body}" FontSize="13" FontWeight="Medium"
-                                           Margin="0,0,0,2" />
-                                <TextBlock Text="{DynamicResource L.Firmware.Settings.Subtitle}"
-                                           Style="{StaticResource Text.Caption}" FontSize="11.5"
-                                           TextWrapping="Wrap" Margin="0,0,0,7" />
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBox Style="{StaticResource Input.TextBox}"
-                                             Text="{Binding FirmwareFolder, UpdateSourceTrigger=PropertyChanged}"
-                                             Height="32" FontSize="11.5" FontFamily="Consolas" />
-                                    <Button Grid.Column="1" Content="{DynamicResource L.Direct.Browse}"
-                                            Style="{StaticResource MenuCompactSoft}"
-                                            Command="{Binding BrowseFirmwareFolderCommand}"
-                                            Margin="8,0,0,0" Height="32" Padding="14,0" />
-                                </Grid>
+                <!-- ── 4. FOLDERS ── -->
+                <TextBlock Text="{DynamicResource L.Settings.Section.Folders}" Style="{StaticResource MenuSectionLabel}" Margin="10,0,0,6" />
+                <Border Style="{StaticResource MenuGroupCard}" Margin="0,0,0,22">
+                    <StackPanel>
+                        <StackPanel Margin="16,12">
+                            <TextBlock Text="{DynamicResource L.Settings.AppsFolder}" Style="{StaticResource RowTitle}" Margin="0,0,0,7" />
+                            <TextBox Style="{StaticResource Input.TextBox}"
+                                     FontFamily="Consolas" FontSize="12"
+                                     Text="{Binding AppsFolder, UpdateSourceTrigger=PropertyChanged}" />
+                        </StackPanel>
+
+                        <Border Style="{StaticResource RowHairlinePlain}" />
+
+                        <StackPanel Margin="16,12">
+                            <TextBlock Text="{DynamicResource L.Settings.ItunesFolder}" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="{DynamicResource L.Settings.ItunesFolderHint}" Style="{StaticResource RowHint}" Margin="0,2,0,7" />
+                            <TextBox Style="{StaticResource Input.TextBox}"
+                                     FontFamily="Consolas" FontSize="12"
+                                     Text="{Binding ItunesLibraryFolder, UpdateSourceTrigger=PropertyChanged}" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- ── 5. INTERFACE & NOTIFICATIONS ── -->
+                <TextBlock Text="{DynamicResource L.Settings.Section.Interface}" Style="{StaticResource MenuSectionLabel}" Margin="10,0,0,6" />
+                <Border Style="{StaticResource MenuGroupCard}" Margin="0,0,0,22">
+                    <StackPanel>
+                        <Grid Margin="16,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0">
+                                <TextBlock Text="{DynamicResource L.Settings.Multitasking.Toggle}" Style="{StaticResource RowTitle}" />
+                                <TextBlock Text="{DynamicResource L.Settings.Multitasking.Hint}" Style="{StaticResource RowHint}" />
                             </StackPanel>
+                            <CheckBox Grid.Column="1" Style="{StaticResource SettingsSwitch}"
+                                      IsChecked="{Binding MultitaskingEnabled}" />
+                        </Grid>
 
-                            <Border Style="{StaticResource SettingsHairline}" />
+                        <Border Style="{StaticResource RowHairlinePlain}" />
 
-                            <!-- Threads & Queue mode -->
-                            <StackPanel Margin="14,12">
-                                <Grid Margin="0,0,0,6">
+                        <Grid Margin="16,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0">
+                                <TextBlock Text="{DynamicResource L.Settings.Notifications.TaskCompletion}" Style="{StaticResource RowTitle}" />
+                                <TextBlock Text="{DynamicResource L.Settings.Notifications.TaskCompletion.Hint}" Style="{StaticResource RowHint}" />
+                            </StackPanel>
+                            <CheckBox Grid.Column="1" Style="{StaticResource SettingsSwitch}"
+                                      IsChecked="{Binding TaskCompletionNotificationsEnabled}" />
+                        </Grid>
+
+                        <Border Style="{StaticResource RowHairlinePlain}" />
+
+                        <Grid Margin="16,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                                <TextBlock Text="{DynamicResource L.Settings.TaskbarProgress.Title}" Style="{StaticResource RowTitle}" />
+                                <TextBlock Text="{DynamicResource L.Settings.TaskbarProgress.Hint}" Style="{StaticResource RowHint}" />
+                            </StackPanel>
+                            <Border Grid.Column="1" Style="{StaticResource CompactPillTrack}" Width="210">
+                                <Grid ctrl:SegmentedSlider.ActiveIndex="{Binding TaskbarColorIndex}"
+                                      ctrl:SegmentedSlider.IndicatorBrush="{DynamicResource Brush.Surface}"
+                                      ctrl:SegmentedSlider.CornerRadius="6.5"
+                                      ctrl:SegmentedSlider.HasShadow="True">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="150" />
+                                        <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Text="{DynamicResource L.Firmware.Threads}"
-                                               Style="{StaticResource Text.Body}" FontSize="13" FontWeight="Medium"
-                                               VerticalAlignment="Center" />
-                                    <Border Grid.Column="1" Style="{StaticResource SettingsPillTrack}" Height="30" Padding="2">
-                                        <Grid ctrl:SegmentedSlider.ActiveIndex="{Binding FirmwareThreadsIndex}"
-                                              ctrl:SegmentedSlider.IndicatorBrush="{DynamicResource Brush.Surface}"
-                                              ctrl:SegmentedSlider.CornerRadius="7"
-                                              ctrl:SegmentedSlider.HasShadow="True">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="*" />
-                                            </Grid.ColumnDefinitions>
-                                            <Button Grid.Column="0" Height="24" Content="2" Style="{StaticResource Seg.FwT2}"
-                                                    Command="{Binding SetFirmwareThreadsCommand}" CommandParameter="2" />
-                                            <Button Grid.Column="1" Height="24" Content="4" Style="{StaticResource Seg.FwT4}"
-                                                    Command="{Binding SetFirmwareThreadsCommand}" CommandParameter="4" />
-                                            <Button Grid.Column="2" Height="24" Content="8" Style="{StaticResource Seg.FwT8}"
-                                                    Command="{Binding SetFirmwareThreadsCommand}" CommandParameter="8" />
-                                        </Grid>
-                                    </Border>
+                                    <Button Grid.Column="0" Style="{StaticResource Seg.TaskbarGreen}"
+                                            Command="{Binding SetTaskbarColorCommand}" CommandParameter="green">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Ellipse Width="7.5" Height="7.5" Fill="{DynamicResource Brush.Success}" Margin="0,0,6,0" />
+                                            <TextBlock Text="{DynamicResource L.Settings.TaskbarProgress.Green.Short}" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Grid.Column="1" Style="{StaticResource Seg.TaskbarAmber}"
+                                            Command="{Binding SetTaskbarColorCommand}" CommandParameter="amber">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Ellipse Width="7.5" Height="7.5" Fill="{DynamicResource Brush.Warning}" Margin="0,0,6,0" />
+                                            <TextBlock Text="{DynamicResource L.Settings.TaskbarProgress.Amber.Short}" />
+                                        </StackPanel>
+                                    </Button>
                                 </Grid>
+                            </Border>
+                        </Grid>
+                    </StackPanel>
+                </Border>
 
-                                <TextBlock Text="{DynamicResource L.Firmware.Settings.QueueMode}"
-                                           Style="{StaticResource Text.Body}" FontSize="13" FontWeight="Medium"
-                                           Margin="0,10,0,6" />
-                                <Border Style="{StaticResource SettingsPillTrack}">
+                <!-- ── 6. SELECTION MODES ── -->
+                <TextBlock Text="{DynamicResource L.Settings.Selection}" Style="{StaticResource MenuSectionLabel}" Margin="10,0,0,6" />
+                <Border Style="{StaticResource MenuGroupCard}" Margin="0,0,0,22">
+                    <StackPanel>
+                        <TextBlock Text="{DynamicResource L.Settings.Selection.Hint}" Style="{StaticResource RowHint}"
+                                   Margin="16,12,16,10" />
+
+                        <Border Style="{StaticResource RowHairlinePlain}" />
+
+                        <!-- Photos -->
+                        <StackPanel Margin="16,10">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="{DynamicResource L.Settings.Selection.Photos}"
+                                           Style="{StaticResource RowTitle}" Margin="0,0,12,0" />
+                                <Border Grid.Column="1" Style="{StaticResource CompactPillTrack}" Width="196">
+                                    <Grid ctrl:SegmentedSlider.ActiveIndex="{Binding PhotosSelectionIndex}"
+                                          ctrl:SegmentedSlider.IndicatorBrush="{DynamicResource Brush.Surface}"
+                                          ctrl:SegmentedSlider.CornerRadius="6.5"
+                                          ctrl:SegmentedSlider.HasShadow="True">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Button Grid.Column="0" Content="{DynamicResource L.Settings.Selection.ByClick}"
+                                                Style="{StaticResource Seg.SelPhotosClick}"
+                                                Command="{Binding SetPhotosSelectionCommand}" CommandParameter="0" />
+                                        <Button Grid.Column="1" Content="{DynamicResource L.Settings.Selection.ByCheckbox}"
+                                                Style="{StaticResource Seg.SelPhotosCheck}"
+                                                Command="{Binding SetPhotosSelectionCommand}" CommandParameter="1" />
+                                    </Grid>
+                                </Border>
+                            </Grid>
+                            <CheckBox Style="{StaticResource Check.Base}" Margin="0,8,0,0"
+                                      Content="{DynamicResource L.Settings.Selection.Ctrl}"
+                                      IsChecked="{Binding PhotosCtrlSelects}"
+                                      Visibility="{Binding PhotosSelectByClick, Converter={StaticResource BoolToVis}}" />
+                        </StackPanel>
+
+                        <Border Style="{StaticResource RowHairlinePlain}" />
+
+                        <!-- On device -->
+                        <StackPanel Margin="16,10">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="{DynamicResource L.Settings.Selection.OnDevice}"
+                                           Style="{StaticResource RowTitle}" Margin="0,0,12,0" />
+                                <Border Grid.Column="1" Style="{StaticResource CompactPillTrack}" Width="196">
+                                    <Grid ctrl:SegmentedSlider.ActiveIndex="{Binding OnDeviceSelectionIndex}"
+                                          ctrl:SegmentedSlider.IndicatorBrush="{DynamicResource Brush.Surface}"
+                                          ctrl:SegmentedSlider.CornerRadius="6.5"
+                                          ctrl:SegmentedSlider.HasShadow="True">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Button Grid.Column="0" Content="{DynamicResource L.Settings.Selection.ByClick}"
+                                                Style="{StaticResource Seg.SelDeviceClick}"
+                                                Command="{Binding SetOnDeviceSelectionCommand}" CommandParameter="0" />
+                                        <Button Grid.Column="1" Content="{DynamicResource L.Settings.Selection.ByCheckbox}"
+                                                Style="{StaticResource Seg.SelDeviceCheck}"
+                                                Command="{Binding SetOnDeviceSelectionCommand}" CommandParameter="1" />
+                                    </Grid>
+                                </Border>
+                            </Grid>
+                            <CheckBox Style="{StaticResource Check.Base}" Margin="0,8,0,0"
+                                      Content="{DynamicResource L.Settings.Selection.Ctrl}"
+                                      IsChecked="{Binding OnDeviceCtrlSelects}"
+                                      Visibility="{Binding OnDeviceSelectByClick, Converter={StaticResource BoolToVis}}" />
+                        </StackPanel>
+
+                        <Border Style="{StaticResource RowHairlinePlain}" />
+
+                        <!-- Catalog -->
+                        <StackPanel Margin="16,10,16,12">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="{DynamicResource L.Settings.Selection.Catalog}"
+                                           Style="{StaticResource RowTitle}" Margin="0,0,12,0" />
+                                <Border Grid.Column="1" Style="{StaticResource CompactPillTrack}" Width="196">
+                                    <Grid ctrl:SegmentedSlider.ActiveIndex="{Binding CatalogSelectionIndex}"
+                                          ctrl:SegmentedSlider.IndicatorBrush="{DynamicResource Brush.Surface}"
+                                          ctrl:SegmentedSlider.CornerRadius="6.5"
+                                          ctrl:SegmentedSlider.HasShadow="True">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Button Grid.Column="0" Content="{DynamicResource L.Settings.Selection.ByClick}"
+                                                Style="{StaticResource Seg.SelCatalogClick}"
+                                                Command="{Binding SetCatalogSelectionCommand}" CommandParameter="0" />
+                                        <Button Grid.Column="1" Content="{DynamicResource L.Settings.Selection.ByCheckbox}"
+                                                Style="{StaticResource Seg.SelCatalogCheck}"
+                                                Command="{Binding SetCatalogSelectionCommand}" CommandParameter="1" />
+                                    </Grid>
+                                </Border>
+                            </Grid>
+                            <CheckBox Style="{StaticResource Check.Base}" Margin="0,8,0,0"
+                                      Content="{DynamicResource L.Settings.Selection.Ctrl}"
+                                      IsChecked="{Binding CatalogCtrlSelects}"
+                                      Visibility="{Binding CatalogSelectByClick, Converter={StaticResource BoolToVis}}" />
+                            <TextBlock Text="{DynamicResource L.Settings.Selection.Ctrl.Hint}" Style="{StaticResource RowHint}"
+                                       Margin="0,8,0,0" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- ── 7. FIRMWARE (IPSW) ── -->
+                <TextBlock Text="{DynamicResource L.Firmware.Settings.Title}" Style="{StaticResource MenuSectionLabel}" Margin="10,0,0,6" />
+                <Border Style="{StaticResource MenuGroupCard}" Margin="0,0,0,22">
+                    <StackPanel>
+                        <StackPanel Margin="16,12">
+                            <TextBlock Text="{DynamicResource L.Firmware.Folder}" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="{DynamicResource L.Firmware.Settings.Subtitle}" Style="{StaticResource RowHint}" Margin="0,2,0,8" />
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox Style="{StaticResource Input.TextBox}"
+                                         Text="{Binding FirmwareFolder, UpdateSourceTrigger=PropertyChanged}"
+                                         Height="32" FontSize="11.5" FontFamily="Consolas" />
+                                <Button Grid.Column="1" Content="{DynamicResource L.Direct.Browse}"
+                                        Style="{StaticResource MenuCompactSoft}"
+                                        Command="{Binding BrowseFirmwareFolderCommand}"
+                                        Margin="8,0,0,0" Height="32" Padding="14,0" />
+                            </Grid>
+                        </StackPanel>
+
+                        <Border Style="{StaticResource RowHairlinePlain}" />
+
+                        <!-- Threads -->
+                        <Grid Margin="16,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="{DynamicResource L.Firmware.Threads}" Style="{StaticResource RowTitle}" />
+                            <Border Grid.Column="1" Style="{StaticResource CompactPillTrack}" Width="144">
+                                <Grid ctrl:SegmentedSlider.ActiveIndex="{Binding FirmwareThreadsIndex}"
+                                      ctrl:SegmentedSlider.IndicatorBrush="{DynamicResource Brush.Surface}"
+                                      ctrl:SegmentedSlider.CornerRadius="6.5"
+                                      ctrl:SegmentedSlider.HasShadow="True">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Button Grid.Column="0" Content="2" Style="{StaticResource Seg.FwT2}"
+                                            Command="{Binding SetFirmwareThreadsCommand}" CommandParameter="2" />
+                                    <Button Grid.Column="1" Content="4" Style="{StaticResource Seg.FwT4}"
+                                            Command="{Binding SetFirmwareThreadsCommand}" CommandParameter="4" />
+                                    <Button Grid.Column="2" Content="8" Style="{StaticResource Seg.FwT8}"
+                                            Command="{Binding SetFirmwareThreadsCommand}" CommandParameter="8" />
+                                </Grid>
+                            </Border>
+                        </Grid>
+
+                        <Border Style="{StaticResource RowHairlinePlain}" />
+
+                        <!-- Queue mode -->
+                        <StackPanel Margin="16,12">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="{DynamicResource L.Firmware.Settings.QueueMode}"
+                                           Style="{StaticResource RowTitle}" Margin="0,0,12,0" />
+                                <Border Grid.Column="1" Style="{StaticResource CompactPillTrack}" MinWidth="248">
                                     <Grid ctrl:SegmentedSlider.ActiveIndex="{Binding FirmwareQueueModeIndex}"
                                           ctrl:SegmentedSlider.IndicatorBrush="{DynamicResource Brush.Surface}"
-                                          ctrl:SegmentedSlider.CornerRadius="7.5"
+                                          ctrl:SegmentedSlider.CornerRadius="6.5"
                                           ctrl:SegmentedSlider.HasShadow="True">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
@@ -1000,371 +997,489 @@
                                                 Command="{Binding SetFirmwareQueueModeCommand}" CommandParameter="par" />
                                     </Grid>
                                 </Border>
-                                <TextBlock Text="{DynamicResource L.Firmware.Settings.QueueMode.Hint}"
-                                           Style="{StaticResource Text.Caption}" FontSize="11.5"
-                                           Margin="2,6,2,0" TextWrapping="Wrap" />
-                            </StackPanel>
+                            </Grid>
+                            <TextBlock Text="{DynamicResource L.Firmware.Settings.QueueMode.Hint}" Style="{StaticResource RowHint}" Margin="0,6,0,0" />
+                        </StackPanel>
 
-                            <Border Style="{StaticResource SettingsHairline}" />
+                        <Border Style="{StaticResource RowHairlinePlain}" />
 
-                            <!-- Auto-check & checkboxes -->
-                            <StackPanel Margin="14,12">
-                                <CheckBox Style="{StaticResource Check.Base}"
-                                          Content="{DynamicResource L.Firmware.AutoCheck}"
+                        <!-- Auto check + interval -->
+                        <StackPanel Margin="16,12">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="{DynamicResource L.Firmware.AutoCheck}" Style="{StaticResource RowTitle}" />
+                                <CheckBox Grid.Column="1" Style="{StaticResource SettingsSwitch}"
                                           IsChecked="{Binding FirmwareAutoCheckEnabled}" />
+                            </Grid>
 
-                                <Border Background="{DynamicResource Brush.SurfaceHover}" CornerRadius="9"
-                                        Padding="11,9" Margin="0,9,0,6"
-                                        Visibility="{Binding FirmwareAutoCheckEnabled, Converter={StaticResource BoolToVis}}">
-                                    <StackPanel>
-                                        <Grid Margin="0,0,0,8">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="Auto" />
-                                            </Grid.ColumnDefinitions>
-                                            <StackPanel Grid.Column="0" Margin="0,0,10,0">
-                                                <TextBlock Text="{DynamicResource L.Firmware.Settings.CheckInterval}"
-                                                           Style="{StaticResource Text.Body}" FontSize="12.5" FontWeight="Medium" />
-                                                <TextBlock Text="{DynamicResource L.Firmware.Settings.CheckInterval.Hint}"
-                                                           Style="{StaticResource Text.Caption}" FontSize="11" TextWrapping="Wrap" />
+                            <Border Background="{DynamicResource Brush.SurfaceHover}" CornerRadius="9"
+                                    Padding="12,10" Margin="0,10,0,0"
+                                    Visibility="{Binding FirmwareAutoCheckEnabled, Converter={StaticResource BoolToVis}}">
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                                            <TextBlock Text="{DynamicResource L.Firmware.Settings.CheckInterval}"
+                                                       Style="{StaticResource Text.Body}" FontSize="12.5" FontWeight="Medium" />
+                                            <TextBlock Text="{DynamicResource L.Firmware.Settings.CheckInterval.Hint}"
+                                                       Style="{StaticResource Text.Caption}" FontSize="11" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <Border Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                Background="{DynamicResource Brush.FirmwareSoft}"
+                                                CornerRadius="6" Padding="8,2" MinWidth="48">
+                                            <TextBlock Text="{Binding FirmwareCheckIntervalBadgeText}"
+                                                       FontWeight="SemiBold" FontSize="11.5"
+                                                       Foreground="{DynamicResource Brush.Firmware}"
+                                                       HorizontalAlignment="Center" />
+                                        </Border>
+                                    </Grid>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Border Grid.Column="0" Background="{DynamicResource Brush.Background}"
+                                                CornerRadius="7" Padding="2" Height="28" Width="88" Margin="0,0,10,0">
+                                            <Grid ctrl:SegmentedSlider.ActiveIndex="{Binding FirmwareIntervalUnitIndex}"
+                                                  ctrl:SegmentedSlider.IndicatorBrush="{DynamicResource Brush.Surface}"
+                                                  ctrl:SegmentedSlider.CornerRadius="5.5">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <Button Grid.Column="0" Content="{DynamicResource L.Units.MinutesShort}"
+                                                        Style="{StaticResource Seg.FwMin}"
+                                                        Command="{Binding SetFirmwareIntervalUnitCommand}" CommandParameter="min" />
+                                                <Button Grid.Column="1" Content="{DynamicResource L.Units.HoursShort}"
+                                                        Style="{StaticResource Seg.FwHour}"
+                                                        Command="{Binding SetFirmwareIntervalUnitCommand}" CommandParameter="hour" />
+                                            </Grid>
+                                        </Border>
+                                        <Slider Grid.Column="1" VerticalAlignment="Center"
+                                                Minimum="{Binding FirmwareCheckIntervalSliderMin}"
+                                                Maximum="{Binding FirmwareCheckIntervalSliderMax}"
+                                                TickFrequency="{Binding FirmwareCheckIntervalSliderTick}"
+                                                IsSnapToTickEnabled="True"
+                                                Value="{Binding FirmwareCheckIntervalValue}" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+
+                        <Border Style="{StaticResource RowHairlinePlain}" />
+
+                        <Grid Margin="16,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="{DynamicResource L.Firmware.Settings.VerifySha}" Style="{StaticResource RowTitle}" />
+                            <CheckBox Grid.Column="1" Style="{StaticResource SettingsSwitch}"
+                                      IsChecked="{Binding FirmwareVerifyHash}" />
+                        </Grid>
+
+                        <Border Style="{StaticResource RowHairlinePlain}" />
+
+                        <Grid Margin="16,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0">
+                                <TextBlock Text="{DynamicResource L.Firmware.Settings.AutoStartOnLaunch}" Style="{StaticResource RowTitle}" />
+                                <TextBlock Text="{DynamicResource L.Firmware.Settings.AutoStartOnLaunch.Hint}" Style="{StaticResource RowHint}" />
+                            </StackPanel>
+                            <CheckBox Grid.Column="1" Style="{StaticResource SettingsSwitch}"
+                                      IsChecked="{Binding FirmwareAutoStartOnLaunch}" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- ── 8. PHOTOS & DATA TRANSFER ── -->
+                <TextBlock Text="{DynamicResource L.Settings.Section.MediaAndTransfer}" Style="{StaticResource MenuSectionLabel}" Margin="10,0,0,6" />
+                <Border Style="{StaticResource MenuGroupCard}" Margin="0,0,0,22">
+                    <StackPanel>
+                        <StackPanel Margin="16,12">
+                            <TextBlock Text="{DynamicResource L.Settings.HeicTitle}" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="{DynamicResource L.Settings.HeicSubtitle}" Style="{StaticResource RowHint}" Margin="0,2,0,10" />
+
+                            <TextBlock Text="{DynamicResource L.Settings.HeicModeLabel}"
+                                       Style="{StaticResource Text.Caption}" FontSize="11.5" Margin="0,0,0,4" />
+                            <ComboBox Style="{StaticResource Input.ComboBox}"
+                                      SelectedIndex="{Binding HeicExportConversionMode, Mode=TwoWay}" Margin="0,0,0,12">
+                                <ComboBoxItem Content="{DynamicResource L.Photos.HeicModePrompt}" />
+                                <ComboBoxItem Content="{DynamicResource L.Photos.HeicModePost}" />
+                                <ComboBoxItem Content="{DynamicResource L.Photos.HeicModeDuring}" />
+                                <ComboBoxItem Content="{DynamicResource L.Photos.HeicModeDisabled}" />
+                            </ComboBox>
+
+                            <Grid Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="{DynamicResource L.Photos.HeicDeleteOriginals}"
+                                           Style="{StaticResource Text.Body}" FontSize="13" VerticalAlignment="Center" />
+                                <CheckBox Grid.Column="1" Style="{StaticResource SettingsSwitch}"
+                                          IsChecked="{Binding HeicExportDeleteOriginals}" />
+                            </Grid>
+
+                            <Grid Margin="0,0,0,4">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="{DynamicResource L.MediaConverter.JpegQuality}"
+                                           Style="{StaticResource Text.Caption}" FontSize="12" VerticalAlignment="Center" />
+                                <Border Grid.Column="1" Style="{StaticResource SettingsValueBadge}">
+                                    <TextBlock Text="{Binding HeicConversionQuality, StringFormat='{}{0}%'}"
+                                               FontWeight="SemiBold" FontSize="11.5"
+                                               Foreground="{DynamicResource Brush.Accent}" HorizontalAlignment="Center" />
+                                </Border>
+                            </Grid>
+                            <Slider Minimum="60" Maximum="100" Value="{Binding HeicConversionQuality}"
+                                    SmallChange="1" LargeChange="5" IsSnapToTickEnabled="True" TickFrequency="1" />
+                        </StackPanel>
+
+                        <Border Style="{StaticResource RowHairlinePlain}" />
+
+                        <Grid Margin="16,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0">
+                                <TextBlock Text="{DynamicResource L.Settings.BlurFlaggedPhotos}" Style="{StaticResource RowTitle}" />
+                                <TextBlock Text="{DynamicResource L.Settings.BlurFlaggedPhotos.Hint}" Style="{StaticResource RowHint}" />
+                            </StackPanel>
+                            <CheckBox Grid.Column="1" Style="{StaticResource SettingsSwitch}"
+                                      IsChecked="{Binding BlurFlaggedPhotos}" />
+                        </Grid>
+
+                        <Border Style="{StaticResource RowHairlinePlain}" />
+
+                        <Grid Margin="16,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0">
+                                <TextBlock Text="{DynamicResource L.Settings.AutoCleanupRelayedFiles}" Style="{StaticResource RowTitle}" />
+                                <TextBlock Text="{DynamicResource L.Settings.AutoCleanupRelayedFiles.Hint}" Style="{StaticResource RowHint}" />
+                            </StackPanel>
+                            <CheckBox Grid.Column="1" Style="{StaticResource SettingsSwitch}"
+                                      IsChecked="{Binding AutoCleanupRelayedTransferFiles}" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- ── 9. UPDATES ── -->
+                <TextBlock Text="{DynamicResource L.Update.Title}" Style="{StaticResource MenuSectionLabel}" Margin="10,0,0,6" />
+                <Border Style="{StaticResource MenuGroupCard}" Margin="0,0,0,22">
+                    <StackPanel>
+                        <StackPanel Margin="16,12">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="{DynamicResource L.Update.Title}" Style="{StaticResource RowTitle}" />
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="{DynamicResource L.Update.Version}" Style="{StaticResource Text.Caption}" Margin="0,0,4,0" />
+                                    <TextBlock Text="{Binding CurrentVersion}" Style="{StaticResource Text.Caption}"
+                                               FontWeight="SemiBold" Foreground="{DynamicResource Brush.Accent}" />
+                                </StackPanel>
+                            </Grid>
+
+                            <TextBlock Text="{Binding UpdateStatus}" Style="{StaticResource RowHint}" Margin="0,6,0,0"
+                                       Visibility="{Binding UpdateStatus, Converter={StaticResource NullToCollapsed}}" />
+
+                            <ProgressBar Style="{StaticResource Progress.Slim}" Minimum="0" Maximum="1"
+                                         Value="{Binding UpdateProgress}" Margin="0,10,0,0"
+                                         Visibility="{Binding IsDownloadingUpdate, Converter={StaticResource BoolToVis}}" />
+
+                            <WrapPanel Margin="0,12,0,0">
+                                <Button Content="{DynamicResource L.Update.Check}"
+                                        Style="{StaticResource MenuCompactSoft}"
+                                        Command="{Binding CheckUpdateCommand}"
+                                        IsEnabled="{Binding IsUpdateBusy, Converter={StaticResource InverseBool}}"
+                                        Margin="0,0,8,0" />
+                                <Button Content="{DynamicResource L.Update.Download}"
+                                        Style="{StaticResource Button.Primary}" FontSize="12" Padding="12,7"
+                                        Command="{Binding DownloadUpdateCommand}"
+                                        IsEnabled="{Binding IsUpdateBusy, Converter={StaticResource InverseBool}}"
+                                        Visibility="{Binding UpdateAvailable, Converter={StaticResource BoolToVis}}"
+                                        Margin="0,0,8,0" />
+                                <Button Content="{DynamicResource L.Update.Install}"
+                                        Style="{StaticResource Button.Primary}" FontSize="12" Padding="12,7"
+                                        Command="{Binding InstallUpdateCommand}"
+                                        Visibility="{Binding UpdateReady, Converter={StaticResource BoolToVis}}"
+                                        Margin="0,0,8,0" />
+                                <Button Content="{DynamicResource L.WhatsNew.Button}"
+                                        Style="{StaticResource Button.Ghost}" FontSize="12" Padding="10,7"
+                                        Command="{Binding ShowWhatsNewCommand}" />
+                            </WrapPanel>
+                        </StackPanel>
+
+                        <Border Style="{StaticResource RowHairlinePlain}" />
+
+                        <StackPanel Margin="16,12">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Margin="0,0,16,0">
+                                    <TextBlock Text="{DynamicResource L.Settings.Updates.AutoInstall}" Style="{StaticResource RowTitle}" />
+                                    <TextBlock Text="{DynamicResource L.Settings.Updates.AutoInstallHint}" Style="{StaticResource RowHint}" />
+                                </StackPanel>
+                                <CheckBox Grid.Column="1" Style="{StaticResource SettingsSwitch}"
+                                          IsChecked="{Binding AutoInstallUpdates}" />
+                            </Grid>
+
+                            <Grid Margin="0,10,0,0" IsEnabled="{Binding AutoInstallUpdates}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="{DynamicResource L.Settings.Updates.IdleDelayLabel}"
+                                           Style="{StaticResource Text.Caption}" FontSize="12"
+                                           VerticalAlignment="Center" Margin="0,0,10,0" />
+                                <ComboBox Grid.Column="1"
+                                          Style="{StaticResource Input.ComboBox}"
+                                          ItemsSource="{Binding AutoUpdateIdlePresets}"
+                                          SelectedItem="{Binding AutoUpdateIdleMinutes}"
+                                          Width="112" Height="32">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding}" Style="{StaticResource Text.Body}" FontSize="12.5"
+                                                           VerticalAlignment="Center" Margin="0,0,4,0" />
+                                                <TextBlock Text="{DynamicResource L.Units.MinutesShort}" Style="{StaticResource Text.Body}"
+                                                           FontSize="12.5" VerticalAlignment="Center" />
                                             </StackPanel>
-                                            <Border Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
-                                                    Background="{DynamicResource Brush.FirmwareSoft}"
-                                                    CornerRadius="6" Padding="8,2" MinWidth="46">
-                                                <TextBlock Text="{Binding FirmwareCheckIntervalBadgeText}"
-                                                           FontWeight="SemiBold" FontSize="11.5"
-                                                           Foreground="{DynamicResource Brush.Firmware}"
-                                                           HorizontalAlignment="Center" />
-                                            </Border>
-                                        </Grid>
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="*" />
-                                            </Grid.ColumnDefinitions>
-                                            <Border Grid.Column="0" Background="{DynamicResource Brush.Background}"
-                                                    CornerRadius="7" Padding="2" Height="28" Width="88" Margin="0,0,10,0">
-                                                <Grid ctrl:SegmentedSlider.ActiveIndex="{Binding FirmwareIntervalUnitIndex}"
-                                                      ctrl:SegmentedSlider.IndicatorBrush="{DynamicResource Brush.Surface}"
-                                                      ctrl:SegmentedSlider.CornerRadius="5.5">
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="*" />
-                                                        <ColumnDefinition Width="*" />
-                                                    </Grid.ColumnDefinitions>
-                                                    <Button Grid.Column="0" Content="{DynamicResource L.Units.MinutesShort}"
-                                                            Style="{StaticResource Seg.FwMin}"
-                                                            Command="{Binding SetFirmwareIntervalUnitCommand}" CommandParameter="min" />
-                                                    <Button Grid.Column="1" Content="{DynamicResource L.Units.HoursShort}"
-                                                            Style="{StaticResource Seg.FwHour}"
-                                                            Command="{Binding SetFirmwareIntervalUnitCommand}" CommandParameter="hour" />
-                                                </Grid>
-                                            </Border>
-                                            <Slider Grid.Column="1" VerticalAlignment="Center"
-                                                    Minimum="{Binding FirmwareCheckIntervalSliderMin}"
-                                                    Maximum="{Binding FirmwareCheckIntervalSliderMax}"
-                                                    TickFrequency="{Binding FirmwareCheckIntervalSliderTick}"
-                                                    IsSnapToTickEnabled="True"
-                                                    Value="{Binding FirmwareCheckIntervalValue}" />
-                                        </Grid>
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                            </Grid>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- ── 10. ACCOUNT ── -->
+                <TextBlock Text="{DynamicResource L.Settings.Account}" Style="{StaticResource MenuSectionLabel}" Margin="10,0,0,6" />
+                <Border Style="{StaticResource MenuGroupCard}" Margin="0,0,0,22">
+                    <Grid Margin="16,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" Style="{StaticResource RowBadge}">
+                            <TextBlock Text="&#xE77B;" FontFamily="Segoe MDL2 Assets" FontSize="13.5"
+                                       Foreground="{DynamicResource Brush.Accent}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
+                            <TextBlock Text="{DynamicResource L.Settings.Account}" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="{Binding AccountEmail}" Style="{StaticResource RowHint}"
+                                       TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                        <Button Grid.Column="2" Content="{DynamicResource L.Settings.SignOut}"
+                                Style="{StaticResource MenuCompactDangerSoft}"
+                                VerticalAlignment="Center"
+                                Command="{Binding SignOutCommand}" />
+                    </Grid>
+                </Border>
+
+                <!-- ── 11. SUPPORT & FEEDBACK ── -->
+                <TextBlock Text="{DynamicResource L.Settings.Section.Support}" Style="{StaticResource MenuSectionLabel}" Margin="10,0,0,6" />
+                <Border Style="{StaticResource MenuGroupCard}" Margin="0,0,0,22">
+                    <StackPanel>
+                        <Button Style="{StaticResource MenuRowButton}" Padding="14,11" Click="OpenBugReport_Click">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.Column="0" Style="{StaticResource RowBadge}" Background="{DynamicResource Brush.WarningSoft}">
+                                    <TextBlock Text="&#xE7BA;" FontFamily="Segoe MDL2 Assets" FontSize="13.5"
+                                               Foreground="{DynamicResource Brush.Warning}"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock Text="{DynamicResource L.BugReport.MenuTitle}" Style="{StaticResource RowTitle}" />
+                                    <TextBlock Text="{DynamicResource L.BugReport.Subtitle}" Style="{StaticResource RowHint}" />
+                                </StackPanel>
+                                <TextBlock Grid.Column="2" Text="&#xE76C;" FontFamily="Segoe MDL2 Assets" FontSize="10"
+                                           Foreground="{DynamicResource Brush.TextMuted}" Opacity="0.7"
+                                           VerticalAlignment="Center" Margin="8,0,2,0" />
+                            </Grid>
+                        </Button>
+
+                        <Border Style="{StaticResource RowHairlinePlain}" />
+
+                        <StackPanel Margin="16,12">
+                            <TextBlock Text="{DynamicResource L.Settings.RemoteSupport.Title}" Style="{StaticResource RowTitle}" />
+                            <TextBlock Text="{DynamicResource L.Settings.RemoteSupport.Hint}" Style="{StaticResource RowHint}" Margin="0,2,0,6" />
+                            <TextBlock Text="{Binding RemoteSupportStatus}" Style="{StaticResource RowHint}"
+                                       Foreground="{DynamicResource Brush.Accent}" Margin="0,0,0,10" />
+                            <WrapPanel>
+                                <Button Content="{DynamicResource L.Settings.RemoteSupport.Enable}"
+                                        Style="{StaticResource Button.Primary}"
+                                        FontSize="12" Padding="12,7" Margin="0,0,8,6"
+                                        Command="{Binding EnableRemoteSupportCommand}"
+                                        IsEnabled="{Binding CanEnableRemoteSupport}" />
+                                <Button Content="{DynamicResource L.Settings.RemoteSupport.Disable}"
+                                        Style="{StaticResource MenuCompactDangerSoft}"
+                                        Margin="0,0,8,6"
+                                        Command="{Binding DisableRemoteSupportCommand}"
+                                        IsEnabled="{Binding IsRemoteSupportBusy, Converter={StaticResource InverseBool}}"
+                                        Visibility="{Binding RemoteSupportEnabled, Converter={StaticResource BoolToVis}}" />
+                                <Button Content="{DynamicResource L.Settings.RemoteSupport.AdminPanel}"
+                                        Style="{StaticResource MenuCompactSoft}"
+                                        Margin="0,0,8,6"
+                                        Command="{Binding OpenAdminPanelCommand}" />
+                                <Button Content="{DynamicResource L.Settings.RemoteSupport.CreateAdminKey}"
+                                        Style="{StaticResource MenuCompactSoft}"
+                                        Margin="0,0,8,6"
+                                        Command="{Binding CreateAdminKeyCommand}" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- ── 12. DIAGNOSTICS & LOAD ── -->
+                <TextBlock Text="{DynamicResource L.Settings.Diagnostics}" Style="{StaticResource MenuSectionLabel}" Margin="10,0,0,6" />
+                <Border Style="{StaticResource MenuGroupCard}" Margin="0,0,0,22">
+                    <StackPanel>
+                        <Grid Margin="16,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0">
+                                <TextBlock Text="{DynamicResource L.Settings.VerboseLogging}" Style="{StaticResource RowTitle}" />
+                                <TextBlock Text="{DynamicResource L.Settings.VerboseLogging.Hint}" Style="{StaticResource RowHint}" />
+                            </StackPanel>
+                            <CheckBox Grid.Column="1" Style="{StaticResource SettingsSwitch}"
+                                      IsChecked="{Binding VerboseLogging}" />
+                        </Grid>
+
+                        <Border Style="{StaticResource RowHairlinePlain}" />
+
+                        <Grid Margin="16,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0">
+                                <TextBlock Text="{DynamicResource L.Settings.HideDevicePollingLogs}" Style="{StaticResource RowTitle}" />
+                                <TextBlock Text="{DynamicResource L.Settings.HideDevicePollingLogs.Hint}" Style="{StaticResource RowHint}" />
+                            </StackPanel>
+                            <CheckBox Grid.Column="1" Style="{StaticResource SettingsSwitch}"
+                                      IsChecked="{Binding HideDevicePollingLogs}" />
+                        </Grid>
+
+                        <Border Style="{StaticResource RowHairlinePlain}" />
+
+                        <Button Style="{StaticResource MenuRowButton}" Padding="14,11" Command="{Binding ShowDeviceLogCommand}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.Column="0" Style="{StaticResource RowBadge}">
+                                    <TextBlock Text="&#xE9D9;" FontFamily="Segoe MDL2 Assets" FontSize="13.5"
+                                               Foreground="{DynamicResource Brush.Accent}"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock Text="{DynamicResource L.DeviceLogs.Open}" Style="{StaticResource RowTitle}" />
+                                    <TextBlock Text="{DynamicResource L.DeviceLogs.OpenHint}" Style="{StaticResource RowHint}" />
+                                </StackPanel>
+                                <TextBlock Grid.Column="2" Text="&#xE76C;" FontFamily="Segoe MDL2 Assets" FontSize="10"
+                                           Foreground="{DynamicResource Brush.TextMuted}" Opacity="0.7"
+                                           VerticalAlignment="Center" Margin="8,0,2,0" />
+                            </Grid>
+                        </Button>
+
+                        <Border Style="{StaticResource RowHairlinePlain}" />
+
+                        <StackPanel Margin="16,12">
+                            <TextBlock Text="{DynamicResource L.Settings.Load}" Style="{StaticResource RowTitle}" Margin="0,0,0,8" />
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="8" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="8" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+
+                                <Border Grid.Column="0" Background="{DynamicResource Brush.SurfaceHover}" CornerRadius="9" Padding="11,9">
+                                    <StackPanel>
+                                        <TextBlock Text="{DynamicResource L.Settings.Load.Cpu}" Style="{StaticResource Text.Caption}" FontSize="11" />
+                                        <TextBlock Text="{Binding LoadCpu}" FontWeight="SemiBold" FontSize="14" Margin="0,2,0,0">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Body}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding LoadIsHigh}" Value="True">
+                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Warning}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
                                     </StackPanel>
                                 </Border>
 
-                                <CheckBox Style="{StaticResource Check.Base}" Margin="0,6,0,0"
-                                          Content="{DynamicResource L.Firmware.Settings.VerifySha}"
-                                          IsChecked="{Binding FirmwareVerifyHash}" />
-
-                                <CheckBox Style="{StaticResource Check.Base}" Margin="0,10,0,0"
-                                          Content="{DynamicResource L.Firmware.Settings.AutoStartOnLaunch}"
-                                          IsChecked="{Binding FirmwareAutoStartOnLaunch}" />
-                                <TextBlock Text="{DynamicResource L.Firmware.Settings.AutoStartOnLaunch.Hint}"
-                                           Style="{StaticResource Text.Caption}" FontSize="11.5"
-                                           Margin="26,3,0,0" TextWrapping="Wrap" />
-                            </StackPanel>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- Photos & Data Transfer -->
-                    <TextBlock Text="{DynamicResource L.Settings.Section.MediaAndTransfer}" Style="{StaticResource MenuSectionLabel}" />
-                    <Border Style="{StaticResource MenuGroupCard}" Margin="0,0,0,18">
-                        <StackPanel>
-                            <StackPanel Margin="14,12">
-                                <TextBlock Text="{DynamicResource L.Settings.HeicTitle}"
-                                           Style="{StaticResource Text.Body}" FontSize="13" FontWeight="Medium" />
-                                <TextBlock Text="{DynamicResource L.Settings.HeicSubtitle}"
-                                           Style="{StaticResource Text.Caption}" FontSize="11.5"
-                                           TextWrapping="Wrap" Margin="0,2,0,8" />
-
-                                <TextBlock Text="{DynamicResource L.Settings.HeicModeLabel}"
-                                           Style="{StaticResource Text.Caption}" FontSize="11.5" Margin="0,0,0,4" />
-                                <ComboBox Style="{StaticResource Input.ComboBox}"
-                                          SelectedIndex="{Binding HeicExportConversionMode, Mode=TwoWay}" Margin="0,0,0,10">
-                                    <ComboBoxItem Content="{DynamicResource L.Photos.HeicModePrompt}" />
-                                    <ComboBoxItem Content="{DynamicResource L.Photos.HeicModePost}" />
-                                    <ComboBoxItem Content="{DynamicResource L.Photos.HeicModeDuring}" />
-                                    <ComboBoxItem Content="{DynamicResource L.Photos.HeicModeDisabled}" />
-                                </ComboBox>
-
-                                <CheckBox Style="{StaticResource Check.Base}" Margin="0,0,0,10"
-                                          Content="{DynamicResource L.Photos.HeicDeleteOriginals}"
-                                          IsChecked="{Binding HeicExportDeleteOriginals}" />
-
-                                <Grid Margin="0,0,0,4">
-                                    <TextBlock Text="{DynamicResource L.MediaConverter.JpegQuality}"
-                                               Style="{StaticResource Text.Caption}" FontSize="12" VerticalAlignment="Center" />
-                                    <Border Style="{StaticResource SettingsValueBadge}" HorizontalAlignment="Right">
-                                        <TextBlock Text="{Binding HeicConversionQuality, StringFormat='{}{0}%'}"
-                                                   FontWeight="SemiBold" FontSize="11.5"
-                                                   Foreground="{DynamicResource Brush.Accent}" HorizontalAlignment="Center" />
-                                    </Border>
-                                </Grid>
-                                <Slider Minimum="60" Maximum="100" Value="{Binding HeicConversionQuality}"
-                                        SmallChange="1" LargeChange="5" IsSnapToTickEnabled="True" TickFrequency="1" />
-                            </StackPanel>
-
-                            <Border Style="{StaticResource SettingsHairline}" />
-
-                            <StackPanel Margin="14,12">
-                                <CheckBox Style="{StaticResource Check.Base}"
-                                          Content="{DynamicResource L.Settings.BlurFlaggedPhotos}"
-                                          IsChecked="{Binding BlurFlaggedPhotos}" />
-                                <TextBlock Text="{DynamicResource L.Settings.BlurFlaggedPhotos.Hint}"
-                                           Style="{StaticResource Text.Caption}" FontSize="11.5"
-                                           TextWrapping="Wrap" Margin="26,4,0,0" />
-                            </StackPanel>
-
-                            <Border Style="{StaticResource SettingsHairline}" />
-
-                            <StackPanel Margin="14,12">
-                                <CheckBox Style="{StaticResource Check.Base}"
-                                          Content="{DynamicResource L.Settings.AutoCleanupRelayedFiles}"
-                                          IsChecked="{Binding AutoCleanupRelayedTransferFiles}" />
-                                <TextBlock Text="{DynamicResource L.Settings.AutoCleanupRelayedFiles.Hint}"
-                                           Style="{StaticResource Text.Caption}" FontSize="11.5"
-                                           TextWrapping="Wrap" Margin="26,4,0,0" />
-                            </StackPanel>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- Updates -->
-                    <TextBlock Text="{DynamicResource L.Update.Title}" Style="{StaticResource MenuSectionLabel}" />
-                    <Border Style="{StaticResource MenuGroupCard}" Margin="0,0,0,18">
-                        <StackPanel>
-                            <StackPanel Margin="14,12">
-                                <Grid>
-                                    <TextBlock Text="{DynamicResource L.Update.Title}"
-                                               Style="{StaticResource Text.Body}" FontSize="13.5" FontWeight="Medium"
-                                               VerticalAlignment="Center" />
-                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                        <TextBlock Text="{DynamicResource L.Update.Version}" Style="{StaticResource Text.Caption}"
-                                                   Margin="0,0,4,0" />
-                                        <TextBlock Text="{Binding CurrentVersion}" Style="{StaticResource Text.Caption}"
-                                                   FontWeight="SemiBold" Foreground="{DynamicResource Brush.Accent}" />
+                                <Border Grid.Column="2" Background="{DynamicResource Brush.SurfaceHover}" CornerRadius="9" Padding="11,9">
+                                    <StackPanel>
+                                        <TextBlock Text="{DynamicResource L.Settings.Load.Memory}" Style="{StaticResource Text.Caption}" FontSize="11" />
+                                        <TextBlock Text="{Binding LoadMemory}" Style="{StaticResource Text.Body}" FontWeight="SemiBold" FontSize="14" Margin="0,2,0,0" />
                                     </StackPanel>
-                                </Grid>
+                                </Border>
 
-                                <TextBlock Text="{Binding UpdateStatus}" Style="{StaticResource Text.Caption}"
-                                           FontSize="11.5" TextWrapping="Wrap" Margin="0,6,0,0"
-                                           Visibility="{Binding UpdateStatus, Converter={StaticResource NullToCollapsed}}" />
-
-                                <ProgressBar Style="{StaticResource Progress.Slim}" Minimum="0" Maximum="1"
-                                             Value="{Binding UpdateProgress}" Margin="0,10,0,0"
-                                             Visibility="{Binding IsDownloadingUpdate, Converter={StaticResource BoolToVis}}" />
-
-                                <WrapPanel Margin="0,12,0,0">
-                                    <Button Content="{DynamicResource L.Update.Check}"
-                                            Style="{StaticResource MenuCompactSoft}"
-                                            Command="{Binding CheckUpdateCommand}"
-                                            IsEnabled="{Binding IsUpdateBusy, Converter={StaticResource InverseBool}}"
-                                            Margin="0,0,8,6" />
-                                    <Button Content="{DynamicResource L.Update.Download}"
-                                            Style="{StaticResource Button.Primary}" FontSize="12" Padding="12,7"
-                                            Command="{Binding DownloadUpdateCommand}"
-                                            IsEnabled="{Binding IsUpdateBusy, Converter={StaticResource InverseBool}}"
-                                            Visibility="{Binding UpdateAvailable, Converter={StaticResource BoolToVis}}"
-                                            Margin="0,0,8,6" />
-                                    <Button Content="{DynamicResource L.Update.Install}"
-                                            Style="{StaticResource Button.Primary}" FontSize="12" Padding="12,7"
-                                            Command="{Binding InstallUpdateCommand}"
-                                            Visibility="{Binding UpdateReady, Converter={StaticResource BoolToVis}}"
-                                            Margin="0,0,8,6" />
-                                    <Button Content="{DynamicResource L.WhatsNew.Button}"
-                                            Style="{StaticResource Button.Ghost}" FontSize="12" Padding="10,7"
-                                            Command="{Binding ShowWhatsNewCommand}" Margin="0,0,0,6" />
-                                </WrapPanel>
-                            </StackPanel>
-
-                            <Border Style="{StaticResource SettingsHairline}" />
-
-                            <StackPanel Margin="14,12">
-                                <CheckBox Style="{StaticResource Check.Base}"
-                                          Content="{DynamicResource L.Settings.Updates.AutoInstall}"
-                                          IsChecked="{Binding AutoInstallUpdates}" />
-                                <TextBlock Text="{DynamicResource L.Settings.Updates.AutoInstallHint}"
-                                           Style="{StaticResource Text.Caption}" FontSize="11.5"
-                                           TextWrapping="Wrap" Margin="26,4,0,10" />
-                                <Grid IsEnabled="{Binding AutoInstallUpdates}">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Text="{DynamicResource L.Settings.Updates.IdleDelayLabel}"
-                                               Style="{StaticResource Text.Caption}" FontSize="12"
-                                               VerticalAlignment="Center" Margin="0,0,10,0" />
-                                    <ComboBox Grid.Column="1"
-                                              Style="{StaticResource Input.ComboBox}"
-                                              ItemsSource="{Binding AutoUpdateIdlePresets}"
-                                              SelectedItem="{Binding AutoUpdateIdleMinutes}"
-                                              Width="110" Height="32">
-                                        <ComboBox.ItemTemplate>
-                                            <DataTemplate>
-                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding}"
-                                                               Style="{StaticResource Text.Body}" FontSize="12.5"
-                                                               VerticalAlignment="Center" Margin="0,0,4,0" />
-                                                    <TextBlock Text="{DynamicResource L.Units.MinutesShort}"
-                                                               Style="{StaticResource Text.Body}" FontSize="12.5"
-                                                               VerticalAlignment="Center" />
-                                                </StackPanel>
-                                            </DataTemplate>
-                                        </ComboBox.ItemTemplate>
-                                    </ComboBox>
-                                </Grid>
-                            </StackPanel>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- Diagnostics & System Load -->
-                    <TextBlock Text="{DynamicResource L.Settings.Diagnostics}" Style="{StaticResource MenuSectionLabel}" />
-                    <Border Style="{StaticResource MenuGroupCard}" Margin="0,0,0,18">
-                        <StackPanel>
-                            <StackPanel Margin="14,12">
-                                <CheckBox Style="{StaticResource Check.Base}"
-                                          Content="{DynamicResource L.Settings.VerboseLogging}"
-                                          IsChecked="{Binding VerboseLogging}" />
-                                <TextBlock Style="{StaticResource Text.Caption}" FontSize="11.5"
-                                           TextWrapping="Wrap" Margin="26,4,0,10"
-                                           Text="{DynamicResource L.Settings.VerboseLogging.Hint}" />
-
-                                <CheckBox Style="{StaticResource Check.Base}"
-                                          Content="{DynamicResource L.Settings.HideDevicePollingLogs}"
-                                          IsChecked="{Binding HideDevicePollingLogs}" />
-                                <TextBlock Style="{StaticResource Text.Caption}" FontSize="11.5"
-                                           TextWrapping="Wrap" Margin="26,4,0,0"
-                                           Text="{DynamicResource L.Settings.HideDevicePollingLogs.Hint}" />
-                            </StackPanel>
-
-                            <Border Style="{StaticResource SettingsHairline}" />
-
-                            <!-- Live device log row button -->
-                            <Button Style="{StaticResource MenuRowButton}" Command="{Binding ShowDeviceLogCommand}">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <Border Style="{StaticResource SettingsIconBadge}">
-                                        <TextBlock Text="&#xE9D9;" FontFamily="Segoe MDL2 Assets" FontSize="13"
-                                                   Foreground="{DynamicResource Brush.Accent}"
-                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                    </Border>
-                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                        <TextBlock Text="{DynamicResource L.DeviceLogs.Open}"
-                                                   Style="{StaticResource Text.Body}" FontSize="13" FontWeight="Medium" />
-                                        <TextBlock Text="{DynamicResource L.DeviceLogs.OpenHint}"
-                                                   Style="{StaticResource Text.Caption}" FontSize="11.5" TextWrapping="Wrap" />
+                                <Border Grid.Column="4" Background="{DynamicResource Brush.SurfaceHover}" CornerRadius="9" Padding="11,9">
+                                    <StackPanel>
+                                        <TextBlock Text="{DynamicResource L.Settings.Load.Helpers}" Style="{StaticResource Text.Caption}" FontSize="11" TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding LoadHelpers}" Style="{StaticResource Text.Body}" FontWeight="SemiBold" FontSize="14" Margin="0,2,0,0" />
                                     </StackPanel>
-                                    <TextBlock Grid.Column="2" Text="&#xE76C;" FontFamily="Segoe MDL2 Assets" FontSize="10"
-                                               Foreground="{DynamicResource Brush.TextMuted}" Opacity="0.7"
-                                               VerticalAlignment="Center" Margin="8,0,2,0" />
-                                </Grid>
-                            </Button>
-
-                            <Border Style="{StaticResource SettingsHairline}" />
-
-                            <!-- Load metrics -->
-                            <StackPanel Margin="14,12">
-                                <TextBlock Text="{DynamicResource L.Settings.Load}"
-                                           Style="{StaticResource Text.Body}" FontSize="13" FontWeight="Medium"
-                                           Margin="0,0,0,8" />
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="8" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="8" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-
-                                    <Border Grid.Column="0" Background="{DynamicResource Brush.SurfaceHover}"
-                                            CornerRadius="8" Padding="10,8">
-                                        <StackPanel>
-                                            <TextBlock Text="{DynamicResource L.Settings.Load.Cpu}"
-                                                       Style="{StaticResource Text.Caption}" FontSize="11" />
-                                            <TextBlock Text="{Binding LoadCpu}" FontWeight="SemiBold" FontSize="13.5" Margin="0,2,0,0">
-                                                <TextBlock.Style>
-                                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Body}">
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding LoadIsHigh}" Value="True">
-                                                                <Setter Property="Foreground" Value="{DynamicResource Brush.Warning}" />
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </TextBlock.Style>
-                                            </TextBlock>
-                                        </StackPanel>
-                                    </Border>
-
-                                    <Border Grid.Column="2" Background="{DynamicResource Brush.SurfaceHover}"
-                                            CornerRadius="8" Padding="10,8">
-                                        <StackPanel>
-                                            <TextBlock Text="{DynamicResource L.Settings.Load.Memory}"
-                                                       Style="{StaticResource Text.Caption}" FontSize="11" />
-                                            <TextBlock Text="{Binding LoadMemory}" Style="{StaticResource Text.Body}"
-                                                       FontWeight="SemiBold" FontSize="13.5" Margin="0,2,0,0" />
-                                        </StackPanel>
-                                    </Border>
-
-                                    <Border Grid.Column="4" Background="{DynamicResource Brush.SurfaceHover}"
-                                            CornerRadius="8" Padding="10,8">
-                                        <StackPanel>
-                                            <TextBlock Text="{DynamicResource L.Settings.Load.Helpers}"
-                                                       Style="{StaticResource Text.Caption}" FontSize="11" TextWrapping="Wrap" />
-                                            <TextBlock Text="{Binding LoadHelpers}" Style="{StaticResource Text.Body}"
-                                                       FontWeight="SemiBold" FontSize="13.5" Margin="0,2,0,0" />
-                                        </StackPanel>
-                                    </Border>
-                                </Grid>
-                                <TextBlock Style="{StaticResource Text.Caption}" FontSize="11"
-                                           TextWrapping="Wrap" Margin="0,8,0,0"
-                                           Text="{DynamicResource L.Settings.Load.Hint}" />
-                            </StackPanel>
+                                </Border>
+                            </Grid>
+                            <TextBlock Text="{DynamicResource L.Settings.Load.Hint}" Style="{StaticResource RowHint}" Margin="0,8,0,0" />
                         </StackPanel>
-                    </Border>
 
-                    <!-- Download throughput diagnostics -->
-                    <TextBlock Text="{DynamicResource L.Settings.Throughput}" Style="{StaticResource MenuSectionLabel}" />
-                    <Border Style="{StaticResource MenuGroupCard}" Margin="0,0,0,18">
-                        <StackPanel Margin="14,12">
-                            <TextBlock Text="{Binding ThroughputStatus}" Style="{StaticResource Text.Caption}"
-                                       FontSize="12" TextWrapping="Wrap" Margin="0,0,0,10"
+                        <Border Style="{StaticResource RowHairlinePlain}" />
+
+                        <!-- Throughput diagnostics -->
+                        <StackPanel Margin="16,12">
+                            <TextBlock Text="{DynamicResource L.Settings.Throughput}" Style="{StaticResource RowTitle}" Margin="0,0,0,4" />
+                            <TextBlock Text="{Binding ThroughputStatus}" Style="{StaticResource RowHint}" Margin="0,0,0,10"
                                        Visibility="{Binding ThroughputStatus, Converter={StaticResource NullToCollapsed}}" />
 
                             <ItemsControl ItemsSource="{Binding ThroughputFindings}"
                                           Visibility="{Binding HasThroughputFindings, Converter={StaticResource BoolToVis}}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Border Background="{DynamicResource Brush.SurfaceHover}" CornerRadius="8"
+                                        <Border Background="{DynamicResource Brush.SurfaceHover}" CornerRadius="9"
                                                 Padding="12" Margin="0,0,0,8">
                                             <StackPanel>
                                                 <TextBlock Text="{Binding Title}" Style="{StaticResource Text.Body}"
                                                            FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                                <TextBlock Text="{Binding Detail}" Style="{StaticResource Text.Caption}"
-                                                           FontSize="11.5" TextWrapping="Wrap" Margin="0,3,0,0" />
+                                                <TextBlock Text="{Binding Detail}" Style="{StaticResource RowHint}" />
                                                 <TextBlock Text="{Binding FixMessage}"
-                                                           Style="{StaticResource Text.Caption}" FontSize="11.5"
-                                                           TextWrapping="Wrap" Foreground="{DynamicResource Brush.Danger}"
-                                                           Margin="0,5,0,0"
+                                                           Style="{StaticResource RowHint}"
+                                                           Foreground="{DynamicResource Brush.Danger}"
                                                            Visibility="{Binding FixFailed, Converter={StaticResource BoolToVis}}" />
                                                 <WrapPanel Margin="0,8,0,0">
                                                     <Button Content="{DynamicResource L.Settings.Throughput.Fix}"
@@ -1392,17 +1507,22 @@
                                     Command="{Binding ScanThroughputCommand}"
                                     IsEnabled="{Binding IsScanningThroughput, Converter={StaticResource InverseBool}}" />
                         </StackPanel>
-                    </Border>
-                </StackPanel>
-            </Grid>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
 
-            <!-- Bottom Save CTA -->
-            <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,6,0,8">
+        <!-- ===== Clean Sticky Save Bar (sits cleanly above the MainWindow bottom credit!) ===== -->
+        <Border Grid.Row="2" Background="{DynamicResource Brush.Background}"
+                BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,1,0,0"
+                Padding="28,12,28,28">
+            <Grid MaxWidth="680" HorizontalAlignment="Stretch">
                 <Button Content="{DynamicResource L.Settings.Save}"
                         Style="{StaticResource Button.Primary}"
-                        Padding="30,11" FontSize="13.5"
+                        Padding="28,10" FontSize="13.5"
+                        HorizontalAlignment="Right"
                         Command="{Binding SaveCommand}" />
-            </StackPanel>
-        </Grid>
-    </ScrollViewer>
+            </Grid>
+        </Border>
+    </Grid>
 </UserControl>
