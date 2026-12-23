@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using IPAStudio.Core.Diagnostics;
 using iMobileDevice;
 using iMobileDevice.iDevice;
@@ -244,4 +245,181 @@ public static class NativeDevice
 
     /// <summary>Shortens a UDID for log lines, which do not need the whole thing.</summary>
     private static string Short(string udid) => udid.Length > 8 ? udid[..8] + "…" : udid;
+
+    private static readonly ConcurrentDictionary<string, (long FreeBytes, long TickMs)> DiskSpaceCache =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    private static readonly ConcurrentDictionary<string, (string ProductType, string OsVersion, long TickMs)> DeviceCapsCache =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    private const long DiskSpaceCacheTtlMs = 15_000;
+    private const long DeviceCapsCacheTtlMs = 60_000;
+
+    /// <summary>
+    /// Invalidates cached disk space for a device (e.g. after a batch install completes).
+    /// </summary>
+    public static void InvalidateDiskSpaceCache(string udid)
+    {
+        if (!string.IsNullOrWhiteSpace(udid))
+            DiskSpaceCache.TryRemove(udid, out _);
+    }
+
+    /// <summary>
+    /// Reads realistic free disk space from <c>com.apple.disk_usage</c> natively via lockdownd
+    /// (zero process spawn), cached per UDID for 15 seconds. Prefers <c>AmountDataAvailable</c>
+    /// and falls back to <c>TotalDataAvailable</c>. Returns false (<paramref name="freeBytes"/> = -1)
+    /// when unavailable.
+    /// </summary>
+    public static bool TryGetFreeDiskSpaceBytes(string udid, out long freeBytes, bool bypassCache = false)
+    {
+        freeBytes = -1;
+        if (string.IsNullOrWhiteSpace(udid)) return false;
+
+        var now = Environment.TickCount64;
+        if (!bypassCache &&
+            DiskSpaceCache.TryGetValue(udid, out var cached) &&
+            now - cached.TickMs < DiskSpaceCacheTtlMs)
+        {
+            freeBytes = cached.FreeBytes;
+            return freeBytes >= 0;
+        }
+
+        try
+        {
+            EnsureLoaded();
+            var lockdown = LibiMobileDevice.Instance.Lockdown;
+            var plist = LibiMobileDevice.Instance.Plist;
+
+            if (Open(udid, out var device) != iDeviceError.Success)
+                return false;
+
+            using (device)
+            {
+                if (lockdown.lockdownd_client_new_with_handshake(device, out var client, "IPAStudio")
+                    != LockdownError.Success)
+                    return false;
+
+                using (client)
+                {
+                    var amountAvail = TryReadUInt64DomainKey(lockdown, plist, client, "com.apple.disk_usage", "AmountDataAvailable");
+                    if (amountAvail >= 0)
+                    {
+                        freeBytes = amountAvail;
+                    }
+                    else
+                    {
+                        var totalAvail = TryReadUInt64DomainKey(lockdown, plist, client, "com.apple.disk_usage", "TotalDataAvailable");
+                        freeBytes = totalAvail;
+                    }
+                }
+            }
+
+            DiskSpaceCache[udid] = (freeBytes, now);
+            return freeBytes >= 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Reads <c>ProductType</c> and <c>ProductVersion</c> natively via lockdownd with a short
+    /// per-UDID cache so adaptive concurrency can evaluate device capabilities without spawning tools.
+    /// </summary>
+    public static bool TryGetDeviceOsAndProduct(string udid, out string productType, out string osVersion)
+    {
+        productType = "";
+        osVersion = "";
+        if (string.IsNullOrWhiteSpace(udid)) return false;
+
+        var now = Environment.TickCount64;
+        if (DeviceCapsCache.TryGetValue(udid, out var cached) &&
+            now - cached.TickMs < DeviceCapsCacheTtlMs)
+        {
+            productType = cached.ProductType;
+            osVersion = cached.OsVersion;
+            return productType.Length > 0 || osVersion.Length > 0;
+        }
+
+        try
+        {
+            EnsureLoaded();
+            var lockdown = LibiMobileDevice.Instance.Lockdown;
+            var plist = LibiMobileDevice.Instance.Plist;
+
+            if (Open(udid, out var device) != iDeviceError.Success)
+                return false;
+
+            using (device)
+            {
+                if (lockdown.lockdownd_client_new_with_handshake(device, out var client, "IPAStudio")
+                    != LockdownError.Success)
+                    return false;
+
+                using (client)
+                {
+                    productType = TryReadStringDomainKey(lockdown, plist, client, null, "ProductType") ?? "";
+                    osVersion = TryReadStringDomainKey(lockdown, plist, client, null, "ProductVersion") ?? "";
+                }
+            }
+
+            DeviceCapsCache[udid] = (productType, osVersion, now);
+            return productType.Length > 0 || osVersion.Length > 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static long TryReadUInt64DomainKey(
+        iMobileDevice.Lockdown.ILockdownApi lockdown,
+        iMobileDevice.Plist.IPlistApi plist,
+        LockdownClientHandle client,
+        string domain,
+        string key)
+    {
+        try
+        {
+            if (lockdown.lockdownd_get_value(client, domain, key, out var node) != LockdownError.Success)
+                return -1;
+            using (node)
+            {
+                if (node.IsInvalid) return -1;
+                ulong raw = 0;
+                plist.plist_get_uint_val(node, ref raw);
+                if (raw == 0) return -1;
+                return raw > long.MaxValue ? long.MaxValue : (long)raw;
+            }
+        }
+        catch
+        {
+            return -1;
+        }
+    }
+
+    private static string? TryReadStringDomainKey(
+        iMobileDevice.Lockdown.ILockdownApi lockdown,
+        iMobileDevice.Plist.IPlistApi plist,
+        LockdownClientHandle client,
+        string? domain,
+        string key)
+    {
+        try
+        {
+            if (lockdown.lockdownd_get_value(client, domain!, key, out var node) != LockdownError.Success)
+                return null;
+            using (node)
+            {
+                if (node.IsInvalid) return null;
+                plist.plist_get_string_val(node, out var value);
+                return value;
+            }
+        }
+        catch
+        {
+            return null;
+        }
+    }
 }

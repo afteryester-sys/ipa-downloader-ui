@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.IO.Compression;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -83,6 +84,17 @@ public sealed record IpaLicenseReport(
 }
 
 /// <summary>
+/// Single-pass inspection result bundling both the FairPlay licence report and the
+/// pre-built XML <c>client_options</c> plist for <c>instproxy_install</c>, plus archive size
+/// estimates used for Johnson's rule batch ordering.
+/// </summary>
+public sealed record IpaInstallInspection(
+    IpaLicenseReport License,
+    string ClientOptionsXml,
+    long UncompressedSizeBytes,
+    int EntryCount);
+
+/// <summary>
 /// Reads the FairPlay licence parts out of an IPA.
 ///
 /// Apps from the App Store are encrypted, and the key material does not travel inside the
@@ -106,6 +118,249 @@ public sealed record IpaLicenseReport(
 public static partial class IpaLicense
 {
     private const string MetadataEntry = "iTunesMetadata.plist";
+    private const int InspectionCacheMaxEntries = 64;
+
+    private static readonly ConcurrentDictionary<(string FullPath, long Length, long LastWriteTicks), IpaInstallInspection>
+        InspectionCache = new();
+
+    /// <summary>
+    /// Cached wrapper around <see cref="InspectAndBuildClientOptions"/> keyed by file path,
+    /// length, and last-write timestamp so repeated checks on the same IPA avoid re-opening the ZIP.
+    /// </summary>
+    public static IpaInstallInspection InspectAndBuildClientOptionsCached(string ipaPath)
+    {
+        try
+        {
+            var fullPath = Path.GetFullPath(ipaPath);
+            var fi = new FileInfo(fullPath);
+            if (!fi.Exists)
+                return InspectAndBuildClientOptions(ipaPath);
+
+            var key = (fullPath, fi.Length, fi.LastWriteTimeUtc.Ticks);
+            if (InspectionCache.TryGetValue(key, out var cached))
+                return cached;
+
+            var inspected = InspectAndBuildClientOptions(fullPath);
+            if (inspected.License.ReadError is null)
+            {
+                if (InspectionCache.Count >= InspectionCacheMaxEntries)
+                    InspectionCache.Clear();
+                InspectionCache[key] = inspected;
+            }
+            return inspected;
+        }
+        catch
+        {
+            return InspectAndBuildClientOptions(ipaPath);
+        }
+    }
+
+    /// <summary>
+    /// Opens the IPA ZIP once to collect the FairPlay licence report, the Base64 XML
+    /// <c>client_options</c> plist (<c>iTunesMetadata</c> + main <c>ApplicationSINF</c>),
+    /// and basic archive stats for scheduling. Never throws.
+    /// </summary>
+    public static IpaInstallInspection InspectAndBuildClientOptions(string ipaPath)
+    {
+        byte[]? metadataBytes = null;
+        byte[]? sinfBytes = null;
+        long uncompressedTotal = 0;
+        int entryCount = 0;
+
+        try
+        {
+            using var zip = ZipFile.OpenRead(ipaPath);
+
+            var hasMetadata = false;
+            var hasProvisioningProfile = false;
+            string? appleId = null;
+            string? dsId = null;
+            var sinfEntries = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            ZipArchiveEntry? manifest = null;
+            ZipArchiveEntry? bestSinf = null;
+            var bestSinfDepth = int.MaxValue;
+            string? bundleRoot = null;
+
+            foreach (var entry in zip.Entries)
+            {
+                entryCount++;
+                if (entry.Length > 0) uncompressedTotal += entry.Length;
+
+                var name = entry.FullName.Replace('\\', '/');
+
+                if (!hasProvisioningProfile && name.EndsWith("embedded.mobileprovision", StringComparison.OrdinalIgnoreCase))
+                {
+                    hasProvisioningProfile = true;
+                }
+
+                if (!hasMetadata && name.Equals(MetadataEntry, StringComparison.OrdinalIgnoreCase))
+                {
+                    hasMetadata = true;
+                    if (entry.Length is > 0 and < 4 * 1024 * 1024)
+                    {
+                        metadataBytes = ReadEntryBytesSafe(entry);
+                        (appleId, dsId) = ParseAccountFromBytes(metadataBytes);
+                    }
+                    else
+                    {
+                        (appleId, dsId) = ReadAccount(entry);
+                    }
+                    continue;
+                }
+
+                if (name.EndsWith(".sinf", StringComparison.OrdinalIgnoreCase))
+                {
+                    sinfEntries.Add(name);
+
+                    if (name.StartsWith("Payload/", StringComparison.OrdinalIgnoreCase) &&
+                        name.Contains("/SC_Info/", StringComparison.OrdinalIgnoreCase) &&
+                        entry.Length is > 0 and < 2 * 1024 * 1024)
+                    {
+                        var depth = name.Count(c => c == '/');
+                        if (bestSinf is null || (depth == 3 && bestSinfDepth != 3))
+                        {
+                            bestSinf = entry;
+                            bestSinfDepth = depth;
+                        }
+                    }
+                }
+
+                var root = BundleRootOf(name);
+                if (root is not null && (bundleRoot is null || root.Length < bundleRoot.Length))
+                    bundleRoot = root;
+
+                if (name.EndsWith("/SC_Info/Manifest.plist", StringComparison.OrdinalIgnoreCase))
+                {
+                    var root2 = BundleRootOf(name);
+                    if (manifest is null || (root2 is not null && root2.Length <= (bundleRoot?.Length ?? int.MaxValue)))
+                        manifest = entry;
+                }
+            }
+
+            if (bestSinf is not null)
+                sinfBytes = ReadEntryBytesSafe(bestSinf);
+
+            var required = manifest is not null && bundleRoot is not null
+                ? ReadRequiredSinfPaths(manifest, bundleRoot)
+                : Array.Empty<string>();
+
+            var missing = required
+                .Where(p => !sinfEntries.Contains(p))
+                .ToArray();
+
+            var report = new IpaLicenseReport(
+                HasMetadata: hasMetadata,
+                SinfCount: sinfEntries.Count,
+                AppleId: appleId,
+                AccountDsId: dsId,
+                RequiredSinfPaths: required,
+                MissingSinfPaths: missing,
+                ReadError: null,
+                HasProvisioningProfile: hasProvisioningProfile);
+
+            return new IpaInstallInspection(
+                report,
+                BuildClientOptionsXmlFromBytes(metadataBytes, sinfBytes),
+                uncompressedTotal,
+                entryCount);
+        }
+        catch (Exception ex)
+        {
+            var report = new IpaLicenseReport(
+                HasMetadata: false,
+                SinfCount: 0,
+                AppleId: null,
+                AccountDsId: null,
+                RequiredSinfPaths: Array.Empty<string>(),
+                MissingSinfPaths: Array.Empty<string>(),
+                ReadError: ex.Message,
+                HasProvisioningProfile: false);
+
+            return new IpaInstallInspection(
+                report,
+                BuildClientOptionsXmlFromBytes(null, null),
+                uncompressedTotal,
+                entryCount);
+        }
+    }
+
+    /// <summary>
+    /// Formats XML <c>client_options</c> plist from raw <c>iTunesMetadata.plist</c> and
+    /// <c>ApplicationSINF</c> bytes using Base64 &lt;data&gt;.
+    /// </summary>
+    public static string BuildClientOptionsXmlFromBytes(byte[]? metadataBytes, byte[]? sinfBytes)
+    {
+        var sb = new StringBuilder(512);
+        sb.AppendLine("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
+        sb.AppendLine("<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">");
+        sb.AppendLine("<plist version=\"1.0\">");
+        sb.AppendLine("<dict>");
+
+        if (metadataBytes is { Length: > 0 })
+        {
+            sb.AppendLine("  <key>iTunesMetadata</key>");
+            sb.Append("  <data>").Append(Convert.ToBase64String(metadataBytes)).AppendLine("</data>");
+        }
+
+        if (sinfBytes is { Length: > 0 })
+        {
+            sb.AppendLine("  <key>ApplicationSINF</key>");
+            sb.Append("  <data>").Append(Convert.ToBase64String(sinfBytes)).AppendLine("</data>");
+        }
+
+        sb.AppendLine("</dict>");
+        sb.AppendLine("</plist>");
+        return sb.ToString();
+    }
+
+    private static byte[]? ReadEntryBytesSafe(ZipArchiveEntry entry)
+    {
+        try
+        {
+            using var s = entry.Open();
+            using var ms = new MemoryStream((int)Math.Min(Math.Max(0, entry.Length), int.MaxValue));
+            s.CopyTo(ms);
+            return ms.ToArray();
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static (string? AppleId, string? DsId) ParseAccountFromBytes(byte[]? bytes)
+    {
+        if (bytes is null || bytes.Length == 0) return (null, null);
+        try
+        {
+            if (BinaryPlist.LooksBinary(bytes))
+            {
+                var plist = BinaryPlist.Parse(bytes);
+                if (plist is not null)
+                {
+                    var appleId = BinaryPlist.FindString(plist, "apple-id", "appleId", "userName", "AppleID");
+                    var dsId = BinaryPlist.FindString(plist, "DSPersonID", "dsPersonId", "ds-person-id");
+                    return (appleId, dsId);
+                }
+            }
+
+            var text = Encoding.UTF8.GetString(bytes);
+            string? xmlAppleId = null, xmlDsId = null;
+            foreach (var m in MetadataFieldRegex().Matches(text).Cast<Match>())
+            {
+                var value = m.Groups["v"].Value;
+                if (m.Groups["k"].Value.Equals("appleId", StringComparison.OrdinalIgnoreCase))
+                    xmlAppleId ??= value;
+                else
+                    xmlDsId ??= value;
+            }
+            return (xmlAppleId, xmlDsId);
+        }
+        catch
+        {
+            return (null, null);
+        }
+    }
 
     /// <summary>
     /// Paths inside <c>Manifest.plist</c>. Matching on the raw bytes rather than parsing the

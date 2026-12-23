@@ -1884,4 +1884,32 @@
     <sys:String x:Key="L.Queue.PickCatalogReplacement">Замена из Каталога…</sys:String>
     <sys:String x:Key="L.Queue.CatalogSearchPlaceholder">Поиск по названию, Apple ID или Bundle ID…</sys:String>
     <sys:String x:Key="L.Queue.CatalogNoResults">Ничего не найдено в Каталоге.</sys:String>
+
+    <!-- Ускоренный формат установки и пересборка настроек -->
+    <sys:String x:Key="L.Settings.FastInstall">Ускоренный формат установки</sys:String>
+    <sys:String x:Key="L.Settings.FastInstall.Toggle">Ускоренный формат установки (BETA)</sys:String>
+    <sys:String x:Key="L.Settings.FastInstall.Hint">Включает новый конвейер: однократное чтение ZIP, переиспользование AFC-сессии, двойную буферизацию, умный бюджет памяти устройства, адаптивную параллельность installd (до 2 на новых iPhone по USB с iOS 15+), порядок Джонсона и пакетную проверку установленных приложений. Если выключено — работает стандартный формат без изменений.</sys:String>
+    <sys:String x:Key="L.Settings.Section.General">Основные</sys:String>
+    <sys:String x:Key="L.Settings.Section.Auth">Авторизация и ipatool</sys:String>
+    <sys:String x:Key="L.Settings.Section.Folders">Папки</sys:String>
+    <sys:String x:Key="L.Settings.Section.Interface">Интерфейс и уведомления</sys:String>
+    <sys:String x:Key="L.Settings.Section.Install">Установка и загрузки</sys:String>
+    <sys:String x:Key="L.Settings.Section.MediaAndTransfer">Фото и передача данных</sys:String>
+    <sys:String x:Key="L.Settings.Section.Support">Обратная связь и поддержка</sys:String>
+    <sys:String x:Key="L.Settings.IpatoolV2.Short">v2 (без iCloud)</sys:String>
+    <sys:String x:Key="L.Settings.IpatoolV3.Short">v3 (с iCloud)</sys:String>
+    <sys:String x:Key="L.Settings.Mode.DownloadAndInstall.Short">Скачать и уст.</sys:String>
+    <sys:String x:Key="L.Settings.Mode.DownloadOnly.Short">Только скачать</sys:String>
+    <sys:String x:Key="L.Settings.Mode.InstallExistingOnly.Short">Только уст.</sys:String>
+    <sys:String x:Key="L.Settings.Resume.Restart.Short">С нуля</sys:String>
+    <sys:String x:Key="L.Settings.Resume.Keep.Short">Сохранять части</sys:String>
+    <sys:String x:Key="L.Settings.TaskbarProgress.Green.Short">Зелёный</sys:String>
+    <sys:String x:Key="L.Settings.TaskbarProgress.Amber.Short">Янтарный</sys:String>
+    <sys:String x:Key="L.Settings.Subtitle">Общие параметры приложения, установки и устройств</sys:String>
+    <sys:String x:Key="L.Settings.RemoteSupport.Title">Удалённая поддержка</sys:String>
+    <sys:String x:Key="L.Settings.RemoteSupport.Hint">Администратор увидит имя компьютера, версии Windows, IPA Studio и RustDesk, а подключение будет выполняться через RustDesk. Apple ID, пароли и файлы не передаются.</sys:String>
+    <sys:String x:Key="L.Settings.RemoteSupport.Enable">Разрешить поддержку</sys:String>
+    <sys:String x:Key="L.Settings.RemoteSupport.Disable">Отозвать доступ</sys:String>
+    <sys:String x:Key="L.Settings.RemoteSupport.AdminPanel">Панель администратора</sys:String>
+    <sys:String x:Key="L.Settings.RemoteSupport.CreateAdminKey">Создать админ-ключ</sys:String>
 </ResourceDictionary>

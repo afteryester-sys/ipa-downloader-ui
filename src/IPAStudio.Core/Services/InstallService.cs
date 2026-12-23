@@ -151,6 +151,284 @@ public sealed partial class InstallService
     private int _maxParallelInstallsPerDevice = 2;
 
     /// <summary>
+    /// Opt-in accelerated install format toggle (default false keeps the classic pipeline intact).
+    /// </summary>
+    public bool FastInstallFormat
+    {
+        get => _fastInstallFormat;
+        set
+        {
+            if (_fastInstallFormat == value) return;
+            _fastInstallFormat = value;
+            // Rebuild per-device installd/staging limiters when mode changes.
+            _stagingSlots.Clear();
+            _installdLocks.Clear();
+            _installdCaps.Clear();
+        }
+    }
+
+    private volatile bool _fastInstallFormat;
+
+    /// <summary>
+    /// Byte-based staging budget per device used in fast install mode so /PublicStaging
+    /// cannot exhaust device storage while still allowing multiple small IPAs to pipeline ahead.
+    /// </summary>
+    internal sealed class StagingByteBudget
+    {
+        public const long FallbackCapBytes = 2L * 1024 * 1024 * 1024;   // 2 GiB
+        public const long MaxCapBytes = 4L * 1024 * 1024 * 1024;        // 4 GiB
+        public const long SafetyReserveBytes = 1536L * 1024 * 1024;     // 1.5 GiB
+        public const int MaxFilesWhenUnknown = 2;
+        public const int MaxFilesWhenKnown = 4;
+
+        private readonly object _sync = new();
+        private readonly Queue<(long Bytes, long FreeDiskBytes, TaskCompletionSource<bool> Tcs)> _waiters = new();
+        private long _reservedBytes;
+        private int _inFlightCount;
+
+        public long ReservedBytes { get { lock (_sync) return _reservedBytes; } }
+        public int InFlightCount { get { lock (_sync) return _inFlightCount; } }
+
+        private bool CanGrantLocked(long requiredBytes, long freeDiskBytes)
+        {
+            if (_inFlightCount == 0) return true; // Never deadlock on a single oversized IPA.
+
+            var maxFiles = freeDiskBytes < 0 ? MaxFilesWhenUnknown : MaxFilesWhenKnown;
+            if (_inFlightCount >= maxFiles) return false;
+
+            var budgetLimit = freeDiskBytes < 0
+                ? FallbackCapBytes
+                : Math.Min(MaxCapBytes, Math.Max(0, freeDiskBytes - SafetyReserveBytes));
+
+            return _reservedBytes + Math.Max(0, requiredBytes) <= budgetLimit;
+        }
+
+        public async Task<IDisposable> AcquireAsync(long requiredBytes, long freeDiskBytes, CancellationToken ct)
+        {
+            var clampedBytes = Math.Max(0, requiredBytes);
+            TaskCompletionSource<bool> tcs;
+
+            lock (_sync)
+            {
+                if (CanGrantLocked(clampedBytes, freeDiskBytes))
+                {
+                    _inFlightCount++;
+                    _reservedBytes += clampedBytes;
+                    return new Lease(this, clampedBytes);
+                }
+
+                tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                _waiters.Enqueue((clampedBytes, freeDiskBytes, tcs));
+            }
+
+            await using var reg = ct.Register(() => tcs.TrySetCanceled(ct)).ConfigureAwait(false);
+            try
+            {
+                await tcs.Task.ConfigureAwait(false);
+                return new Lease(this, clampedBytes);
+            }
+            catch (OperationCanceledException)
+            {
+                lock (_sync)
+                {
+                    if (tcs.Task.IsCompletedSuccessfully)
+                    {
+                        ReleaseLocked(clampedBytes);
+                    }
+                    else
+                    {
+                        // Rebuild queue without cancelled waiter.
+                        var kept = _waiters.Where(w => !ReferenceEquals(w.Tcs, tcs)).ToList();
+                        _waiters.Clear();
+                        foreach (var w in kept) _waiters.Enqueue(w);
+                    }
+                }
+                WakeWaiters();
+                throw;
+            }
+        }
+
+        private void Release(long bytes)
+        {
+            List<TaskCompletionSource<bool>>? toWake;
+            lock (_sync)
+            {
+                toWake = ReleaseLocked(bytes);
+            }
+            if (toWake is not null)
+            {
+                foreach (var w in toWake)
+                    w.TrySetResult(true);
+            }
+        }
+
+        private List<TaskCompletionSource<bool>>? ReleaseLocked(long bytes)
+        {
+            _inFlightCount = Math.Max(0, _inFlightCount - 1);
+            _reservedBytes = Math.Max(0, _reservedBytes - bytes);
+            return DequeueReadyLocked();
+        }
+
+        private void WakeWaiters()
+        {
+            List<TaskCompletionSource<bool>>? toWake;
+            lock (_sync) toWake = DequeueReadyLocked();
+            if (toWake is null) return;
+            foreach (var w in toWake) w.TrySetResult(true);
+        }
+
+        private List<TaskCompletionSource<bool>>? DequeueReadyLocked()
+        {
+            List<TaskCompletionSource<bool>>? ready = null;
+            while (_waiters.Count > 0)
+            {
+                var next = _waiters.Peek();
+                if (!CanGrantLocked(next.Bytes, next.FreeDiskBytes))
+                    break;
+                _waiters.Dequeue();
+                if (next.Tcs.Task.IsCompleted) continue;
+                _inFlightCount++;
+                _reservedBytes += next.Bytes;
+                ready ??= new List<TaskCompletionSource<bool>>();
+                ready.Add(next.Tcs);
+            }
+            return ready;
+        }
+
+        private sealed class Lease : IDisposable
+        {
+            private StagingByteBudget? _owner;
+            private readonly long _bytes;
+            public Lease(StagingByteBudget owner, long bytes) { _owner = owner; _bytes = bytes; }
+            public void Dispose()
+            {
+                var owner = Interlocked.Exchange(ref _owner, null);
+                owner?.Release(_bytes);
+            }
+        }
+    }
+
+    private readonly ConcurrentDictionary<string, StagingByteBudget> _stagingBudgets =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    private readonly ConcurrentDictionary<string, int> _installdCaps =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    private StagingByteBudget StagingBudget(string udid) =>
+        _stagingBudgets.GetOrAdd(udid ?? "", _ => new StagingByteBudget());
+
+    /// <summary>
+    /// Computes adaptive <c>installd</c> concurrency for a device in fast install mode.
+    /// Keeps <c>installd = 1</c> over Wi-Fi, on iOS &lt; 15, on older iPhones/iPads, or with &lt; 4 GiB free.
+    /// Allows <c>installd = 2</c> on newer USB iOS 15+ devices with sufficient free space.
+    /// </summary>
+    internal static int ComputeAdaptiveInstalldConcurrency(
+        bool isNetworkLink,
+        string? productType,
+        string? osVersion,
+        long freeDiskBytes,
+        int userSetting)
+    {
+        if (isNetworkLink) return 1;
+
+        // Parse iOS major version (e.g. "17.4.1" -> 17). Unknown defaults to conservative 1.
+        var iosMajor = ParseLeadingInt(osVersion);
+        if (iosMajor < 15) return 1;
+
+        // Require iPhone XS/XR+ (iPhone11,x) or newer iPad (iPad8,x+).
+        if (string.IsNullOrWhiteSpace(productType)) return 1;
+        if (productType.StartsWith("iPhone", StringComparison.OrdinalIgnoreCase))
+        {
+            var gen = ParseLeadingInt(productType["iPhone".Length..]);
+            if (gen < 11) return 1;
+        }
+        else if (productType.StartsWith("iPad", StringComparison.OrdinalIgnoreCase))
+        {
+            var gen = ParseLeadingInt(productType["iPad".Length..]);
+            if (gen < 8) return 1;
+        }
+        else
+        {
+            return 1;
+        }
+
+        // Low free space (< 4 GiB) -> stay serialized so extraction never thrashes.
+        if (freeDiskBytes >= 0 && freeDiskBytes < 4L * 1024 * 1024 * 1024)
+            return 1;
+
+        // Fast mode activates adaptive 2-way installd even if MaxParallelInstallsPerDevice was left at 1,
+        // while capping safely at 2 regardless of higher slider settings.
+        _ = userSetting;
+        return 2;
+    }
+
+    private static int ParseLeadingInt(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return -1;
+        int i = 0;
+        while (i < value.Length && char.IsDigit(value[i])) i++;
+        if (i == 0) return -1;
+        return int.TryParse(value.AsSpan(0, i), out var n) ? n : -1;
+    }
+
+    /// <summary>
+    /// Orders a batch of installs for a two-stage AFC || installd pipeline using Johnson's rule:
+    ///   - Group 1 (uploadCost &lt;= installCost): ascending by uploadCost (feed installd fast)
+    ///   - Group 2 (uploadCost &gt; installCost): descending by installCost (avoid stalling AFC early)
+    /// </summary>
+    public static IReadOnlyList<T> OrderBatchByJohnsonsRule<T>(
+        IReadOnlyList<T> items,
+        Func<T, long> getUploadCost,
+        Func<T, long> getInstallCost)
+    {
+        if (items.Count <= 1) return items;
+
+        var group1 = new List<(T Item, long Upload, long Install, int Index)>();
+        var group2 = new List<(T Item, long Upload, long Install, int Index)>();
+
+        for (int i = 0; i < items.Count; i++)
+        {
+            var item = items[i];
+            var u = Math.Max(0, getUploadCost(item));
+            var ins = Math.Max(0, getInstallCost(item));
+            if (u <= ins)
+                group1.Add((item, u, ins, i));
+            else
+                group2.Add((item, u, ins, i));
+        }
+
+        group1.Sort((a, b) =>
+        {
+            var cmp = a.Upload.CompareTo(b.Upload);
+            return cmp != 0 ? cmp : a.Index.CompareTo(b.Index);
+        });
+
+        group2.Sort((a, b) =>
+        {
+            var cmp = b.Install.CompareTo(a.Install);
+            return cmp != 0 ? cmp : a.Index.CompareTo(b.Index);
+        });
+
+        var result = new List<T>(items.Count);
+        foreach (var g in group1) result.Add(g.Item);
+        foreach (var g in group2) result.Add(g.Item);
+        return result;
+    }
+
+    /// <summary>Releases any cached native AFC session for a device after a batch completes.</summary>
+    public void ReleaseAfcSession(string udid) => _nativeInstaller.ReleaseAfcSession(udid);
+
+    /// <summary>
+    /// Batch-verifies installed bundle IDs on a device via native <c>instproxy_lookup</c>.
+    /// Returns <c>null</c> if the query could not be completed (indeterminate).
+    /// </summary>
+    public Task<IReadOnlySet<string>?> VerifyBundlesInstalledAsync(
+        string udid,
+        IReadOnlyCollection<string> bundleIds,
+        CancellationToken ct = default)
+        => _nativeInstaller.VerifyBundlesInstalledNativeAsync(udid, bundleIds, ct);
+
+    /// <summary>
     /// Concurrency limiter per device, keyed by UDID. Separate devices get separate
     /// limiters and therefore run fully in parallel.
     ///
@@ -197,7 +475,34 @@ public sealed partial class InstallService
         _afcLocks.GetOrAdd(udid ?? "", _ => new SemaphoreSlim(1, 1));
 
     private SemaphoreSlim InstalldLock(string udid) =>
-        _installdLocks.GetOrAdd(udid ?? "", _ => new SemaphoreSlim(1, 1));
+        _installdLocks.GetOrAdd(udid ?? "", key =>
+        {
+            if (!_fastInstallFormat)
+                return new SemaphoreSlim(1, 1);
+
+            var cap = GetOrComputeFastInstalldCap(key);
+            return new SemaphoreSlim(cap, cap);
+        });
+
+    private int GetOrComputeFastInstalldCap(string udid) =>
+        _installdCaps.GetOrAdd(udid ?? "", key =>
+        {
+            var isNet = DeviceTransport.IsNetwork(key);
+            string product = "";
+            string osVer = "";
+            long freeBytes = -1;
+
+            if (!isNet)
+            {
+                NativeDevice.TryGetDeviceOsAndProduct(key, out product, out osVer);
+                NativeDevice.TryGetFreeDiskSpaceBytes(key, out freeBytes);
+            }
+
+            var cap = ComputeAdaptiveInstalldConcurrency(isNet, product, osVer, freeBytes, MaxParallelInstallsPerDevice);
+            AppLog.Info($"FastInstall: adaptive installd concurrency for {(key.Length > 8 ? key[..8] + "…" : key)} = {cap} " +
+                        $"(net={isNet}, product={product}, ios={osVer}, freeMB={(freeBytes >= 0 ? freeBytes / (1024 * 1024) : -1)})");
+            return cap;
+        });
 
     private SemaphoreSlim BundleLock(string udid, string bundleId) =>
         _bundleLocks.GetOrAdd($"{udid}|{bundleId}", _ => new SemaphoreSlim(1, 1));
@@ -256,33 +561,36 @@ public sealed partial class InstallService
         long totalBytes = 0;
         try { totalBytes = new FileInfo(ipaPath).Length; } catch { /* size is cosmetic */ }
 
+        var useFastMode = FastInstallFormat;
+        string? preparedOptionsXml = null;
+        long zipMs = 0;
+
         if (!skipLicenseCheck)
         {
             // ---- Phase 0: is this archive even licensed? --------------------------------
-            // An App Store IPA is FairPlay-encrypted, and the key material travels beside the
-            // bundle rather than inside it (iTunesMetadata.plist plus one SC_Info/*.sinf per
-            // encrypted binary). installd verifies only Apple's signature, which is intact
-            // either way, so an archive with no licence installs successfully and the app then
-            // dies the instant it is launched — the exact "installs fine, will not open"
-            // complaint. Reading the zip directory costs milliseconds, so it is checked before
-            // several hundred megabytes are pushed over the cable rather than after.
-            var license = IpaLicense.Inspect(ipaPath);
+            // In fast mode, inspect ZIP ONCE and reuse the extracted FairPlay metadata to build
+            // client_options XML without re-opening the archive inside _installdLocks.
+            IpaLicenseReport license;
+            if (useFastMode)
+            {
+                var zipSw = System.Diagnostics.Stopwatch.StartNew();
+                var inspection = IpaLicense.InspectAndBuildClientOptionsCached(ipaPath);
+                zipMs = zipSw.ElapsedMilliseconds;
+                license = inspection.License;
+                preparedOptionsXml = inspection.ClientOptionsXml;
+            }
+            else
+            {
+                license = IpaLicense.Inspect(ipaPath);
+            }
             AppLog.Info($"Install licence check: {license.Describe()}");
 
             if (license.IsDefinitelyUnlicensed)
             {
-                // Refused rather than attempted. Installing it would report success and leave an
-                // app on the home screen that cannot start, which is a worse outcome than a clear
-                // message: the user would have no way to tell that from a broken phone.
                 return InstallResult.NoLicense(
                     $"IPA has no FairPlay licence ({license.Describe()})");
             }
 
-            // A licence is issued to one Apple ID. An archive fetched as somebody else installs
-            // just as cleanly, and then the kernel refuses to decrypt it, the launch dies as an
-            // authentication error, and the phone spends minutes asking the store for a licence
-            // it will never be given — because it can only ask on behalf of its own account.
-            // Refused here rather than diagnosed afterwards from a log, unless allowAccountMismatch is true.
             if (!string.IsNullOrWhiteSpace(deviceAppleId)
                 && !string.IsNullOrWhiteSpace(license.AppleId)
                 && !string.Equals(license.AppleId, deviceAppleId, StringComparison.OrdinalIgnoreCase))
@@ -302,10 +610,6 @@ public sealed partial class InstallService
 
             if (license.IsPartiallyLicensed)
             {
-                // The archive has blobs but not the one the manifest names for the main
-                // executable. That should stop it launching, yet it is only logged: the previous
-                // version of this check was itself too eager, and refusing an app that turns out
-                // to run is worse than a line in the log.
                 AppLog.Warn("IPA is missing the blob its manifest names for the main binary; " +
                             $"it may not launch: {license.Describe()}");
             }
@@ -326,8 +630,11 @@ public sealed partial class InstallService
             // Uploads directly from ipaPath over 512 KiB AFC chunks (zero local copy)
             // while releasing the AFC lock before entering installd, so the next queued
             // app streams over USB while iOS unpacks and verifies this one.
-            var nativeOutcome = await TryInstallNativePipelinedAsync(
-                udid, ipaPath, totalBytes, progress, ct).ConfigureAwait(false);
+            var nativeOutcome = useFastMode
+                ? await TryInstallNativePipelinedFastAsync(
+                    udid, ipaPath, totalBytes, progress, ct, preparedOptionsXml, zipMs).ConfigureAwait(false)
+                : await TryInstallNativePipelinedAsync(
+                    udid, ipaPath, totalBytes, progress, ct).ConfigureAwait(false);
 
             if (nativeOutcome is not null)
                 return nativeOutcome;
@@ -444,7 +751,10 @@ public sealed partial class InstallService
             }
 
             if (install.Success)
+            {
+                NativeDevice.InvalidateDiskSpaceCache(udid);
                 return InstallResult.Ok();
+            }
 
             if (install.ShouldFallbackToCli)
             {
@@ -466,6 +776,163 @@ public sealed partial class InstallService
         finally
         {
             stagingSlot.Release();
+        }
+    }
+
+    /// <summary>
+    /// Fast-mode (Stage 1 + Stage 2) native 2-stage pipeline:
+    ///   - Byte-based /PublicStaging budget reading native com.apple.disk_usage (with fallback cap).
+    ///   - Prepares client_options XML outside _installdLocks (parallel with AFC upload if needed).
+    ///   - Reuses cached AFC session &amp; double-buffered async reads with scratch buffer.
+    ///   - Uses adaptive installd concurrency (1 on Wi-Fi / old iPhone / iOS &lt; 15 / low disk; 2 otherwise).
+    ///   - Runs TryDeleteStagedFile outside _installdLocks.
+    ///   - Emits full phase timing breakdown in logs.
+    /// </summary>
+    private async Task<InstallResult?> TryInstallNativePipelinedFastAsync(
+        string udid,
+        string ipaPath,
+        long totalBytes,
+        IProgress<InstallProgress>? progress,
+        CancellationToken ct,
+        string? preparedOptionsXml,
+        long zipMs)
+    {
+        var totalSw = System.Diagnostics.Stopwatch.StartNew();
+        long freeDiskBytes = -1;
+        if (!DeviceTransport.IsNetwork(udid))
+            NativeDevice.TryGetFreeDiskSpaceBytes(udid, out freeDiskBytes);
+
+        // If skipLicenseCheck bypassed Phase 0 inspection, prepare client_options XML in parallel with AFC upload.
+        Task<string>? optionsPrepTask = preparedOptionsXml is null
+            ? Task.Run(() =>
+            {
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                var xml = NativeAppInstaller.BuildClientOptionsXml(ipaPath);
+                Interlocked.Exchange(ref zipMs, sw.ElapsedMilliseconds);
+                return xml;
+            }, ct)
+            : null;
+        if (optionsPrepTask is not null)
+        {
+            _ = optionsPrepTask.ContinueWith(
+                t => _ = t.Exception,
+                CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
+        }
+
+        using var budgetLease = await StagingBudget(udid).AcquireAsync(totalBytes, freeDiskBytes, ct).ConfigureAwait(false);
+        string? remotePathToCleanup = null;
+        long cleanupMs = 0;
+
+        try
+        {
+            // Stage A: AFC upload (always serialized per device for full USB throughput)
+            NativeUploadResult upload;
+            var afcLock = AfcLock(udid);
+            await afcLock.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                upload = await _nativeInstaller.UploadToStagingAsync(
+                    udid, ipaPath, totalBytes, progress, ct, fastMode: true).ConfigureAwait(false);
+            }
+            finally
+            {
+                afcLock.Release();
+            }
+
+            if (!upload.Success)
+            {
+                if (upload.ShouldFallbackToCli)
+                {
+                    AppLog.Warn($"Native AFC [fast] staging fell back to CLI for {Path.GetFileName(ipaPath)}: {upload.Error}");
+                    return null;
+                }
+                return InstallResult.Fail(upload.Error ?? "Native AFC upload failed");
+            }
+
+            remotePathToCleanup = upload.RemotePath;
+
+            // Ensure options XML is ready BEFORE entering _installdLocks.
+            var optionsXml = preparedOptionsXml ?? await optionsPrepTask!.ConfigureAwait(false);
+
+            // Stage B: installd (adaptive cap: 1 or 2 on newer USB devices)
+            NativeInstallOutcome install;
+            var installdLock = InstalldLock(udid);
+            var installdCap = GetOrComputeFastInstalldCap(udid);
+            await installdLock.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                install = await _nativeInstaller.InstallStagedAsync(
+                    udid, upload.RemotePath!, ipaPath, totalBytes, progress, ct,
+                    preparedOptionsXml: optionsXml,
+                    deferCleanup: true).ConfigureAwait(false);
+            }
+            finally
+            {
+                installdLock.Release();
+            }
+
+            // Stage C: Cleanup staged file OUTSIDE _installdLocks so the next app starts installd immediately.
+            if (!ct.IsCancellationRequested && !string.IsNullOrWhiteSpace(remotePathToCleanup))
+            {
+                var pathToDelete = remotePathToCleanup;
+                remotePathToCleanup = null;
+                var cleanupAfcLock = AfcLock(udid);
+                if (await cleanupAfcLock.WaitAsync(0, ct).ConfigureAwait(false))
+                {
+                    try
+                    {
+                        cleanupMs = _nativeInstaller.TryDeleteStagedFile(udid, pathToDelete, tryReuseAfc: true);
+                    }
+                    finally
+                    {
+                        cleanupAfcLock.Release();
+                    }
+                }
+                else
+                {
+                    // AFC is busy uploading the next app — remove on a separate lightweight connection without blocking upload.
+                    cleanupMs = _nativeInstaller.TryDeleteStagedFile(udid, pathToDelete, tryReuseAfc: false);
+                }
+            }
+
+            AppLog.Info(
+                $"Install timings [fast=true] {Path.GetFileName(ipaPath)}: " +
+                $"T_zip={Volatile.Read(ref zipMs)}ms, T_afcOpen={upload.AfcOpenMs}ms, T_upload={upload.UploadMs}ms, " +
+                $"T_instproxyOpen={install.InstProxyOpenMs}ms, T_installd={install.InstalldMs}ms, T_cleanup={cleanupMs}ms, " +
+                $"partialWrites={upload.PartialWritesCount}, reusedAfc={upload.ReusedAfcSession}, " +
+                $"installdCap={installdCap}, total={totalSw.ElapsedMilliseconds}ms");
+
+            if (install.Success)
+            {
+                NativeDevice.InvalidateDiskSpaceCache(udid);
+                return InstallResult.Ok();
+            }
+
+            if (install.ShouldFallbackToCli)
+            {
+                AppLog.Warn($"Native installd [fast] fell back to CLI for {Path.GetFileName(ipaPath)}: {install.Error}");
+                return null;
+            }
+
+            return InstallResult.Fail(install.Error ?? "Installation failed");
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn($"Native install [fast] pipeline exception, falling back to CLI: {ex.Message}");
+            return null;
+        }
+        finally
+        {
+            if (!ct.IsCancellationRequested && !string.IsNullOrWhiteSpace(remotePathToCleanup))
+            {
+                _nativeInstaller.TryDeleteStagedFile(udid, remotePathToCleanup, tryReuseAfc: false);
+            }
         }
     }
 
@@ -685,6 +1152,19 @@ public sealed partial class InstallService
         var bundleLock = BundleLock(udid, bundleId);
         await bundleLock.WaitAsync(ct).ConfigureAwait(false);
 
+        // Include InstalldLock in strict lock order (BundleLock -> InstalldLock -> DeviceLock)
+        // so uninstalls cannot collide with native instproxy_install sessions.
+        var installdLock = InstalldLock(udid);
+        try
+        {
+            await installdLock.WaitAsync(ct).ConfigureAwait(false);
+        }
+        catch
+        {
+            bundleLock.Release();
+            throw;
+        }
+
         var deviceLock = DeviceLock(udid);
         try
         {
@@ -692,6 +1172,7 @@ public sealed partial class InstallService
         }
         catch
         {
+            installdLock.Release();
             bundleLock.Release();
             throw;
         }
@@ -719,6 +1200,7 @@ public sealed partial class InstallService
         finally
         {
             deviceLock.Release();
+            installdLock.Release();
             bundleLock.Release();
         }
     }

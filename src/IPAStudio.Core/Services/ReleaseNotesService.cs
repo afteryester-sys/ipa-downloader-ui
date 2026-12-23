@@ -56,6 +56,28 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.158",
+                    date: "24.12.2026",
+                    title: "Ускоренный формат установки (опционально) и обновлённое меню «Настройки»",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Feature,
+                            "УСТАНОВКА",
+                            "Опциональный «Ускоренный формат установки»",
+                            "Добавлен переключатель в общих настройках (по умолчанию выключен — стандартное поведение не изменено). При включении активируются: однопроходный кэшированный разбор IPA, переиспользование AFC-сессии, двойная буферизация чтения диска, вынос BuildClientOptionsXml и удаления staging-файла из installd-блокировки, байтовый бюджет /PublicStaging, адаптивный параллелизм installd (1 или 2 на новых USB iOS 15+), правило Джонсона для очередей, пакетная проверка instproxy_lookup и параллельные загрузки в «Скачать IPA»."),
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "НАДЁЖНОСТЬ",
+                            "Исправлены гонки при отмене, кэш памяти и прогресс очереди",
+                            "Устранены ObjectDisposedException в stall watchdog при обрыве USB и риск освобождения callback раньше времени в InstallStagedAsync. Разделены токены отмены загрузки и установки в «Скачать IPA», добавлен InstalldLock в UninstallAsync, возвращён реальный прогресс 1–48% в фазе Copying, гарантированное освобождение AFC-сессий и сброс кэша свободного места после установки."),
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "ДИЗАЙН",
+                            "Полностью пересобранная страница «Настройки» в стиле меню",
+                            "Общие настройки переведены на симметричную двухколоночную сетку с карточками, тонкими разделителями, бейджами иконок и капсульными переключателями SegmentedSlider. Исправлен отступ верхней кнопки «Сохранить» под плавающими иконками, наложение бейджа интервала прошивок и локализация задержки автообновления."),
+                    }),
+                new ReleaseNote(
                     version: "1.8.157",
                     date: "23.12.2026",
                     title: "Полный аудит меню «Прошивки»: точечная очистка, докачка, защита диска и строгое расписание",
@@ -2009,6 +2031,28 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.158",
+                date: "12/24/2026",
+                title: "Opt-in fast install format & redesigned Settings page",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Feature,
+                        "INSTALL",
+                        "Opt-in Fast Install Format toggle",
+                        "Added a toggle in Settings (off by default so existing install behavior stays untouched). Enabling it activates single-pass cached IPA inspection, AFC session reuse, double-buffered async disk reads, offloading client_options XML and staging cleanup outside installd locks, byte-based /PublicStaging budgets, adaptive installd concurrency (up to 2 on newer USB iOS 15+ devices), Johnson's rule batch ordering, batch instproxy_lookup verification, and parallel Direct Download queues."),
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "RELIABILITY",
+                        "Fixed cancel races, disk-space cache & queue progress",
+                        "Eliminated ObjectDisposedException in the AFC stall watchdog and hardened GC.KeepAlive lifetime in InstallStagedAsync. Separated download and install cancellation tokens in Direct Download, added InstalldLock to UninstallAsync, restored 1–48% native copy progress, ensured unconditional AFC session cleanup, and invalidated cached free disk space after successful installs."),
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "DESIGN",
+                        "Redesigned Settings page matching the main menu popup",
+                        "Rebuilt the full Settings view into a balanced two-column layout with rounded cards, hairline dividers, icon badges, and SegmentedSlider pill toggles. Fixed top Save button clearance against floating corner icons, check-interval badge overlap, and localized auto-update idle delay units."),
+                }),
             new ReleaseNote(
                 version: "1.8.157",
                 date: "12/23/2026",

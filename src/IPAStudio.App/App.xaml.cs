@@ -182,8 +182,9 @@ public partial class App : Application
         // install cap used to be a constant. Settings only re-applies these on Save, so
         // without this a restart would silently fall back to the defaults.
         Services.GetRequiredService<DownloadThrottle>().Limit = settings.Current.MaxParallelDownloads;
-        Services.GetRequiredService<InstallService>().MaxParallelInstallsPerDevice =
-            settings.Current.MaxParallelInstallsPerDevice;
+        var installSvc = Services.GetRequiredService<InstallService>();
+        installSvc.MaxParallelInstallsPerDevice = settings.Current.MaxParallelInstallsPerDevice;
+        installSvc.FastInstallFormat = settings.Current.FastInstallFormat;
 
         // The "apps this account owns" cache is stamped with the Apple ID it belongs to,
         // and BindOwnedCacheToAccount exists to drop it when that changes — but nothing

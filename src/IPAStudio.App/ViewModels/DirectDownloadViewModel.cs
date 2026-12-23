@@ -78,12 +78,15 @@ public sealed partial class DirectDownloadViewModel : ObservableObject, IPageAwa
     /// </summary>
     private readonly ItunesLegacyService _itunes;
     private readonly StatisticsService _stats;
+    private readonly DownloadThrottle _throttle;
 
     private INavigator? _navigator;
 
     private CancellationTokenSource? _cts;
+    private CancellationTokenSource? _installCts;
 
     private readonly SemaphoreSlim _queueGate = new(1, 1);
+    private readonly SemaphoreSlim _queueSignal = new(0, int.MaxValue);
 
     public ObservableCollection<DirectDownloadQueueItem> DownloadQueue { get; } = new();
 
@@ -109,7 +112,8 @@ public sealed partial class DirectDownloadViewModel : ObservableObject, IPageAwa
         OperationService operations,
         IpaCatalogService ipaCatalogs,
         ItunesLegacyService itunes,
-        StatisticsService stats)
+        StatisticsService stats,
+        DownloadThrottle throttle)
     {
         _itunes = itunes;
         _ipaCatalogs = ipaCatalogs;
@@ -121,6 +125,7 @@ public sealed partial class DirectDownloadViewModel : ObservableObject, IPageAwa
         _install = install;
         _operations = operations;
         _stats = stats;
+        _throttle = throttle;
 
         // Reuse the last folder so a user grabbing several apps in a row picks once.
         DestinationFolder = settings.Current.LastDirectDownloadFolder ?? "";
@@ -813,6 +818,7 @@ public sealed partial class DirectDownloadViewModel : ObservableObject, IPageAwa
         StatusText = Loc.Format("L.Direct.Queue.Added", app.Name);
         ErrorText = null;
 
+        _queueSignal.Release();
         _ = ProcessQueueLoopAsync();
     }
 
@@ -825,22 +831,69 @@ public sealed partial class DirectDownloadViewModel : ObservableObject, IPageAwa
 
         try
         {
-            while (true)
+            if (!_settings.Current.FastInstallFormat)
             {
-                DirectDownloadQueueItem? nextItem = null;
-                await RunOnUiAsync(() =>
+                while (true)
                 {
-                    // Pick oldest queued item to preserve FIFO download execution order
-                    nextItem = DownloadQueue.LastOrDefault(x => x.State == DirectQueueState.Queued);
-                }).ConfigureAwait(false);
+                    DirectDownloadQueueItem? nextItem = null;
+                    await RunOnUiAsync(() =>
+                    {
+                        // Pick oldest queued item to preserve FIFO download execution order
+                        nextItem = DownloadQueue.LastOrDefault(x => x.State == DirectQueueState.Queued);
+                    }).ConfigureAwait(false);
 
-                if (nextItem is null)
-                {
-                    break;
+                    if (nextItem is null)
+                    {
+                        break;
+                    }
+
+                    await RunDownloadQueueItemAsync(nextItem).ConfigureAwait(false);
+                    await RunOnUiAsync(UpdateQueueMetrics).ConfigureAwait(false);
                 }
+            }
+            else
+            {
+                // Fast mode: dispatch queued items concurrently up to global DownloadThrottle.Limit.
+                var inFlight = new List<Task>();
+                while (true)
+                {
+                    while (_queueSignal.Wait(0)) { }
+                    inFlight.RemoveAll(t => t.IsCompleted);
 
-                await RunDownloadQueueItemAsync(nextItem).ConfigureAwait(false);
-                await RunOnUiAsync(UpdateQueueMetrics).ConfigureAwait(false);
+                    DirectDownloadQueueItem? nextItem = null;
+                    if (inFlight.Count < Math.Max(1, _throttle.Limit))
+                    {
+                        await RunOnUiAsync(() =>
+                        {
+                            nextItem = DownloadQueue.LastOrDefault(x => x.State == DirectQueueState.Queued);
+                            if (nextItem is not null)
+                                nextItem.State = DirectQueueState.Connecting;
+                        }).ConfigureAwait(false);
+                    }
+
+                    if (nextItem is not null)
+                    {
+                        var itemToRun = nextItem;
+                        var task = Task.Run(async () =>
+                        {
+                            using var slot = await _throttle.AcquireAsync(CancellationToken.None).ConfigureAwait(false);
+                            await RunDownloadQueueItemAsync(itemToRun).ConfigureAwait(false);
+                            await RunOnUiAsync(UpdateQueueMetrics).ConfigureAwait(false);
+                        });
+                        inFlight.Add(task);
+                        continue;
+                    }
+
+                    if (inFlight.Count == 0)
+                        break;
+
+                    using var wakeCts = new CancellationTokenSource();
+                    var waitSignal = _queueSignal.WaitAsync(wakeCts.Token);
+                    var anyFinished = Task.WhenAny(inFlight);
+                    await Task.WhenAny(anyFinished, waitSignal).ConfigureAwait(false);
+                    wakeCts.Cancel();
+                    try { await waitSignal.ConfigureAwait(false); } catch (OperationCanceledException) { }
+                }
             }
         }
         finally
@@ -1086,6 +1139,7 @@ public sealed partial class DirectDownloadViewModel : ObservableObject, IPageAwa
             DownloadQueue.Remove(item);
             DownloadQueue.Insert(0, item);
             UpdateQueueMetrics();
+            _queueSignal.Release();
             _ = ProcessQueueLoopAsync();
         });
     }
@@ -1127,7 +1181,16 @@ public sealed partial class DirectDownloadViewModel : ObservableObject, IPageAwa
     }
 
     [RelayCommand]
-    private void CancelDownload() => _cts?.Cancel();
+    private void CancelDownload()
+    {
+        try { _cts?.Cancel(); } catch (ObjectDisposedException) { }
+    }
+
+    [RelayCommand]
+    private void CancelInstall()
+    {
+        try { _installCts?.Cancel(); } catch (ObjectDisposedException) { }
+    }
 
     [RelayCommand]
     private void ToggleDevicePicker()
@@ -1157,7 +1220,8 @@ public sealed partial class DirectDownloadViewModel : ObservableObject, IPageAwa
 
         var appName = FoundApp?.Name ?? Path.GetFileNameWithoutExtension(SavedPath);
 
-        _cts = new CancellationTokenSource();
+        var installCts = new CancellationTokenSource();
+        _installCts = installCts;
         IsInstalling = true;
         InstallProgress = 0;
         ErrorText = null;
@@ -1169,7 +1233,7 @@ public sealed partial class DirectDownloadViewModel : ObservableObject, IPageAwa
             Page.DirectDownload,
             Loc.Get("L.Ops.Kind.Install"),
             $"{appName} → {targetNames}",
-            cancel: _cts.Cancel));
+            cancel: () => { try { installCts.Cancel(); } catch (ObjectDisposedException) { } }));
 
         try
         {
@@ -1181,7 +1245,7 @@ public sealed partial class DirectDownloadViewModel : ObservableObject, IPageAwa
 
             var installTasks = targets.Select(async (targetDevice, index) =>
             {
-                _cts.Token.ThrowIfCancellationRequested();
+                installCts.Token.ThrowIfCancellationRequested();
 
                 var prefix = total > 1 ? $"{targetDevice.Name}: " : "";
 
@@ -1204,7 +1268,7 @@ public sealed partial class DirectDownloadViewModel : ObservableObject, IPageAwa
                     udid: targetDevice.Udid,
                     ipaPath: SavedPath,
                     progress: progress,
-                    ct: _cts.Token,
+                    ct: installCts.Token,
                     deviceAppleId: targetDevice.AppleId,
                     bundleId: FoundApp?.BundleId,
                     allowAccountMismatch: true).ConfigureAwait(false);
@@ -1260,8 +1324,9 @@ public sealed partial class DirectDownloadViewModel : ObservableObject, IPageAwa
         finally
         {
             IsInstalling = false;
-            _cts?.Dispose();
-            _cts = null;
+            if (ReferenceEquals(_installCts, installCts))
+                _installCts = null;
+            installCts.Dispose();
         }
     }
 

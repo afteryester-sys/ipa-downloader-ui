@@ -140,6 +140,17 @@ public sealed class AppSettings
     public int MaxParallelInstallsPerDevice { get; set; } = 1;
 
     /// <summary>
+    /// Opt-in accelerated install format (Stage 1 + Stage 2 optimizations):
+    /// single-pass ZIP inspection, offloaded client options &amp; cleanup outside installd lock,
+    /// AFC session reuse, double-buffered async reads, byte-based staging budget, adaptive
+    /// installd concurrency on newer USB devices, Johnson's rule batch ordering, batch
+    /// instproxy_lookup verification, and parallel direct downloads.
+    ///
+    /// Off by default so the classic install pipeline remains completely unchanged unless enabled.
+    /// </summary>
+    public bool FastInstallFormat { get; set; } = false;
+
+    /// <summary>
     /// When true, the app checks on startup for local conditions that throttle
     /// downloads (Defender scanning the download folder, staging on a different
     /// volume, NTFS compression) and surfaces them. Diagnostics only; nothing is
@@ -682,6 +693,11 @@ public sealed class SettingsService
     /// consults it before deleting or reusing a partial archive.
     /// </summary>
     public ResumeMode ResumeMode => Current.ResumeMode;
+
+    /// <summary>
+    /// Exposes whether the opt-in accelerated install format is enabled.
+    /// </summary>
+    public bool FastInstallFormat => Current.FastInstallFormat;
 
     /// <summary>
     /// Binds the license cache to an account. Called after a successful sign-in;

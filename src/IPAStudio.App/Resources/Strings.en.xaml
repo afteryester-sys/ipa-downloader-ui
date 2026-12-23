@@ -1886,4 +1886,32 @@
     <sys:String x:Key="L.Queue.PickCatalogReplacement">Replace from Catalog…</sys:String>
     <sys:String x:Key="L.Queue.CatalogSearchPlaceholder">Search by name, Apple ID, or Bundle ID…</sys:String>
     <sys:String x:Key="L.Queue.CatalogNoResults">No matching apps found in Catalog.</sys:String>
+
+    <!-- Fast install format & redesigned settings -->
+    <sys:String x:Key="L.Settings.FastInstall">Fast install format</sys:String>
+    <sys:String x:Key="L.Settings.FastInstall.Toggle">Fast install format (BETA)</sys:String>
+    <sys:String x:Key="L.Settings.FastInstall.Hint">Enables the accelerated pipeline: single-pass ZIP inspection, AFC session reuse, double-buffered async reads, byte-based device staging budget, adaptive installd concurrency (up to 2 on newer USB iOS 15+ devices), Johnson's rule batch ordering, and batch install verification. When off, the default install format stays completely unchanged.</sys:String>
+    <sys:String x:Key="L.Settings.Section.General">General</sys:String>
+    <sys:String x:Key="L.Settings.Section.Auth">Authentication &amp; ipatool</sys:String>
+    <sys:String x:Key="L.Settings.Section.Folders">Folders</sys:String>
+    <sys:String x:Key="L.Settings.Section.Interface">Interface &amp; Notifications</sys:String>
+    <sys:String x:Key="L.Settings.Section.Install">Install &amp; Downloads</sys:String>
+    <sys:String x:Key="L.Settings.Section.MediaAndTransfer">Photos &amp; Data Transfer</sys:String>
+    <sys:String x:Key="L.Settings.Section.Support">Feedback &amp; Support</sys:String>
+    <sys:String x:Key="L.Settings.IpatoolV2.Short">v2 (no iCloud)</sys:String>
+    <sys:String x:Key="L.Settings.IpatoolV3.Short">v3 (with iCloud)</sys:String>
+    <sys:String x:Key="L.Settings.Mode.DownloadAndInstall.Short">Download &amp; install</sys:String>
+    <sys:String x:Key="L.Settings.Mode.DownloadOnly.Short">Download only</sys:String>
+    <sys:String x:Key="L.Settings.Mode.InstallExistingOnly.Short">Install only</sys:String>
+    <sys:String x:Key="L.Settings.Resume.Restart.Short">Restart</sys:String>
+    <sys:String x:Key="L.Settings.Resume.Keep.Short">Keep partial</sys:String>
+    <sys:String x:Key="L.Settings.TaskbarProgress.Green.Short">Green</sys:String>
+    <sys:String x:Key="L.Settings.TaskbarProgress.Amber.Short">Amber</sys:String>
+    <sys:String x:Key="L.Settings.Subtitle">Application, installation, and device preferences</sys:String>
+    <sys:String x:Key="L.Settings.RemoteSupport.Title">Remote Support</sys:String>
+    <sys:String x:Key="L.Settings.RemoteSupport.Hint">The administrator will see the computer name, Windows, IPA Studio and RustDesk versions, and connect via RustDesk. Apple ID, passwords, and files are never shared.</sys:String>
+    <sys:String x:Key="L.Settings.RemoteSupport.Enable">Enable remote support</sys:String>
+    <sys:String x:Key="L.Settings.RemoteSupport.Disable">Revoke access</sys:String>
+    <sys:String x:Key="L.Settings.RemoteSupport.AdminPanel">Admin panel</sys:String>
+    <sys:String x:Key="L.Settings.RemoteSupport.CreateAdminKey">Create admin key</sys:String>
 </ResourceDictionary>

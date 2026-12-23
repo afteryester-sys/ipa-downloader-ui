@@ -36,13 +36,29 @@ public sealed partial class SettingsViewModel : ObservableObject, IPageAware
     private INavigator? _navigator;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LanguageIndex))]
+    [NotifyPropertyChangedFor(nameof(LanguageIsRu))]
+    [NotifyPropertyChangedFor(nameof(LanguageIsEn))]
     private string _language = "ru";
 
-    // Color theme: two RadioButtons bound via the bool helpers below.
+    public int LanguageIndex => string.Equals(Language, "en", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+    public bool LanguageIsRu => LanguageIndex == 0;
+    public bool LanguageIsEn => LanguageIndex == 1;
+
+    [RelayCommand]
+    private void SetLanguage(string code) => Language = string.Equals(code, "en", StringComparison.OrdinalIgnoreCase) ? "en" : "ru";
+
+    // Color theme: segmented capsule toggle (0 = light, 1 = dark) matching the main menu popup.
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ThemeIsDark))]
     [NotifyPropertyChangedFor(nameof(ThemeIsLight))]
+    [NotifyPropertyChangedFor(nameof(ThemeIndex))]
     private string _theme = "dark";
+
+    public int ThemeIndex => ThemeIsLight ? 0 : 1;
+
+    [RelayCommand]
+    private void SetTheme(string mode) => Theme = string.Equals(mode, "light", StringComparison.OrdinalIgnoreCase) ? "light" : "dark";
 
     public bool ThemeIsDark
     {
@@ -56,7 +72,17 @@ public sealed partial class SettingsViewModel : ObservableObject, IPageAware
     }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IpatoolVersionIndex))]
+    [NotifyPropertyChangedFor(nameof(IpatoolIsV2))]
+    [NotifyPropertyChangedFor(nameof(IpatoolIsV3))]
     private int _ipatoolVersion = 2;
+
+    public int IpatoolVersionIndex => IpatoolVersion == 3 ? 1 : 0;
+    public bool IpatoolIsV2 => IpatoolVersionIndex == 0;
+    public bool IpatoolIsV3 => IpatoolVersionIndex == 1;
+
+    [RelayCommand]
+    private void SetIpatoolVersion(string version) => IpatoolVersion = version == "3" ? 3 : 2;
 
     [ObservableProperty]
     private bool _useBetaAppleAuthentication;
@@ -84,7 +110,28 @@ public sealed partial class SettingsViewModel : ObservableObject, IPageAware
     private string _firmwareFolder = "";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FirmwareThreadsIndex))]
+    [NotifyPropertyChangedFor(nameof(FirmwareThreadsIs2))]
+    [NotifyPropertyChangedFor(nameof(FirmwareThreadsIs4))]
+    [NotifyPropertyChangedFor(nameof(FirmwareThreadsIs8))]
     private int _firmwareDownloadThreads = 4;
+
+    public int FirmwareThreadsIndex => FirmwareDownloadThreads switch
+    {
+        <= 2 => 0,
+        >= 8 => 2,
+        _ => 1,
+    };
+    public bool FirmwareThreadsIs2 => FirmwareThreadsIndex == 0;
+    public bool FirmwareThreadsIs4 => FirmwareThreadsIndex == 1;
+    public bool FirmwareThreadsIs8 => FirmwareThreadsIndex == 2;
+
+    [RelayCommand]
+    private void SetFirmwareThreads(string value)
+    {
+        if (int.TryParse(value, out var n))
+            FirmwareDownloadThreads = n;
+    }
 
     [ObservableProperty]
     private bool _firmwareAutoCheckEnabled = true;
@@ -94,7 +141,10 @@ public sealed partial class SettingsViewModel : ObservableObject, IPageAware
     [NotifyPropertyChangedFor(nameof(FirmwareCheckIntervalSliderMin))]
     [NotifyPropertyChangedFor(nameof(FirmwareCheckIntervalSliderMax))]
     [NotifyPropertyChangedFor(nameof(FirmwareCheckIntervalSliderTick))]
+    [NotifyPropertyChangedFor(nameof(FirmwareIntervalUnitIndex))]
     private bool _firmwareCheckIntervalIsMinutes;
+
+    public int FirmwareIntervalUnitIndex => FirmwareCheckIntervalIsMinutes ? 0 : 1;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(FirmwareCheckIntervalBadgeText))]
@@ -135,7 +185,16 @@ public sealed partial class SettingsViewModel : ObservableObject, IPageAware
     private bool _firmwareVerifyHash = true;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FirmwareQueueModeIndex))]
+    [NotifyPropertyChangedFor(nameof(FirmwareQueueIsParallel))]
     private bool _firmwareDownloadSequential;
+
+    public int FirmwareQueueModeIndex => FirmwareDownloadSequential ? 0 : 1;
+    public bool FirmwareQueueIsParallel => !FirmwareDownloadSequential;
+
+    [RelayCommand]
+    private void SetFirmwareQueueMode(string mode) =>
+        FirmwareDownloadSequential = string.Equals(mode, "seq", StringComparison.OrdinalIgnoreCase);
 
     [ObservableProperty]
     private bool _firmwareAutoStartOnLaunch;
@@ -164,6 +223,10 @@ public sealed partial class SettingsViewModel : ObservableObject, IPageAware
     /// <summary>Concurrent installs on one device. Different devices are always parallel.</summary>
     [ObservableProperty]
     private int _maxParallelInstallsPerDevice = 2;
+
+    /// <summary>Opt-in accelerated install pipeline (Stage 1 + Stage 2).</summary>
+    [ObservableProperty]
+    private bool _fastInstallFormat;
 
     /// <summary>
     /// When true, displays an animated push/toast notification whenever a task completes (install, download, export).
@@ -211,7 +274,16 @@ public sealed partial class SettingsViewModel : ObservableObject, IPageAware
     }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsTaskbarColorGreen))]
+    [NotifyPropertyChangedFor(nameof(IsTaskbarColorAmber))]
+    [NotifyPropertyChangedFor(nameof(TaskbarColorIndex))]
     private string _taskbarProgressColorMode = "green";
+
+    public int TaskbarColorIndex => IsTaskbarColorAmber ? 1 : 0;
+
+    [RelayCommand]
+    private void SetTaskbarColor(string color) =>
+        TaskbarProgressColorMode = string.Equals(color, "amber", StringComparison.OrdinalIgnoreCase) ? "amber" : "green";
 
     public bool IsTaskbarColorGreen
     {
@@ -369,7 +441,26 @@ public sealed partial class SettingsViewModel : ObservableObject, IPageAware
     [NotifyPropertyChangedFor(nameof(ModeIsDownloadAndInstall))]
     [NotifyPropertyChangedFor(nameof(ModeIsDownloadOnly))]
     [NotifyPropertyChangedFor(nameof(ModeIsInstallExistingOnly))]
+    [NotifyPropertyChangedFor(nameof(InstallModeIndex))]
     private InstallMode _installMode = DownloadAndInstall;
+
+    public int InstallModeIndex => InstallMode switch
+    {
+        DownloadOnly => 1,
+        InstallExistingOnly => 2,
+        _ => 0,
+    };
+
+    [RelayCommand]
+    private void SetInstallMode(string index)
+    {
+        InstallMode = index switch
+        {
+            "1" => DownloadOnly,
+            "2" => InstallExistingOnly,
+            _ => DownloadAndInstall,
+        };
+    }
 
     public bool ModeIsDownloadAndInstall
     {
@@ -393,7 +484,14 @@ public sealed partial class SettingsViewModel : ObservableObject, IPageAware
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ResumeIsRestartFromScratch))]
     [NotifyPropertyChangedFor(nameof(ResumeIsKeepPartialFiles))]
+    [NotifyPropertyChangedFor(nameof(ResumeModeIndex))]
     private ResumeMode _resumeMode = ResumeMode.KeepPartialFiles;
+
+    public int ResumeModeIndex => ResumeMode == ResumeMode.KeepPartialFiles ? 1 : 0;
+
+    [RelayCommand]
+    private void SetResumeMode(string index) =>
+        ResumeMode = index == "1" ? ResumeMode.KeepPartialFiles : ResumeMode.RestartFromScratch;
 
     public bool ResumeIsRestartFromScratch
     {
@@ -413,7 +511,14 @@ public sealed partial class SettingsViewModel : ObservableObject, IPageAware
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(PhotosSelectByClick))]
     [NotifyPropertyChangedFor(nameof(PhotosSelectByCheckbox))]
+    [NotifyPropertyChangedFor(nameof(PhotosSelectionIndex))]
     private TileSelectionMode _photosSelectionMode = TileSelectionMode.Checkbox;
+
+    public int PhotosSelectionIndex => PhotosSelectionMode == TileSelectionMode.Checkbox ? 1 : 0;
+
+    [RelayCommand]
+    private void SetPhotosSelection(string mode) =>
+        PhotosSelectionMode = mode == "1" ? TileSelectionMode.Checkbox : TileSelectionMode.Click;
 
     public bool PhotosSelectByClick
     {
@@ -429,7 +534,14 @@ public sealed partial class SettingsViewModel : ObservableObject, IPageAware
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(OnDeviceSelectByClick))]
     [NotifyPropertyChangedFor(nameof(OnDeviceSelectByCheckbox))]
+    [NotifyPropertyChangedFor(nameof(OnDeviceSelectionIndex))]
     private TileSelectionMode _onDeviceSelectionMode = TileSelectionMode.Checkbox;
+
+    public int OnDeviceSelectionIndex => OnDeviceSelectionMode == TileSelectionMode.Checkbox ? 1 : 0;
+
+    [RelayCommand]
+    private void SetOnDeviceSelection(string mode) =>
+        OnDeviceSelectionMode = mode == "1" ? TileSelectionMode.Checkbox : TileSelectionMode.Click;
 
     public bool OnDeviceSelectByClick
     {
@@ -445,7 +557,14 @@ public sealed partial class SettingsViewModel : ObservableObject, IPageAware
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CatalogSelectByClick))]
     [NotifyPropertyChangedFor(nameof(CatalogSelectByCheckbox))]
+    [NotifyPropertyChangedFor(nameof(CatalogSelectionIndex))]
     private TileSelectionMode _catalogSelectionMode = TileSelectionMode.Checkbox;
+
+    public int CatalogSelectionIndex => CatalogSelectionMode == TileSelectionMode.Checkbox ? 1 : 0;
+
+    [RelayCommand]
+    private void SetCatalogSelection(string mode) =>
+        CatalogSelectionMode = mode == "1" ? TileSelectionMode.Checkbox : TileSelectionMode.Click;
 
     public bool CatalogSelectByClick
     {
@@ -664,6 +783,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IPageAware
         AutoInstallUpdates = _settings.Current.AutoInstallUpdates;
         AutoUpdateIdleMinutes = Math.Clamp(_settings.Current.AutoUpdateIdleMinutes, 1, 240);
         MaxParallelInstallsPerDevice = _settings.Current.MaxParallelInstallsPerDevice;
+        FastInstallFormat = _settings.Current.FastInstallFormat;
         AccountEmail = _auth.CurrentAccount?.Email ?? "";
         ToolsFolder = _tools.ToolsRoot;
         InstallMode = _settings.Current.InstallMode;
@@ -1008,6 +1128,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IPageAware
         _settings.Current.AutoInstallUpdates = AutoInstallUpdates;
         _settings.Current.AutoUpdateIdleMinutes = Math.Clamp(AutoUpdateIdleMinutes, 1, 240);
         _settings.Current.MaxParallelInstallsPerDevice = Math.Clamp(MaxParallelInstallsPerDevice, 1, 4);
+        _settings.Current.FastInstallFormat = FastInstallFormat;
         _settings.Current.InstallMode = InstallMode;
         _settings.Current.ResumeMode = ResumeMode;
         _settings.Current.PhotosSelectionMode = PhotosSelectionMode;
@@ -1044,6 +1165,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IPageAware
         // per-device limiters on assignment.
         _throttle.Limit = _settings.Current.MaxParallelDownloads;
         _install.MaxParallelInstallsPerDevice = _settings.Current.MaxParallelInstallsPerDevice;
+        _install.FastInstallFormat = _settings.Current.FastInstallFormat;
         _operations.NotifyMultitaskingChanged();
 
         _localization.Apply(Language);

@@ -1,8 +1,12 @@
+using System.Buffers;
+using System.Collections.Concurrent;
+using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO.Compression;
+using System.Runtime.InteropServices;
 using System.Text;
+using System.Xml.Linq;
 using IPAStudio.Core.Diagnostics;
-using IPAStudio.Core.Localization;
 using IPAStudio.Core.Tools;
 using iMobileDevice;
 using iMobileDevice.Afc;
@@ -20,7 +24,11 @@ internal sealed record NativeUploadResult(
     bool Success,
     string? RemotePath,
     bool ShouldFallbackToCli,
-    string? Error = null);
+    string? Error = null,
+    long AfcOpenMs = 0,
+    long UploadMs = 0,
+    int PartialWritesCount = 0,
+    bool ReusedAfcSession = false);
 
 /// <summary>
 /// Result of invoking native installation_proxy on an already-staged IPA.
@@ -28,7 +36,10 @@ internal sealed record NativeUploadResult(
 internal sealed record NativeInstallOutcome(
     bool Success,
     bool ShouldFallbackToCli,
-    string? Error = null);
+    string? Error = null,
+    long InstProxyOpenMs = 0,
+    long InstalldMs = 0,
+    long CleanupMs = 0);
 
 /// <summary>
 /// Native libimobiledevice app installer split into two independent stages:
@@ -47,24 +58,164 @@ public sealed class NativeAppInstaller
     private const string PublicStagingDir = "/PublicStaging";
     private const string AfcServiceName = "com.apple.afc";
     private const string InstProxyServiceName = "com.apple.mobile.installation_proxy";
+    private const long AfcSessionIdleTtlMs = 20_000;
+    private const long AfcSessionMaxAgeMs = 120_000;
+
+    /// <summary>
+    /// Cached per-UDID AFC session used only in fast install mode to skip repeated
+    /// lockdownd handshakes across a batch. Access is guarded by the session's lock.
+    /// </summary>
+    private sealed class CachedAfcSession : IDisposable
+    {
+        public readonly iDeviceHandle Device;
+        public readonly LockdownServiceDescriptorHandle Service;
+        public readonly AfcClientHandle Afc;
+        public readonly long CreatedTickMs;
+        public long LastUsedTickMs;
+
+        public CachedAfcSession(
+            iDeviceHandle device,
+            LockdownServiceDescriptorHandle service,
+            AfcClientHandle afc,
+            long nowTickMs)
+        {
+            Device = device;
+            Service = service;
+            Afc = afc;
+            CreatedTickMs = nowTickMs;
+            LastUsedTickMs = nowTickMs;
+        }
+
+        public bool IsExpired(long nowTickMs) =>
+            nowTickMs - LastUsedTickMs > AfcSessionIdleTtlMs ||
+            nowTickMs - CreatedTickMs > AfcSessionMaxAgeMs;
+
+        public void Dispose()
+        {
+            try { Afc.Dispose(); } catch { }
+            try { Service.Dispose(); } catch { }
+            try { Device.Dispose(); } catch { }
+        }
+    }
+
+    private readonly ConcurrentDictionary<string, CachedAfcSession> _afcSessions =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    private readonly object _afcSessionGate = new();
+
+    /// <summary>
+    /// Releases and disposes any cached AFC session for <paramref name="udid"/>.
+    /// Safe to call at any time (e.g., batch end, device disconnect, error).
+    /// </summary>
+    internal void ReleaseAfcSession(string udid)
+    {
+        if (string.IsNullOrWhiteSpace(udid)) return;
+        CachedAfcSession? removed;
+        lock (_afcSessionGate)
+        {
+            _afcSessions.TryRemove(udid, out removed);
+        }
+        removed?.Dispose();
+    }
+
+    private CachedAfcSession? TryTakeReusableAfcSession(string udid)
+    {
+        CachedAfcSession? session;
+        lock (_afcSessionGate)
+        {
+            if (!_afcSessions.TryRemove(udid, out session))
+                return null;
+        }
+
+        var now = Environment.TickCount64;
+        if (session.IsExpired(now) || session.Afc.IsInvalid || session.Device.IsInvalid)
+        {
+            session.Dispose();
+            return null;
+        }
+
+        return session;
+    }
+
+    private void ReturnReusableAfcSession(string udid, CachedAfcSession session)
+    {
+        session.LastUsedTickMs = Environment.TickCount64;
+        CachedAfcSession? displaced;
+        lock (_afcSessionGate)
+        {
+            _afcSessions.TryGetValue(udid, out displaced);
+            _afcSessions[udid] = session;
+        }
+        if (displaced is not null && !ReferenceEquals(displaced, session))
+            displaced.Dispose();
+    }
+
+    private static (CachedAfcSession? Session, string? Error) OpenNewAfcSession(string udid)
+    {
+        NativeDevice.EnsureLoaded();
+        var api = LibiMobileDevice.Instance;
+
+        if (NativeDevice.Open(udid, out var device) != iDeviceError.Success)
+            return (null, "NativeDevice.Open failed.");
+
+        if (api.Lockdown.lockdownd_client_new_with_handshake(device, out var lockdown, "IPAStudio") != LockdownError.Success)
+        {
+            device.Dispose();
+            return (null, "lockdownd handshake failed.");
+        }
+
+        LockdownServiceDescriptorHandle service;
+        using (lockdown)
+        {
+            if (api.Lockdown.lockdownd_start_service(lockdown, AfcServiceName, out service) != LockdownError.Success)
+            {
+                device.Dispose();
+                return (null, "Failed to start AFC service.");
+            }
+        }
+
+        if (api.Afc.afc_client_new(device, service, out var afc) != AfcError.Success)
+        {
+            service.Dispose();
+            device.Dispose();
+            return (null, "afc_client_new failed.");
+        }
+
+        return (new CachedAfcSession(device, service, afc, Environment.TickCount64), null);
+    }
 
     /// <summary>
     /// Stage A: Streams <paramref name="ipaPath"/> directly to /PublicStaging on the device
     /// using 512 KiB AFC writes and reports real-time upload progress (0% -> 48%).
     /// Awaits cancellation + USB stall detection asynchronously so clicking Cancel or unplugging
     /// the USB cable mid-copy never hangs the caller on a blocked native afc_file_write call.
+    /// When <paramref name="fastMode"/> is true, reuses cached AFC sessions across a batch,
+    /// double-buffers async disk reads with a reusable scratch buffer, and reports phase timings.
     /// </summary>
     internal async Task<NativeUploadResult> UploadToStagingAsync(
         string udid,
         string ipaPath,
         long totalBytes,
         IProgress<InstallProgress>? progress,
-        CancellationToken ct)
+        CancellationToken ct,
+        bool fastMode = false)
     {
         var lastActivityMs = Environment.TickCount64;
         var uploadDone = 0;
 
-        using var stallCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var stallCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var stallToken = stallCts.Token; // Captured BEFORE starting background tasks to avoid ObjectDisposedException.
+        var stallGate = new object();
+        var stallDisposed = false;
+
+        void SafeCancelStall()
+        {
+            lock (stallGate)
+            {
+                if (stallDisposed) return;
+                try { stallCts.Cancel(); } catch (ObjectDisposedException) { }
+            }
+        }
 
         // Watchdog: if afc_file_write blocks with 0 bytes written for 20s (dead USB socket
         // after cable disconnect), unblock the caller instead of hanging forever at Copying X%.
@@ -72,14 +223,14 @@ public sealed class NativeAppInstaller
         {
             try
             {
-                while (Volatile.Read(ref uploadDone) == 0 && !stallCts.IsCancellationRequested)
+                while (Volatile.Read(ref uploadDone) == 0 && !stallToken.IsCancellationRequested)
                 {
-                    await Task.Delay(1000, stallCts.Token).ConfigureAwait(false);
+                    await Task.Delay(1000, stallToken).ConfigureAwait(false);
                     if (Volatile.Read(ref uploadDone) != 0) break;
                     if (Environment.TickCount64 - Volatile.Read(ref lastActivityMs) > 20_000)
                     {
                         AppLog.Warn($"NativeInstaller: AFC upload stalled for >20s on {udid} (USB disconnected?) — aborting.");
-                        stallCts.Cancel();
+                        SafeCancelStall();
                         break;
                     }
                 }
@@ -87,153 +238,402 @@ public sealed class NativeAppInstaller
             catch (OperationCanceledException) { }
         }, CancellationToken.None);
 
-        var worker = Task.Run(() =>
+        var worker = Task.Run(async () =>
         {
             if (string.IsNullOrWhiteSpace(udid) || !File.Exists(ipaPath))
                 return new NativeUploadResult(false, null, ShouldFallbackToCli: false, "Invalid device or IPA path.");
 
-            try
+            if (fastMode)
             {
-                NativeDevice.EnsureLoaded();
-                var api = LibiMobileDevice.Instance;
+                return await UploadToStagingFastAsync(
+                    udid, ipaPath, totalBytes, progress, stallToken,
+                    () => Volatile.Write(ref lastActivityMs, Environment.TickCount64))
+                    .ConfigureAwait(false);
+            }
 
-                if (NativeDevice.Open(udid, out var device) != iDeviceError.Success)
-                    return new NativeUploadResult(false, null, ShouldFallbackToCli: true, "NativeDevice.Open failed.");
+            return UploadToStagingDefault(
+                udid, ipaPath, totalBytes, progress, stallToken,
+                () => Volatile.Write(ref lastActivityMs, Environment.TickCount64));
+        }, CancellationToken.None);
 
-                using (device)
+        try
+        {
+            return await worker.WaitAsync(stallToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            if (fastMode) ReleaseAfcSession(udid);
+            return new NativeUploadResult(false, null, ShouldFallbackToCli: false, "USB connection lost during transfer.");
+        }
+        catch (OperationCanceledException)
+        {
+            if (fastMode) ReleaseAfcSession(udid);
+            throw;
+        }
+        finally
+        {
+            Interlocked.Exchange(ref uploadDone, 1);
+            lock (stallGate)
+            {
+                stallDisposed = true;
+                try { stallCts.Cancel(); } catch (ObjectDisposedException) { }
+                try { stallCts.Dispose(); } catch { }
+            }
+        }
+    }
+
+    private NativeUploadResult UploadToStagingDefault(
+        string udid,
+        string ipaPath,
+        long totalBytes,
+        IProgress<InstallProgress>? progress,
+        CancellationToken stallToken,
+        Action markActivity)
+    {
+        try
+        {
+            var openSw = Stopwatch.StartNew();
+            NativeDevice.EnsureLoaded();
+            var api = LibiMobileDevice.Instance;
+
+            if (NativeDevice.Open(udid, out var device) != iDeviceError.Success)
+                return new NativeUploadResult(false, null, ShouldFallbackToCli: true, "NativeDevice.Open failed.");
+
+            using (device)
+            {
+                if (api.Lockdown.lockdownd_client_new_with_handshake(device, out var lockdown, "IPAStudio") != LockdownError.Success)
+                    return new NativeUploadResult(false, null, ShouldFallbackToCli: true, "lockdownd handshake failed.");
+
+                LockdownServiceDescriptorHandle service;
+                using (lockdown)
                 {
-                    if (api.Lockdown.lockdownd_client_new_with_handshake(device, out var lockdown, "IPAStudio") != LockdownError.Success)
-                        return new NativeUploadResult(false, null, ShouldFallbackToCli: true, "lockdownd handshake failed.");
+                    if (api.Lockdown.lockdownd_start_service(lockdown, AfcServiceName, out service) != LockdownError.Success)
+                        return new NativeUploadResult(false, null, ShouldFallbackToCli: true, "Failed to start AFC service.");
+                }
 
-                    LockdownServiceDescriptorHandle service;
-                    using (lockdown)
+                using (service)
+                {
+                    if (api.Afc.afc_client_new(device, service, out var afc) != AfcError.Success)
+                        return new NativeUploadResult(false, null, ShouldFallbackToCli: true, "afc_client_new failed.");
+
+                    using (afc)
                     {
-                        if (api.Lockdown.lockdownd_start_service(lockdown, AfcServiceName, out service) != LockdownError.Success)
-                            return new NativeUploadResult(false, null, ShouldFallbackToCli: true, "Failed to start AFC service.");
-                    }
+                        // Ensure /PublicStaging exists (ignore ObjectExists).
+                        api.Afc.afc_make_directory(afc, PublicStagingDir);
 
-                    using (service)
-                    {
-                        if (api.Afc.afc_client_new(device, service, out var afc) != AfcError.Success)
-                            return new NativeUploadResult(false, null, ShouldFallbackToCli: true, "afc_client_new failed.");
+                        var remotePath = $"{PublicStagingDir}/ipastudio_{Guid.NewGuid():N}.ipa";
+                        ulong fileHandle = 0;
+                        var openErr = api.Afc.afc_file_open(afc, remotePath, AfcFileMode.FopenWronly, ref fileHandle);
+                        var afcOpenMs = openSw.ElapsedMilliseconds;
+                        if (openErr != AfcError.Success)
+                            return new NativeUploadResult(false, null, ShouldFallbackToCli: true, $"afc_file_open failed: {openErr}", AfcOpenMs: afcOpenMs);
 
-                        using (afc)
+                        var uploadedOk = false;
+                        int partialWrites = 0;
+                        var sw = Stopwatch.StartNew();
+                        try
                         {
-                            // Ensure /PublicStaging exists (ignore ObjectExists).
-                            api.Afc.afc_make_directory(afc, PublicStagingDir);
+                            using var fs = new FileStream(ipaPath, FileMode.Open, FileAccess.Read, FileShare.Read, AfcChunkBytes);
+                            var expectedTotal = totalBytes > 0 ? totalBytes : fs.Length;
+                            var buffer = new byte[AfcChunkBytes];
+                            long sent = 0;
+                            long lastReportMs = -500;
 
-                            var remotePath = $"{PublicStagingDir}/ipastudio_{Guid.NewGuid():N}.ipa";
-                            ulong fileHandle = 0;
-                            var openErr = api.Afc.afc_file_open(afc, remotePath, AfcFileMode.FopenWronly, ref fileHandle);
-                            if (openErr != AfcError.Success)
-                                return new NativeUploadResult(false, null, ShouldFallbackToCli: true, $"afc_file_open failed: {openErr}");
+                            markActivity();
+                            progress?.Report(new InstallProgress(
+                                1,
+                                "Copying",
+                                expectedTotal,
+                                sw.Elapsed));
 
-                            var uploadedOk = false;
-                            try
+                            while (true)
                             {
-                                using var fs = new FileStream(ipaPath, FileMode.Open, FileAccess.Read, FileShare.Read, AfcChunkBytes);
-                                var expectedTotal = totalBytes > 0 ? totalBytes : fs.Length;
-                                var buffer = new byte[AfcChunkBytes];
-                                long sent = 0;
-                                var sw = Stopwatch.StartNew();
-                                long lastReportMs = -500;
+                                stallToken.ThrowIfCancellationRequested();
+                                var read = fs.Read(buffer, 0, buffer.Length);
+                                if (read <= 0) break;
 
-                                Volatile.Write(ref lastActivityMs, Environment.TickCount64);
-                                progress?.Report(new InstallProgress(
-                                    1,
-                                    "Copying",
-                                    expectedTotal,
-                                    sw.Elapsed));
-
-                                while (true)
+                                var chunkOffset = 0;
+                                while (chunkOffset < read)
                                 {
-                                    stallCts.Token.ThrowIfCancellationRequested();
-                                    var read = fs.Read(buffer, 0, buffer.Length);
-                                    if (read <= 0) break;
-
-                                    var chunkOffset = 0;
-                                    while (chunkOffset < read)
+                                    stallToken.ThrowIfCancellationRequested();
+                                    byte[] writeSlice;
+                                    uint toWrite;
+                                    if (chunkOffset == 0 && read == buffer.Length)
                                     {
-                                        stallCts.Token.ThrowIfCancellationRequested();
-                                        byte[] writeSlice;
-                                        uint toWrite;
-                                        if (chunkOffset == 0 && read == buffer.Length)
-                                        {
-                                            writeSlice = buffer;
-                                            toWrite = (uint)read;
-                                        }
-                                        else
-                                        {
-                                            toWrite = (uint)(read - chunkOffset);
-                                            writeSlice = new byte[toWrite];
-                                            Buffer.BlockCopy(buffer, chunkOffset, writeSlice, 0, (int)toWrite);
-                                        }
-
-                                        uint written = 0;
-                                        var wErr = api.Afc.afc_file_write(afc, fileHandle, writeSlice, toWrite, ref written);
-                                        if (wErr != AfcError.Success || written == 0)
-                                            return new NativeUploadResult(false, null, ShouldFallbackToCli: false, $"AFC write error: {wErr}");
-
-                                        Volatile.Write(ref lastActivityMs, Environment.TickCount64);
-                                        chunkOffset += (int)written;
-                                        sent += written;
+                                        writeSlice = buffer;
+                                        toWrite = (uint)read;
+                                    }
+                                    else
+                                    {
+                                        toWrite = (uint)(read - chunkOffset);
+                                        writeSlice = new byte[toWrite];
+                                        Buffer.BlockCopy(buffer, chunkOffset, writeSlice, 0, (int)toWrite);
                                     }
 
-                                    var nowMs = sw.ElapsedMilliseconds;
-                                    if (nowMs - lastReportMs >= 200)
-                                    {
-                                        lastReportMs = nowMs;
-                                        var frac = expectedTotal > 0 ? Math.Clamp((double)sent / expectedTotal, 0, 1) : 0.5;
-                                        var pct = 1 + frac * 47.0; // Upload spans 1% -> 48%
-                                        progress?.Report(new InstallProgress(pct, "Copying", expectedTotal, sw.Elapsed));
-                                    }
+                                    uint written = 0;
+                                    var wErr = api.Afc.afc_file_write(afc, fileHandle, writeSlice, toWrite, ref written);
+                                    if (wErr != AfcError.Success || written == 0)
+                                        return new NativeUploadResult(false, null, ShouldFallbackToCli: false, $"AFC write error: {wErr}", AfcOpenMs: afcOpenMs, UploadMs: sw.ElapsedMilliseconds, PartialWritesCount: partialWrites);
+
+                                    if (written < toWrite) partialWrites++;
+                                    markActivity();
+                                    chunkOffset += (int)written;
+                                    sent += written;
                                 }
 
-                                uploadedOk = true;
-                                var elapsedSec = Math.Max(0.05, sw.Elapsed.TotalSeconds);
-                                AppLog.Info($"NativeInstaller: AFC uploaded {sent / (1024.0 * 1024.0):F1} MB in {elapsedSec:F1}s ({sent / (1024.0 * 1024.0) / elapsedSec:F1} MB/s) -> {remotePath}");
-                                progress?.Report(new InstallProgress(48, "Copying", expectedTotal, sw.Elapsed));
-                                return new NativeUploadResult(true, remotePath, ShouldFallbackToCli: false);
-                            }
-                            finally
-                            {
-                                if (!stallCts.IsCancellationRequested)
+                                var nowMs = sw.ElapsedMilliseconds;
+                                if (nowMs - lastReportMs >= 200)
                                 {
-                                    try { api.Afc.afc_file_close(afc, fileHandle); } catch { }
-                                    if (!uploadedOk)
-                                    {
-                                        try { api.Afc.afc_remove_path(afc, remotePath); } catch { }
-                                    }
+                                    lastReportMs = nowMs;
+                                    var frac = expectedTotal > 0 ? Math.Clamp((double)sent / expectedTotal, 0, 1) : 0.5;
+                                    var pct = 1 + frac * 47.0; // Upload spans 1% -> 48%
+                                    progress?.Report(new InstallProgress(pct, "Copying", expectedTotal, sw.Elapsed));
+                                }
+                            }
+
+                            uploadedOk = true;
+                            var elapsedSec = Math.Max(0.05, sw.Elapsed.TotalSeconds);
+                            AppLog.Info($"NativeInstaller: AFC uploaded {sent / (1024.0 * 1024.0):F1} MB in {elapsedSec:F1}s ({sent / (1024.0 * 1024.0) / elapsedSec:F1} MB/s) -> {remotePath}");
+                            progress?.Report(new InstallProgress(48, "Copying", expectedTotal, sw.Elapsed));
+                            return new NativeUploadResult(true, remotePath, ShouldFallbackToCli: false, AfcOpenMs: afcOpenMs, UploadMs: sw.ElapsedMilliseconds, PartialWritesCount: partialWrites);
+                        }
+                        finally
+                        {
+                            if (!stallToken.IsCancellationRequested)
+                            {
+                                try { api.Afc.afc_file_close(afc, fileHandle); } catch { }
+                                if (!uploadedOk)
+                                {
+                                    try { api.Afc.afc_remove_path(afc, remotePath); } catch { }
                                 }
                             }
                         }
                     }
                 }
             }
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn($"NativeInstaller: AFC upload error ({ex.Message})");
+            return new NativeUploadResult(false, null, ShouldFallbackToCli: true, ex.Message);
+        }
+    }
+
+    private async Task<NativeUploadResult> UploadToStagingFastAsync(
+        string udid,
+        string ipaPath,
+        long totalBytes,
+        IProgress<InstallProgress>? progress,
+        CancellationToken stallToken,
+        Action markActivity)
+    {
+        var api = LibiMobileDevice.Instance;
+        var openSw = Stopwatch.StartNew();
+        long afcOpenMs = 0;
+
+        // Try reusing an existing AFC session first; if opening the file fails on a stale handle,
+        // dispose it and retry once with a fresh session.
+        for (int sessionAttempt = 0; sessionAttempt < 2; sessionAttempt++)
+        {
+            CachedAfcSession? session = null;
+            bool reused = false;
+
+            if (sessionAttempt == 0)
+            {
+                session = TryTakeReusableAfcSession(udid);
+                reused = session is not null;
+            }
+
+            if (session is null)
+            {
+                var (opened, openErrMsg) = OpenNewAfcSession(udid);
+                if (opened is null)
+                {
+                    return new NativeUploadResult(
+                        false, null, ShouldFallbackToCli: true, openErrMsg,
+                        AfcOpenMs: openSw.ElapsedMilliseconds);
+                }
+                session = opened;
+                reused = false;
+            }
+
+            var keepSession = false;
+            ulong fileHandle = 0;
+            var remotePath = $"{PublicStagingDir}/ipastudio_{Guid.NewGuid():N}.ipa";
+
+            try
+            {
+                if (!reused)
+                    api.Afc.afc_make_directory(session.Afc, PublicStagingDir);
+
+                var openErr = api.Afc.afc_file_open(session.Afc, remotePath, AfcFileMode.FopenWronly, ref fileHandle);
+                if (openErr != AfcError.Success)
+                {
+                    session.Dispose();
+                    if (reused && sessionAttempt == 0)
+                    {
+                        // Stale cached AFC session — transparently reopen once.
+                        continue;
+                    }
+                    afcOpenMs = openSw.ElapsedMilliseconds;
+                    return new NativeUploadResult(
+                        false, null, ShouldFallbackToCli: true,
+                        $"afc_file_open failed: {openErr}",
+                        AfcOpenMs: afcOpenMs, ReusedAfcSession: reused);
+                }
+
+                afcOpenMs = openSw.ElapsedMilliseconds;
+
+                // Double-buffered async disk read + single reusable scratch buffer.
+                var bufA = ArrayPool<byte>.Shared.Rent(AfcChunkBytes);
+                var bufB = ArrayPool<byte>.Shared.Rent(AfcChunkBytes);
+                var scratch = ArrayPool<byte>.Shared.Rent(AfcChunkBytes);
+                var uploadedOk = false;
+                var partialWrites = 0;
+                long sent = 0;
+                var sw = Stopwatch.StartNew();
+
+                try
+                {
+                    await using var fs = new FileStream(
+                        ipaPath, FileMode.Open, FileAccess.Read, FileShare.Read,
+                        AfcChunkBytes, FileOptions.Asynchronous | FileOptions.SequentialScan);
+
+                    var expectedTotal = totalBytes > 0 ? totalBytes : fs.Length;
+                    long lastReportMs = -500;
+
+                    markActivity();
+                    progress?.Report(new InstallProgress(1, "Copying", expectedTotal, sw.Elapsed));
+
+                    var currentBuf = bufA;
+                    var nextBuf = bufB;
+                    var currentRead = await fs.ReadAsync(currentBuf.AsMemory(0, AfcChunkBytes), stallToken).ConfigureAwait(false);
+
+                    while (currentRead > 0)
+                    {
+                        stallToken.ThrowIfCancellationRequested();
+
+                        // Start reading the next chunk from disk while USB writes the current chunk.
+                        var nextReadTask = fs.ReadAsync(nextBuf.AsMemory(0, AfcChunkBytes), stallToken).AsTask();
+                        try
+                        {
+                            var chunkOffset = 0;
+                            while (chunkOffset < currentRead)
+                            {
+                                stallToken.ThrowIfCancellationRequested();
+                                byte[] writeSlice;
+                                uint toWrite;
+                                if (chunkOffset == 0)
+                                {
+                                    writeSlice = currentBuf;
+                                    toWrite = (uint)currentRead;
+                                }
+                                else
+                                {
+                                    toWrite = (uint)(currentRead - chunkOffset);
+                                    Buffer.BlockCopy(currentBuf, chunkOffset, scratch, 0, (int)toWrite);
+                                    writeSlice = scratch;
+                                }
+
+                                uint written = 0;
+                                var wErr = api.Afc.afc_file_write(session.Afc, fileHandle, writeSlice, toWrite, ref written);
+                                if (wErr != AfcError.Success || written == 0)
+                                {
+                                    // Await pending read before returning buffers to pool.
+                                    try { await nextReadTask.ConfigureAwait(false); } catch { }
+                                    return new NativeUploadResult(
+                                        false, null, ShouldFallbackToCli: false,
+                                        $"AFC write error: {wErr}",
+                                        AfcOpenMs: afcOpenMs, UploadMs: sw.ElapsedMilliseconds,
+                                        PartialWritesCount: partialWrites, ReusedAfcSession: reused);
+                                }
+
+                                if (written < toWrite) partialWrites++;
+                                markActivity();
+                                chunkOffset += (int)written;
+                                sent += written;
+                            }
+
+                            var nowMs = sw.ElapsedMilliseconds;
+                            if (nowMs - lastReportMs >= 200)
+                            {
+                                lastReportMs = nowMs;
+                                var frac = expectedTotal > 0 ? Math.Clamp((double)sent / expectedTotal, 0, 1) : 0.5;
+                                var pct = 1 + frac * 47.0;
+                                progress?.Report(new InstallProgress(pct, "Copying", expectedTotal, sw.Elapsed));
+                            }
+
+                            currentRead = await nextReadTask.ConfigureAwait(false);
+                        }
+                        catch
+                        {
+                            try { await nextReadTask.ConfigureAwait(false); } catch { }
+                            throw;
+                        }
+
+                        // Swap double buffers.
+                        (currentBuf, nextBuf) = (nextBuf, currentBuf);
+                    }
+
+                    uploadedOk = true;
+                    keepSession = true;
+                    var elapsedSec = Math.Max(0.05, sw.Elapsed.TotalSeconds);
+                    AppLog.Info($"NativeInstaller [fast]: AFC uploaded {sent / (1024.0 * 1024.0):F1} MB in {elapsedSec:F1}s ({sent / (1024.0 * 1024.0) / elapsedSec:F1} MB/s, reusedAfc={reused}, partialWrites={partialWrites}) -> {remotePath}");
+                    progress?.Report(new InstallProgress(48, "Copying", expectedTotal, sw.Elapsed));
+                    return new NativeUploadResult(
+                        true, remotePath, ShouldFallbackToCli: false,
+                        AfcOpenMs: afcOpenMs, UploadMs: sw.ElapsedMilliseconds,
+                        PartialWritesCount: partialWrites, ReusedAfcSession: reused);
+                }
+                finally
+                {
+                    if (!stallToken.IsCancellationRequested)
+                    {
+                        try { api.Afc.afc_file_close(session.Afc, fileHandle); } catch { keepSession = false; }
+                        if (!uploadedOk)
+                        {
+                            try { api.Afc.afc_remove_path(session.Afc, remotePath); } catch { }
+                        }
+                    }
+                    else
+                    {
+                        keepSession = false;
+                    }
+
+                    ArrayPool<byte>.Shared.Return(bufA);
+                    ArrayPool<byte>.Shared.Return(bufB);
+                    ArrayPool<byte>.Shared.Return(scratch);
+                }
+            }
             catch (OperationCanceledException)
             {
+                keepSession = false;
                 throw;
             }
             catch (Exception ex)
             {
-                AppLog.Warn($"NativeInstaller: AFC upload error ({ex.Message})");
-                return new NativeUploadResult(false, null, ShouldFallbackToCli: true, ex.Message);
+                keepSession = false;
+                AppLog.Warn($"NativeInstaller [fast]: AFC upload error ({ex.Message})");
+                return new NativeUploadResult(
+                    false, null, ShouldFallbackToCli: true, ex.Message,
+                    AfcOpenMs: afcOpenMs, ReusedAfcSession: reused);
             }
-        }, CancellationToken.None);
+            finally
+            {
+                if (keepSession)
+                    ReturnReusableAfcSession(udid, session);
+                else
+                    session.Dispose();
+            }
+        }
 
-        try
-        {
-            return await worker.WaitAsync(stallCts.Token).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-        {
-            return new NativeUploadResult(false, null, ShouldFallbackToCli: false, "USB connection lost during transfer.");
-        }
-        finally
-        {
-            Interlocked.Exchange(ref uploadDone, 1);
-            stallCts.Cancel();
-        }
+        return new NativeUploadResult(
+            false, null, ShouldFallbackToCli: true, "AFC session retry exhausted.",
+            AfcOpenMs: openSw.ElapsedMilliseconds);
     }
 
     /// <summary>
@@ -247,38 +647,47 @@ public sealed class NativeAppInstaller
         string ipaPath,
         long totalBytes,
         IProgress<InstallProgress>? progress,
-        CancellationToken ct)
+        CancellationToken ct,
+        string? preparedOptionsXml = null,
+        bool deferCleanup = false)
     {
+        long instProxyOpenMs = 0;
+        long installdMs = 0;
+        long cleanupMs = 0;
+
         try
         {
-            var optionsXml = BuildClientOptionsXml(ipaPath);
+            var optionsXml = preparedOptionsXml ?? BuildClientOptionsXml(ipaPath);
             var xmlBytes = Encoding.UTF8.GetBytes(optionsXml);
             var sw = Stopwatch.StartNew();
 
             return await Task.Run(async () =>
             {
+                var openSw = Stopwatch.StartNew();
                 NativeDevice.EnsureLoaded();
                 var api = LibiMobileDevice.Instance;
 
                 if (NativeDevice.Open(udid, out var device) != iDeviceError.Success)
-                    return new NativeInstallOutcome(false, ShouldFallbackToCli: true, "NativeDevice.Open failed.");
+                    return new NativeInstallOutcome(false, ShouldFallbackToCli: true, "NativeDevice.Open failed.", InstProxyOpenMs: openSw.ElapsedMilliseconds);
 
                 using (device)
                 {
                     if (api.Lockdown.lockdownd_client_new_with_handshake(device, out var lockdown, "IPAStudio") != LockdownError.Success)
-                        return new NativeInstallOutcome(false, ShouldFallbackToCli: true, "lockdownd handshake failed.");
+                        return new NativeInstallOutcome(false, ShouldFallbackToCli: true, "lockdownd handshake failed.", InstProxyOpenMs: openSw.ElapsedMilliseconds);
 
                     LockdownServiceDescriptorHandle service;
                     using (lockdown)
                     {
                         if (api.Lockdown.lockdownd_start_service(lockdown, InstProxyServiceName, out service) != LockdownError.Success)
-                            return new NativeInstallOutcome(false, ShouldFallbackToCli: true, "Failed to start installation_proxy.");
+                            return new NativeInstallOutcome(false, ShouldFallbackToCli: true, "Failed to start installation_proxy.", InstProxyOpenMs: openSw.ElapsedMilliseconds);
                     }
 
                     using (service)
                     {
                         if (api.InstallationProxy.instproxy_client_new(device, service, out var client) != InstallationProxyError.Success)
-                            return new NativeInstallOutcome(false, ShouldFallbackToCli: true, "instproxy_client_new failed.");
+                            return new NativeInstallOutcome(false, ShouldFallbackToCli: true, "instproxy_client_new failed.", InstProxyOpenMs: openSw.ElapsedMilliseconds);
+
+                        instProxyOpenMs = openSw.ElapsedMilliseconds;
 
                         using (client)
                         {
@@ -288,6 +697,7 @@ public sealed class NativeAppInstaller
                             using (clientOptions)
                             {
                                 var tcs = new TaskCompletionSource<NativeInstallOutcome>(TaskCreationOptions.RunContinuationsAsynchronously);
+                                var installSw = Stopwatch.StartNew();
 
                                 InstallationProxyStatusCallBack callback = (IntPtr _, IntPtr statusPtr, IntPtr _) =>
                                 {
@@ -305,7 +715,9 @@ public sealed class NativeAppInstaller
                                         if (!string.IsNullOrWhiteSpace(errName))
                                         {
                                             var detail = string.IsNullOrWhiteSpace(errDesc) ? errName : $"{errName}: {errDesc}";
-                                            tcs.TrySetResult(new NativeInstallOutcome(false, ShouldFallbackToCli: false, detail));
+                                            tcs.TrySetResult(new NativeInstallOutcome(
+                                                false, ShouldFallbackToCli: false, detail,
+                                                InstProxyOpenMs: instProxyOpenMs, InstalldMs: installSw.ElapsedMilliseconds));
                                             return;
                                         }
 
@@ -317,7 +729,9 @@ public sealed class NativeAppInstaller
                                         if (string.Equals(stageName, "Complete", StringComparison.OrdinalIgnoreCase))
                                         {
                                             progress?.Report(new InstallProgress(100, "Complete", totalBytes, sw.Elapsed));
-                                            tcs.TrySetResult(new NativeInstallOutcome(true, ShouldFallbackToCli: false));
+                                            tcs.TrySetResult(new NativeInstallOutcome(
+                                                true, ShouldFallbackToCli: false,
+                                                InstProxyOpenMs: instProxyOpenMs, InstalldMs: installSw.ElapsedMilliseconds));
                                             return;
                                         }
 
@@ -326,30 +740,45 @@ public sealed class NativeAppInstaller
                                     }
                                     catch (Exception ex)
                                     {
-                                        tcs.TrySetResult(new NativeInstallOutcome(false, ShouldFallbackToCli: false, ex.Message));
+                                        tcs.TrySetResult(new NativeInstallOutcome(
+                                            false, ShouldFallbackToCli: false, ex.Message,
+                                            InstProxyOpenMs: instProxyOpenMs, InstalldMs: installSw.ElapsedMilliseconds));
                                     }
                                 };
 
-                                progress?.Report(new InstallProgress(50, "Installing", totalBytes, sw.Elapsed));
-                                var err = api.InstallationProxy.instproxy_install(client, remotePath, clientOptions, callback, IntPtr.Zero);
-                                if (err != InstallationProxyError.Success)
-                                {
-                                    GC.KeepAlive(callback);
-                                    return new NativeInstallOutcome(false, ShouldFallbackToCli: true, $"instproxy_install start failed: {err}");
-                                }
-
-                                using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                                timeoutCts.CancelAfter(TimeSpan.FromMinutes(10));
+                                // Keep callback delegate strongly rooted across ALL exit paths (normal, timeout,
+                                // error, and user cancellation) until after instproxy client stops using it.
                                 try
                                 {
-                                    var result = await tcs.Task.WaitAsync(timeoutCts.Token).ConfigureAwait(false);
-                                    GC.KeepAlive(callback);
-                                    return result;
+                                    progress?.Report(new InstallProgress(50, "Installing", totalBytes, sw.Elapsed));
+                                    var err = api.InstallationProxy.instproxy_install(client, remotePath, clientOptions, callback, IntPtr.Zero);
+                                    if (err != InstallationProxyError.Success)
+                                    {
+                                        return new NativeInstallOutcome(
+                                            false, ShouldFallbackToCli: true, $"instproxy_install start failed: {err}",
+                                            InstProxyOpenMs: instProxyOpenMs, InstalldMs: installSw.ElapsedMilliseconds);
+                                    }
+
+                                    using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                                    timeoutCts.CancelAfter(TimeSpan.FromMinutes(10));
+                                    try
+                                    {
+                                        var result = await tcs.Task.WaitAsync(timeoutCts.Token).ConfigureAwait(false);
+                                        installdMs = installSw.ElapsedMilliseconds;
+                                        return result with { InstalldMs = installdMs };
+                                    }
+                                    catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                                    {
+                                        installdMs = installSw.ElapsedMilliseconds;
+                                        return new NativeInstallOutcome(
+                                            false, ShouldFallbackToCli: false,
+                                            "Timed out waiting for iOS installation_proxy.",
+                                            InstProxyOpenMs: instProxyOpenMs, InstalldMs: installdMs);
+                                    }
                                 }
-                                catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                                finally
                                 {
                                     GC.KeepAlive(callback);
-                                    return new NativeInstallOutcome(false, ShouldFallbackToCli: false, "Timed out waiting for iOS installation_proxy.");
                                 }
                             }
                         }
@@ -359,40 +788,197 @@ public sealed class NativeAppInstaller
         }
         finally
         {
-            // Best-effort cleanup of the staged file in case installd left it behind on error.
+            // When deferCleanup is true (fast mode), the caller runs TryDeleteStagedFile outside
+            // _installdLocks so the next app starts installd immediately.
             // Skip synchronous USB cleanup when cancelled so the Cancel button responds instantly.
-            if (!ct.IsCancellationRequested)
-                TryDeleteStagedFile(udid, remotePath);
+            if (!deferCleanup && !ct.IsCancellationRequested)
+                cleanupMs = TryDeleteStagedFile(udid, remotePath);
         }
     }
 
-    internal static void TryDeleteStagedFile(string udid, string? remotePath)
+    internal long TryDeleteStagedFile(string udid, string? remotePath, bool tryReuseAfc = false)
     {
-        if (string.IsNullOrWhiteSpace(udid) || string.IsNullOrWhiteSpace(remotePath)) return;
+        if (string.IsNullOrWhiteSpace(udid) || string.IsNullOrWhiteSpace(remotePath)) return 0;
+        var sw = Stopwatch.StartNew();
         try
         {
-            NativeDevice.EnsureLoaded();
             var api = LibiMobileDevice.Instance;
-            if (NativeDevice.Open(udid, out var device) != iDeviceError.Success) return;
+
+            if (tryReuseAfc)
+            {
+                var session = TryTakeReusableAfcSession(udid);
+                if (session is not null)
+                {
+                    var keep = true;
+                    try
+                    {
+                        var err = api.Afc.afc_remove_path(session.Afc, remotePath);
+                        if (err != AfcError.Success && err != AfcError.ObjectNotFound)
+                            keep = false;
+                        return sw.ElapsedMilliseconds;
+                    }
+                    catch
+                    {
+                        keep = false;
+                    }
+                    finally
+                    {
+                        if (keep) ReturnReusableAfcSession(udid, session);
+                        else session.Dispose();
+                    }
+                }
+            }
+
+            NativeDevice.EnsureLoaded();
+            if (NativeDevice.Open(udid, out var device) != iDeviceError.Success) return sw.ElapsedMilliseconds;
             using (device)
             {
                 if (api.Lockdown.lockdownd_client_new_with_handshake(device, out var lockdown, "IPAStudio") != LockdownError.Success)
-                    return;
+                    return sw.ElapsedMilliseconds;
                 LockdownServiceDescriptorHandle service;
                 using (lockdown)
                 {
                     if (api.Lockdown.lockdownd_start_service(lockdown, AfcServiceName, out service) != LockdownError.Success)
-                        return;
+                        return sw.ElapsedMilliseconds;
                 }
                 using (service)
                 {
-                    if (api.Afc.afc_client_new(device, service, out var afc) != AfcError.Success) return;
+                    if (api.Afc.afc_client_new(device, service, out var afc) != AfcError.Success) return sw.ElapsedMilliseconds;
                     using (afc)
                         api.Afc.afc_remove_path(afc, remotePath);
                 }
             }
         }
         catch { }
+        return sw.ElapsedMilliseconds;
+    }
+
+    /// <summary>
+    /// Batch-verifies which of <paramref name="bundleIds"/> are currently registered on the device
+    /// using a single lightweight native <c>instproxy_lookup</c> call.
+    /// Returns <c>null</c> when the query itself could not be completed (indeterminate).
+    /// </summary>
+    internal Task<IReadOnlySet<string>?> VerifyBundlesInstalledNativeAsync(
+        string udid,
+        IReadOnlyCollection<string> bundleIds,
+        CancellationToken ct)
+    {
+        var validIds = bundleIds
+            .Where(id => !string.IsNullOrWhiteSpace(id) && id.Contains('.'))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (validIds.Count == 0 || string.IsNullOrWhiteSpace(udid))
+            return Task.FromResult<IReadOnlySet<string>?>(null);
+
+        return Task.Run<IReadOnlySet<string>?>(() =>
+        {
+            try
+            {
+                ct.ThrowIfCancellationRequested();
+                NativeDevice.EnsureLoaded();
+                var api = LibiMobileDevice.Instance;
+
+                if (NativeDevice.Open(udid, out var device) != iDeviceError.Success)
+                    return null;
+
+                using (device)
+                {
+                    if (api.Lockdown.lockdownd_client_new_with_handshake(device, out var lockdown, "IPAStudio") != LockdownError.Success)
+                        return null;
+
+                    LockdownServiceDescriptorHandle service;
+                    using (lockdown)
+                    {
+                        if (api.Lockdown.lockdownd_start_service(lockdown, InstProxyServiceName, out service) != LockdownError.Success)
+                            return null;
+                    }
+
+                    using (service)
+                    {
+                        if (api.InstallationProxy.instproxy_client_new(device, service, out var client) != InstallationProxyError.Success)
+                            return null;
+
+                        using (client)
+                        {
+                            const string optXml = """
+                                <?xml version="1.0" encoding="UTF-8"?>
+                                <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+                                <plist version="1.0">
+                                <dict>
+                                  <key>ReturnAttributes</key>
+                                  <array>
+                                    <string>CFBundleIdentifier</string>
+                                  </array>
+                                </dict>
+                                </plist>
+                                """;
+                            var optBytes = Encoding.UTF8.GetBytes(optXml);
+                            api.Plist.plist_from_xml(optXml, (uint)optBytes.Length, out var clientOptions);
+                            if (clientOptions.IsInvalid) return null;
+
+                            using (clientOptions)
+                            {
+                                var err = api.InstallationProxy.instproxy_lookup(
+                                    client,
+                                    new ReadOnlyCollection<string>(validIds),
+                                    clientOptions,
+                                    out var result);
+
+                                if (err != InstallationProxyError.Success || result.IsInvalid)
+                                    return null;
+
+                                using (result)
+                                {
+                                    var xmlPtr = IntPtr.Zero;
+                                    uint xmlLen = 0;
+                                    string? xmlText = null;
+                                    try
+                                    {
+                                        PlistNativeMethods.plist_to_xml(result, out xmlPtr, ref xmlLen);
+                                        if (xmlPtr != IntPtr.Zero && xmlLen > 0)
+                                        {
+                                            var bytes = new byte[xmlLen];
+                                            Marshal.Copy(xmlPtr, bytes, 0, (int)xmlLen);
+                                            xmlText = Encoding.UTF8.GetString(bytes);
+                                        }
+                                    }
+                                    finally
+                                    {
+                                        if (xmlPtr != IntPtr.Zero)
+                                            PlistNativeMethods.plist_to_xml_free(xmlPtr);
+                                    }
+                                    if (string.IsNullOrWhiteSpace(xmlText))
+                                        return null;
+
+                                    var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                                    var doc = XDocument.Parse(xmlText);
+                                    var rootDict = doc.Root?.Element("dict");
+                                    if (rootDict is null) return null;
+
+                                    var children = rootDict.Elements().ToList();
+                                    for (int i = 0; i < children.Count; i++)
+                                    {
+                                        if (children[i].Name == "key" && !string.IsNullOrWhiteSpace(children[i].Value))
+                                            found.Add(children[i].Value.Trim());
+                                    }
+                                    return found;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                AppLog.Debug(() => $"NativeInstaller: batch instproxy_lookup failed: {ex.Message}");
+                return null;
+            }
+        }, ct);
     }
 
     /// <summary>
@@ -447,27 +1033,7 @@ public sealed class NativeAppInstaller
             AppLog.Info($"NativeInstaller: could not extract FairPlay metadata ({ex.Message}); proceeding with default options.");
         }
 
-        var sb = new StringBuilder(512);
-        sb.AppendLine("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
-        sb.AppendLine("<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">");
-        sb.AppendLine("<plist version=\"1.0\">");
-        sb.AppendLine("<dict>");
-
-        if (metadataBytes is { Length: > 0 })
-        {
-            sb.AppendLine("  <key>iTunesMetadata</key>");
-            sb.Append("  <data>").Append(Convert.ToBase64String(metadataBytes)).AppendLine("</data>");
-        }
-
-        if (sinfBytes is { Length: > 0 })
-        {
-            sb.AppendLine("  <key>ApplicationSINF</key>");
-            sb.Append("  <data>").Append(Convert.ToBase64String(sinfBytes)).AppendLine("</data>");
-        }
-
-        sb.AppendLine("</dict>");
-        sb.AppendLine("</plist>");
-        return sb.ToString();
+        return IpaLicense.BuildClientOptionsXmlFromBytes(metadataBytes, sinfBytes);
     }
 
     private static byte[] ReadEntryBytes(ZipArchiveEntry entry)

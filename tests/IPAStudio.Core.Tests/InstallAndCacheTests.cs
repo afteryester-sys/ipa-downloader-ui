@@ -20,6 +20,11 @@ public static class InstallAndCacheTests
     {
         TestBuildClientOptionsXmlWithMetadataAndSinf();
         TestBuildClientOptionsXmlWithoutOptionalFiles();
+        TestFastInstallSettingDefaultsAndPersistence();
+        TestSinglePassInspectAndBuildClientOptions();
+        TestStagingByteBudgetConcurrencyAndOversizedBypass();
+        TestAdaptiveInstalldConcurrencyRules();
+        TestJohnsonsRuleBatchOrdering();
         TestSelectiveCacheCleanupPreservesUnselectedGroups();
         TestFirmwareUnifiedPartResumePreservesDownloadedBytes();
     }
@@ -89,6 +94,219 @@ public static class InstallAndCacheTests
         {
             try { File.Delete(tempIpa); } catch { }
         }
+    }
+
+    private static void TestFastInstallSettingDefaultsAndPersistence()
+    {
+        var fresh = new AppSettings();
+        AssertEqual(fresh.FastInstallFormat, false, "FastInstallFormat defaults to false");
+        AssertEqual(fresh.MaxParallelInstallsPerDevice, 1, "MaxParallelInstallsPerDevice default stays 1");
+
+        // Legacy settings JSON without FastInstallFormat must deserialize as false
+        var legacy = System.Text.Json.JsonSerializer.Deserialize<AppSettings>("{\"Language\":\"ru\"}");
+        AssertEqual(legacy is not null && !legacy.FastInstallFormat, true, "Legacy settings JSON defaults FastInstallFormat to false");
+
+        // Round-trip true -> false
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"ipastudio-settings-fast-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            var tools = new ToolLocator();
+            var settingsPath = tools.SettingsFile;
+            // Use isolated JSON round-trip to avoid mutating the user's real settings file
+            var enabled = new AppSettings { FastInstallFormat = true };
+            var json = System.Text.Json.JsonSerializer.Serialize(enabled);
+            var file = Path.Combine(tempRoot, "settings.json");
+            File.WriteAllText(file, json);
+            var loaded = System.Text.Json.JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(file));
+            AssertEqual(loaded is not null && loaded.FastInstallFormat, true, "FastInstallFormat=true round-trips via JSON");
+            _ = settingsPath;
+        }
+        finally
+        {
+            try { Directory.Delete(tempRoot, recursive: true); } catch { }
+        }
+        // Round-trip through SettingsService.Save() / Load() on an isolated temp directory.
+        var tempDataDir = Path.Combine(Path.GetTempPath(), $"ipastudio-fast-settings-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDataDir);
+        try
+        {
+            var tools = new ToolLocator { DataFolderOverride = tempDataDir };
+            var svc1 = new SettingsService(tools);
+            svc1.Load();
+            AssertEqual(svc1.Current.FastInstallFormat, false, "SettingsService default FastInstallFormat is false");
+            AssertEqual(svc1.FastInstallFormat, false, "SettingsService.FastInstallFormat getter is false by default");
+            svc1.Current.FastInstallFormat = true;
+            svc1.Save();
+
+            var svc2 = new SettingsService(tools);
+            svc2.Load();
+            AssertEqual(svc2.Current.FastInstallFormat, true, "SettingsService persists FastInstallFormat=true");
+            AssertEqual(svc2.FastInstallFormat, true, "SettingsService getter reflects persisted FastInstallFormat=true");
+        }
+        finally
+        {
+            try { if (Directory.Exists(tempDataDir)) Directory.Delete(tempDataDir, recursive: true); } catch { }
+        }
+    }
+
+    private static void TestSinglePassInspectAndBuildClientOptions()
+    {
+        var tempIpa = Path.Combine(Path.GetTempPath(), $"ipastudio-singlepass-{Guid.NewGuid():N}.ipa");
+        try
+        {
+            var metaXml = "<plist><dict><key>appleId</key><string>test@example.com</string></dict></plist>";
+            var metaBytes = Encoding.UTF8.GetBytes(metaXml);
+            var mainSinf = new byte[] { 0x10, 0x20, 0x30, 0x40, 0x50 };
+            var pluginSinf = new byte[] { 0xAA, 0xBB };
+            var payload = new byte[4096];
+
+            using (var zip = ZipFile.Open(tempIpa, ZipArchiveMode.Create))
+            {
+                using (var s = zip.CreateEntry("iTunesMetadata.plist").Open()) s.Write(metaBytes);
+                using (var s = zip.CreateEntry("Payload/Demo.app/PlugIns/Ext.appex/SC_Info/Ext.sinf").Open()) s.Write(pluginSinf);
+                using (var s = zip.CreateEntry("Payload/Demo.app/SC_Info/Demo.sinf").Open()) s.Write(mainSinf);
+                using (var s = zip.CreateEntry("Payload/Demo.app/Demo").Open()) s.Write(payload);
+            }
+
+            var legacyLicense = IpaLicense.Inspect(tempIpa);
+            var legacyXml = NativeAppInstaller.BuildClientOptionsXml(tempIpa);
+            var singlePass = IpaLicense.InspectAndBuildClientOptionsCached(tempIpa);
+
+            AssertEqual(singlePass.License.HasMetadata, legacyLicense.HasMetadata, "Single-pass HasMetadata matches");
+            AssertEqual(singlePass.License.SinfCount, legacyLicense.SinfCount, "Single-pass SinfCount matches");
+            AssertEqual(singlePass.License.AppleId, legacyLicense.AppleId, "Single-pass AppleId matches");
+            AssertEqual(singlePass.ClientOptionsXml, legacyXml, "Single-pass ClientOptionsXml matches legacy byte-for-byte");
+            AssertEqual(singlePass.EntryCount, 4, "Single-pass EntryCount accurate");
+            AssertEqual(singlePass.UncompressedSizeBytes >= payload.Length, true, "Single-pass UncompressedSizeBytes populated");
+
+            // Rewrite with different size and verify cache returns new content
+            File.Delete(tempIpa);
+            using (var zip = ZipFile.Open(tempIpa, ZipArchiveMode.Create))
+            {
+                using (var s = zip.CreateEntry("Payload/Signed.app/embedded.mobileprovision").Open()) s.Write(new byte[] { 1, 2, 3 });
+                using (var s = zip.CreateEntry("Payload/Signed.app/Signed").Open()) s.Write(new byte[8192]);
+            }
+            var updated = IpaLicense.InspectAndBuildClientOptionsCached(tempIpa);
+            AssertEqual(updated.License.HasProvisioningProfile, true, "Cache updates when IPA changes");
+            AssertEqual(updated.License.IsDefinitelyUnlicensed, false, "Provisioning profile keeps signed IPA allowed");
+        }
+        finally
+        {
+            try { File.Delete(tempIpa); } catch { }
+        }
+    }
+
+    private static void TestStagingByteBudgetConcurrencyAndOversizedBypass()
+    {
+        const long mb = 1024L * 1024L;
+        const long gb = 1024L * mb;
+        var budget = new InstallService.StagingByteBudget();
+
+        // Free space = 3.5 GiB -> usable staging budget = 2.0 GiB (after 1.5 GiB safety reserve)
+        var freeDisk = (long)(3.5 * gb);
+        var l1 = budget.AcquireAsync(1200 * mb, freeDisk, System.Threading.CancellationToken.None).GetAwaiter().GetResult();
+        var l2 = budget.AcquireAsync(700 * mb, freeDisk, System.Threading.CancellationToken.None).GetAwaiter().GetResult();
+        AssertEqual(budget.InFlightCount, 2, "Two leases fit inside 2 GiB budget");
+        AssertEqual(budget.ReservedBytes, 1900 * mb, "Reserved bytes tracked accurately");
+
+        // Third lease of 500 MB exceeds 2 GiB -> must wait
+        var waiting = budget.AcquireAsync(500 * mb, freeDisk, System.Threading.CancellationToken.None);
+        AssertEqual(waiting.IsCompleted, false, "Third lease waits when budget exceeded");
+
+        // Cancelling a waiter cleans up without leaking
+        using var cancelCts = new System.Threading.CancellationTokenSource();
+        var cancelledWait = budget.AcquireAsync(500 * mb, freeDisk, cancelCts.Token);
+        cancelCts.Cancel();
+        var threwCancel = false;
+        try { cancelledWait.GetAwaiter().GetResult(); }
+        catch (OperationCanceledException) { threwCancel = true; }
+        AssertEqual(threwCancel, true, "Cancelled waiter throws OperationCanceledException");
+
+        // Releasing l1 unblocks waiting lease
+        l1.Dispose();
+        var l3 = waiting.GetAwaiter().GetResult();
+        AssertEqual(budget.InFlightCount, 2, "Waiting lease acquired after space freed");
+        l2.Dispose();
+        l3.Dispose();
+        AssertEqual(budget.InFlightCount, 0, "All leases released cleanly");
+        AssertEqual(budget.ReservedBytes, 0L, "Reserved bytes returned to zero");
+
+        // Unknown free disk (-1) caps at 2 files even if tiny
+        var u1 = budget.AcquireAsync(10 * mb, -1, System.Threading.CancellationToken.None).GetAwaiter().GetResult();
+        var u2 = budget.AcquireAsync(10 * mb, -1, System.Threading.CancellationToken.None).GetAwaiter().GetResult();
+        var u3 = budget.AcquireAsync(10 * mb, -1, System.Threading.CancellationToken.None);
+        AssertEqual(u3.IsCompleted, false, "Unknown free disk caps staged files at 2");
+        u1.Dispose();
+        var u3Lease = u3.GetAwaiter().GetResult();
+        u2.Dispose();
+        u3Lease.Dispose();
+
+        // Single oversized IPA (5 GiB) proceeds without deadlock when InFlightCount == 0
+        var huge = budget.AcquireAsync(5 * gb, freeDisk, System.Threading.CancellationToken.None).GetAwaiter().GetResult();
+        AssertEqual(budget.InFlightCount, 1, "Oversized single IPA bypasses budget when idle");
+        huge.Dispose();
+    }
+
+    private static void TestAdaptiveInstalldConcurrencyRules()
+    {
+        const long gb = 1024L * 1024L * 1024L;
+
+        AssertEqual(
+            InstallService.ComputeAdaptiveInstalldConcurrency(isNetworkLink: true, "iPhone16,1", "18.1", 50 * gb, 2),
+            1, "Wi-Fi forces installd=1");
+        AssertEqual(
+            InstallService.ComputeAdaptiveInstalldConcurrency(isNetworkLink: false, "iPhone16,1", "14.8", 50 * gb, 2),
+            1, "iOS < 15 forces installd=1");
+        AssertEqual(
+            InstallService.ComputeAdaptiveInstalldConcurrency(isNetworkLink: false, "iPhone16,1", "", 50 * gb, 2),
+            1, "Unknown iOS forces installd=1");
+        AssertEqual(
+            InstallService.ComputeAdaptiveInstalldConcurrency(isNetworkLink: false, "iPhone10,6", "16.7", 50 * gb, 2),
+            1, "Older iPhone X (iPhone10,6) forces installd=1");
+        AssertEqual(
+            InstallService.ComputeAdaptiveInstalldConcurrency(isNetworkLink: false, "iPad7,5", "17.0", 50 * gb, 2),
+            1, "Older iPad (iPad7,5) forces installd=1");
+        AssertEqual(
+            InstallService.ComputeAdaptiveInstalldConcurrency(isNetworkLink: false, "iPhone15,2", "17.4", 2 * gb, 2),
+            1, "Low free disk (< 4 GiB) forces installd=1");
+        AssertEqual(
+            InstallService.ComputeAdaptiveInstalldConcurrency(isNetworkLink: false, "iPhone16,1", "18.1", 20 * gb, 1),
+            2, "Newer USB iOS 15+ iPhone enables installd=2 even if slider was 1");
+        AssertEqual(
+            InstallService.ComputeAdaptiveInstalldConcurrency(isNetworkLink: false, "iPad14,5", "17.0", -1, 4),
+            2, "Newer USB iPad with unknown disk allows installd=2 and caps slider at 2");
+    }
+
+    private static void TestJohnsonsRuleBatchOrdering()
+    {
+        var empty = InstallService.OrderBatchByJohnsonsRule(
+            Array.Empty<(string Name, long U, long I)>(), x => x.U, x => x.I);
+        AssertEqual(empty.Count, 0, "Johnson's rule handles empty input");
+
+        var single = InstallService.OrderBatchByJohnsonsRule(
+            new[] { ("A", 10L, 20L) }, x => x.Item2, x => x.Item3);
+        AssertEqual(single.Count, 1, "Johnson's rule handles single item");
+
+        // Classic jobs:
+        //   SmallComplex: u=5,  i=30  -> Group 1 (u<=i), u=5
+        //   MedBalanced:  u=15, i=15  -> Group 1 (u<=i), u=15
+        //   HugeMedia:    u=80, i=10  -> Group 2 (u>i),  i=10
+        //   BigApp:       u=50, i=25  -> Group 2 (u>i),  i=25
+        // Expected optimal order: SmallComplex, MedBalanced, BigApp, HugeMedia
+        var jobs = new[]
+        {
+            ("HugeMedia", 80L, 10L),
+            ("MedBalanced", 15L, 15L),
+            ("BigApp", 50L, 25L),
+            ("SmallComplex", 5L, 30L),
+        };
+        var ordered = InstallService.OrderBatchByJohnsonsRule(jobs, x => x.Item2, x => x.Item3)
+            .Select(x => x.Item1)
+            .ToArray();
+
+        AssertEqual(string.Join(",", ordered), "SmallComplex,MedBalanced,BigApp,HugeMedia",
+            "Johnson's rule orders group1 ascending by upload then group2 descending by install");
     }
 
     private static void TestSelectiveCacheCleanupPreservesUnselectedGroups()

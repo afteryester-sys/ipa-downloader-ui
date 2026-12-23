@@ -273,7 +273,7 @@
                     <!-- Cancel button for foreground install or iTunes route -->
                     <Button Content="{DynamicResource L.Direct.Cancel}"
                             Style="{StaticResource Button.Danger}" MinWidth="180" Margin="0,0,10,10"
-                            Command="{Binding CancelDownloadCommand}"
+                            Command="{Binding CancelInstallCommand}"
                             Visibility="{Binding IsInstalling, Converter={StaticResource BoolToVis}}" />
 
                     <!-- Install to device button - toggles the target devices picker -->

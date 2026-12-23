@@ -154,6 +154,7 @@ public sealed class QueueService
         lock (_items)
         {
             _items.Clear();
+            var built = new List<(QueueItem Item, long FileSize, long UncompressedSize, int EntryCount)>();
             foreach (var path in ipaPaths)
             {
                 // Read from the archive rather than from its file name. The name is cosmetic,
@@ -161,6 +162,17 @@ public sealed class QueueService
                 // device afterwards, and a file-name-derived entry had none — so installs from
                 // a file were the one path that could never be verified.
                 var meta = IpaMetadata.Read(path, _tools.LocalIpaIconCacheFolder);
+
+                long fileSize = 0;
+                long uncompressedSize = 0;
+                int entryCount = 0;
+                if (_settings.Current.FastInstallFormat)
+                {
+                    try { fileSize = new FileInfo(path).Length; } catch { }
+                    var inspected = IpaLicense.InspectAndBuildClientOptionsCached(path);
+                    uncompressedSize = inspected.UncompressedSizeBytes;
+                    entryCount = inspected.EntryCount;
+                }
 
                 var app = new AppEntry
                 {
@@ -172,12 +184,34 @@ public sealed class QueueService
                     LocalIpaPath = path,
                     IsDownloaded = true,
                 };
-                _items.Add(new QueueItem
+                var item = new QueueItem
                 {
                     App = app,
                     TargetDevice = device,
                     IsDirectIpaInstall = true,
-                });
+                };
+                built.Add((item, fileSize, uncompressedSize, entryCount));
+            }
+
+            if (_settings.Current.FastInstallFormat && built.Count > 1)
+            {
+                var ordered = InstallService.OrderBatchByJohnsonsRule(
+                    built,
+                    getUploadCost: x => Math.Max(1, x.FileSize),
+                    getInstallCost: x =>
+                    {
+                        // Estimate installd work: unpacked bytes + per-entry signature check overhead + fixed base.
+                        var unpacked = x.UncompressedSize > 0 ? x.UncompressedSize : x.FileSize;
+                        return unpacked + x.EntryCount * 256L * 1024L + 16L * 1024L * 1024L;
+                    });
+                foreach (var entry in ordered)
+                    _items.Add(entry.Item);
+                AppLog.Info($"FastInstall: ordered {ordered.Count} local IPA(s) using Johnson's rule.");
+            }
+            else
+            {
+                foreach (var entry in built)
+                    _items.Add(entry.Item);
             }
         }
     }
@@ -242,6 +276,13 @@ public sealed class QueueService
                     }
                 }
             ).ConfigureAwait(false);
+
+            // In fast install mode, batch-verify installed bundles via native instproxy_lookup
+            // and retry any silently dropped bundle once, then release cached AFC sessions.
+            if (_settings.Current.FastInstallFormat && !ct.IsCancellationRequested)
+            {
+                await VerifyAndRetryFastBatchAsync(pending, ct).ConfigureAwait(false);
+            }
         }
         catch (OperationCanceledException)
         {
@@ -256,10 +297,106 @@ public sealed class QueueService
         }
         finally
         {
+            List<string> udids;
+            lock (_items)
+            {
+                udids = _items
+                    .Select(i => i.TargetDevice?.Udid)
+                    .Where(u => !string.IsNullOrWhiteSpace(u))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Cast<string>()
+                    .ToList();
+            }
+            foreach (var udid in udids)
+                _install.ReleaseAfcSession(udid);
+
             IsRunning = false;
             _cts?.Dispose();
             _cts = null;
             QueueCompleted?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    private async Task VerifyAndRetryFastBatchAsync(List<QueueItem> batchItems, CancellationToken ct)
+    {
+        var byDevice = batchItems
+            .Where(i =>
+                i.Stage == QueueStage.Done &&
+                !string.IsNullOrWhiteSpace(i.TargetDevice?.Udid) &&
+                !string.IsNullOrWhiteSpace(i.App.BundleId) &&
+                i.App.BundleId!.Contains('.') &&
+                !string.IsNullOrWhiteSpace(i.App.LocalIpaPath) &&
+                File.Exists(i.App.LocalIpaPath) &&
+                _settings.InstallMode != InstallMode.DownloadOnly)
+            .GroupBy(i => i.TargetDevice!.Udid, StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.Count() >= 2);
+
+        foreach (var group in byDevice)
+        {
+            ct.ThrowIfCancellationRequested();
+            var udid = group.Key;
+            var items = group.ToList();
+            var bundleIds = items.Select(i => i.App.BundleId!).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+            // Give installd a brief moment to register recently finished concurrent bundles.
+            await Task.Delay(800, ct).ConfigureAwait(false);
+            var present = await _install.VerifyBundlesInstalledAsync(udid, bundleIds, ct).ConfigureAwait(false);
+            if (present is null) continue; // Indeterminate query — do not falsely retry.
+
+            var missing = items
+                .Where(i => !present.Contains(i.App.BundleId!))
+                .ToList();
+
+            if (missing.Count == 0)
+            {
+                AppLog.Info($"FastInstall: batch instproxy_lookup confirmed all {bundleIds.Count} bundle(s) on device.");
+                continue;
+            }
+
+            AppLog.Warn($"FastInstall: batch verification found {missing.Count} missing bundle(s); retrying once.");
+            foreach (var item in missing)
+            {
+                ct.ThrowIfCancellationRequested();
+                SetStage(item, QueueStage.Installing, Loc.Get("L.Queue.Status.WaitingDevice"));
+                var retryResult = await _install.InstallAsync(
+                    udid, item.App.LocalIpaPath!, progress: null, ct,
+                    item.TargetDevice!.AppleId, item.App.BundleId,
+                    allowAccountMismatch: true).ConfigureAwait(false);
+
+                if (retryResult.Success)
+                {
+                    item.App.IsInstalledOnDevice = true;
+                    item.CompletedAt = DateTimeOffset.Now;
+                    SetStage(item, QueueStage.Done, Loc.Get("L.Queue.Done"));
+                    item.StageProgress = 100;
+                    Notify(item);
+                }
+                else
+                {
+                    Fail(item, retryResult.NotOnDevice
+                        ? Loc.Get("L.Install.Error.NotOnDevice")
+                        : DescribeInstallError(retryResult.Error));
+                }
+            }
+
+            // Re-verify retried bundles once.
+            var retriedIds = missing
+                .Where(m => m.Stage == QueueStage.Done)
+                .Select(m => m.App.BundleId!)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            if (retriedIds.Count > 0)
+            {
+                await Task.Delay(1000, ct).ConfigureAwait(false);
+                var afterRetry = await _install.VerifyBundlesInstalledAsync(udid, retriedIds, ct).ConfigureAwait(false);
+                if (afterRetry is not null)
+                {
+                    foreach (var item in missing.Where(m => m.Stage == QueueStage.Done && !afterRetry.Contains(m.App.BundleId!)))
+                    {
+                        Fail(item, Loc.Get("L.Install.Error.NotOnDevice"));
+                    }
+                }
+            }
         }
     }
 
@@ -670,7 +807,7 @@ public sealed class QueueService
             {
                 "Complete"  => 100.0,
                 "Preparing" => p.Percent,
-                "Copying"   => 0.0,
+                "Copying"   => p.Percent > 0 ? p.Percent : 0.0,
                 _           => Math.Max(10.0, p.Percent),
             };
 
@@ -678,13 +815,13 @@ public sealed class QueueService
 
             if (p.Status == "Copying")
             {
-                // Size plus elapsed time: enough for the user to tell a slow cable from
-                // a hang, which a bare "waiting for the device" never allowed.
+                // Native AFC reports real 1-48% upload progress; CLI fallback reports 0%.
                 var size = p.TotalBytes > 0 ? $" · {FormatBytes(p.TotalBytes)}" : "";
                 var seconds = (int)p.Elapsed.TotalSeconds;
+                var pctPart = p.Percent > 0 ? $" {p.Percent:0}%" : "";
                 item.StatusDetail = seconds >= 2
-                    ? $"{statusText}{size} · {FormatElapsed(seconds)}"
-                    : $"{statusText}{size}";
+                    ? $"{statusText}{pctPart}{size} · {FormatElapsed(seconds)}"
+                    : $"{statusText}{pctPart}{size}";
             }
             else if (p.Status == "Preparing")
             {
