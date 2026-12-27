@@ -228,7 +228,7 @@
             </StackPanel>
 
             <!-- Right: Mode Switcher + Refresh + Clear (90px right margin clears Tools wheel + Settings gear + Operations circle) -->
-            <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,90,0">
+            <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,132,0">
                 <Border Background="{DynamicResource Brush.SurfaceHover}"
                         BorderBrush="{DynamicResource Brush.Border}"
                         BorderThickness="1"

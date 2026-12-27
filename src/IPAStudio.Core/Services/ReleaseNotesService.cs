@@ -56,6 +56,18 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.162",
+                    date: "28.12.2026",
+                    title: "Симметричные отступы рабочей зоны на всех экранах",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "ИНТЕРФЕЙС",
+                            "Убран лишний правый отступ 42 px с основной рабочей зоны",
+                            "Сдвигающий Margin=\"0,0,42,0\" снят с корневого контейнера PageHost в MainWindow.xaml — теперь левый и правый отступы всех карточек и панелей строго симметричны (32 px / 32 px). Запас под три плавающие иконки в правом верхнем углу перенесён исключительно в строки заголовков всех страниц без изменения их позиций."),
+                    }),
+                new ReleaseNote(
                     version: "1.8.161",
                     date: "28.12.2026",
                     title: "Исправления по итогам повторного аудита фото, установки и прошивок",
@@ -2102,6 +2114,18 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.162",
+                date: "12/28/2026",
+                title: "Symmetrical workspace margins on every screen",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "UI",
+                        "Removed the extra 42 px right inset from the main workspace",
+                        "Removed Margin=\"0,0,42,0\" from PageHost in MainWindow.xaml so left and right workspace margins are strictly symmetrical (32 px / 32 px) on every page. Clearance for the three floating top-right icons now lives solely in each page's header row at the exact same pixel positions."),
+                }),
             new ReleaseNote(
                 version: "1.8.161",
                 date: "12/28/2026",
