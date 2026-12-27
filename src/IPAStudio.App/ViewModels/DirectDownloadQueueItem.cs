@@ -326,14 +326,22 @@ public sealed partial class DirectDownloadQueueItem : ObservableObject
                     operation.Detail = StatusText;
                 });
 
-                var result = await _install.InstallAsync(
-                    udid: targetDevice.Udid,
-                    ipaPath: IpaPath,
-                    progress: progress,
-                    ct: Cts.Token,
-                    deviceAppleId: targetDevice.AppleId,
-                    bundleId: App.BundleId,
-                    allowAccountMismatch: true).ConfigureAwait(false);
+                InstallResult result;
+                try
+                {
+                    result = await _install.InstallAsync(
+                        udid: targetDevice.Udid,
+                        ipaPath: IpaPath,
+                        progress: progress,
+                        ct: Cts.Token,
+                        deviceAppleId: targetDevice.AppleId,
+                        bundleId: App.BundleId,
+                        allowAccountMismatch: true).ConfigureAwait(false);
+                }
+                finally
+                {
+                    _install.ReleaseAfcSession(targetDevice.Udid);
+                }
 
                 Interlocked.Increment(ref completed);
                 if (result.Success)

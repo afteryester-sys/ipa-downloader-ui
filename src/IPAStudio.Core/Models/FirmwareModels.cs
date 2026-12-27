@@ -203,5 +203,5 @@ public sealed class FirmwareLogEntry
     public string TimeText => Timestamp.ToString("HH:mm:ss");
     public string Icon { get; set; } = "ℹ️";
     public string Category { get; set; } = "All"; // "All", "Error", "Download"
-    public bool IsError => Category == "Error" || Icon == "❌" || Icon == "⚠️";
+    public bool IsError => Category == "Error" || Icon == "❌" || Icon == "⚠️" || Icon == "🛑";
 }

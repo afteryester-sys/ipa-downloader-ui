@@ -34,6 +34,17 @@ public sealed class FirmwareAutoUpdateService : IDisposable
     /// </summary>
     public Func<CancellationToken, Task>? ExternalCheckHandler { get; set; }
 
+    /// <summary>
+    /// Optional callback invoked for journal-worthy events so FirmwareViewModel can record
+    /// background auto-update activity directly inside the Firmware Activity Log.
+    /// </summary>
+    public Action<string, string, string>? LogHandler { get; set; }
+
+    private void LogActivity(string icon, string message, string category = "All")
+    {
+        try { LogHandler?.Invoke(icon, message, category); } catch { }
+    }
+
     public FirmwareAutoUpdateService(SettingsService settings, FirmwareCatalogService catalog,
         FirmwareDownloadService downloads, OperationService operations)
     {
@@ -198,6 +209,10 @@ public sealed class FirmwareAutoUpdateService : IDisposable
                     if (metrics.IsAvailable && metrics.Level == DiskSpaceLevel.Critical)
                     {
                         AppLog.Warn($"Firmware auto-update stopped: insufficient disk space on {metrics.DriveName}.");
+                        LogActivity("🛑", string.Format(Loc.Get("L.Firmware.Error.InsufficientDiskSpace"),
+                            metrics.DriveName,
+                            (Math.Max(0, metrics.AvailableBytes) / 1024d / 1024d / 1024d).ToString("F1"),
+                            (neededBytes / 1024d / 1024d / 1024d).ToString("F1")), "Error");
                         break;
                     }
 
@@ -227,6 +242,7 @@ public sealed class FirmwareAutoUpdateService : IDisposable
                         }));
                     try
                     {
+                        LogActivity("⬇️", string.Format(Loc.Get("L.Firmware.Log.DownloadStarted"), $"{device.Name} {latest.Version}"), "Download");
                         var path = await _downloads.DownloadAsync(device, latest, folder,
                             Math.Clamp(_settings.Current.FirmwareDownloadThreads, 1, 16), reporter, ct,
                             verifyHash: _settings.Current.FirmwareVerifyHash);
@@ -242,24 +258,28 @@ public sealed class FirmwareAutoUpdateService : IDisposable
                         {
                             try { File.Delete(oldPath); } catch { }
                         }
+                        LogActivity("✅", string.Format(Loc.Get("L.Firmware.Log.DownloadFinished"), $"{device.Name} {latest.Version}"), "Download");
                         await app.Dispatcher.InvokeAsync(() =>
                             op.Finish(OperationState.Done, Loc.Get("L.Firmware.Done")));
                     }
                     catch (InsufficientDiskSpaceException dex)
                     {
                         AppLog.Warn($"Firmware auto-update stopped due to low disk space: {dex.Message}");
+                        LogActivity("🛑", $"{device.Name} {latest.Version}: {dex.Message}", "Error");
                         await app.Dispatcher.InvokeAsync(() =>
                             op.Finish(OperationState.Failed, dex.Message));
                         break;
                     }
                     catch (OperationCanceledException)
                     {
+                        LogActivity("⏸️", string.Format(Loc.Get("L.Firmware.Log.DownloadPaused"), $"{device.Name} {latest.Version}"), "Download");
                         await app.Dispatcher.InvokeAsync(() =>
                             op.Finish(OperationState.Cancelled, Loc.Get("L.Firmware.Paused")));
                         break;
                     }
                     catch (Exception ex)
                     {
+                        LogActivity("❌", $"{device.Name} {latest.Version}: {ex.Message}", "Error");
                         await app.Dispatcher.InvokeAsync(() =>
                             op.Finish(OperationState.Failed, ex.Message));
                     }

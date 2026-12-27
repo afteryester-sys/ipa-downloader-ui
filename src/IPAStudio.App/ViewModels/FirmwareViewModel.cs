@@ -32,9 +32,14 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
     private readonly Dictionary<FirmwareDownloadJob, Task> _runningJobs = new();
     private readonly SemaphoreSlim _diskAssemblyGate = new(1, 1);
     private readonly object _jobsFileLock = new();
+    private readonly object _logsFileLock = new();
     private readonly string _jobsPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "IPAStudio", "firmware-jobs.json");
+    private readonly string _logsPath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "IPAStudio", "firmware-logs.json");
+    private const int MaxActivityLogEntries = 100;
     private bool _startupResumeAsked;
     private bool _isInitializing;
     private bool _isLoadingJobs;
@@ -107,6 +112,7 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
 
         if (_autoUpdate is not null)
         {
+            _autoUpdate.LogHandler = (icon, msg, cat) => AddActivityLog(icon, msg, cat);
             _autoUpdate.ExternalCheckHandler = async ct =>
             {
                 if (ct.IsCancellationRequested) return;
@@ -139,6 +145,7 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
 
         Jobs.CollectionChanged += OnJobsChanged;
         MyDevices.CollectionChanged += (_, _) => UpdateDeviceActionLabels();
+        LoadPersistedActivityLogs();
         RestoreMyDevices(saveIfChanged: false);
         UpdateDeviceActionLabels();
         LoadPersistedJobs();
@@ -240,12 +247,75 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
                     : string.Format(Loc.Get("L.Firmware.Service.Downloading"), ActiveCount);
             }
             if (Jobs.Any(j => j.State == FirmwareJobState.Queued)) return Loc.Get("L.Firmware.ServiceQueuePending");
+            if (Jobs.Count > 0 && Jobs.All(j => j.State == FirmwareJobState.Done))
+                return Loc.Get("L.Firmware.Service.AllUpToDate");
             if (IsAutoCheckEnabled)
             {
                 return HasTssCheckInfo ? LastTssCheckText : Loc.Get("L.Firmware.Service.Active");
             }
             return Loc.Get("L.Firmware.Service.Disabled");
         }
+    }
+
+    public bool IsResumeServiceBlockedBySchedule => IsManualLaunchBlockedBySchedule() && !Jobs.Any(j => j.IsSingleDownload && j.CanResume);
+
+    public string ServicePauseResumeToolTip => IsServicePaused
+        ? (IsResumeServiceBlockedBySchedule
+            ? string.Format(Loc.Get("L.Firmware.Job.Scheduled"), ScheduleStartHour, ScheduleEndHour)
+            : Loc.Get("L.Firmware.ResumeService"))
+        : Loc.Get("L.Firmware.PauseService");
+
+    public string QueueCompletionBadgeText => Jobs.Count > 0
+        ? $"{FinishedCount} / {Jobs.Count}"
+        : "";
+
+    public bool AllJobsDone => Jobs.Count > 0 && Jobs.All(j => j.State == FirmwareJobState.Done);
+
+    /// <summary>
+    /// Determines whether global <see cref="IsServicePaused"/> may be cleared when resuming.
+    /// Strict rule: never clear global pause when schedule blocks manual launches (or outside
+    /// the schedule window), and never clear it merely because a single download was started/resumed.
+    /// </summary>
+    public static bool ShouldClearGlobalServicePause(
+        bool isScheduleEnabled,
+        bool isWithinSchedule,
+        bool allAllowedAreSingle,
+        bool hasBlockedNonSingle)
+    {
+        if (allAllowedAreSingle) return false;
+        if (hasBlockedNonSingle) return false;
+        if (isScheduleEnabled) return false;
+        return isWithinSchedule || !isScheduleEnabled;
+    }
+
+    /// <summary>Determines whether a persisted job represents a completed file on disk (including Direct URL jobs with Total == 0).</summary>
+    public static bool IsPersistedJobCompleteOnDisk(
+        bool fileExists,
+        long fileLength,
+        long expectedTotal,
+        int persistedState)
+    {
+        if (!fileExists || fileLength <= 0) return false;
+        if (expectedTotal > 0) return fileLength == expectedTotal;
+        return persistedState == (int)FirmwareJobState.Done;
+    }
+
+    /// <summary>Infers the default activity log category from an icon.</summary>
+    public static string InferLogCategory(string icon) => icon switch
+    {
+        "❌" or "⚠️" or "🛑" => "Error",
+        "⬇️" or "✅" or "▶️" or "⏸️" or "⏳" or "⏹️" => "Download",
+        _ => "All",
+    };
+
+    /// <summary>Checks whether a log entry matches the selected history filter.</summary>
+    public static bool MatchesHistoryFilter(FirmwareLogEntry entry, string filter)
+    {
+        if (string.Equals(filter, "Error", StringComparison.OrdinalIgnoreCase))
+            return entry.IsError;
+        if (string.Equals(filter, "Download", StringComparison.OrdinalIgnoreCase))
+            return string.Equals(entry.Category, "Download", StringComparison.OrdinalIgnoreCase);
+        return true;
     }
 
     partial void OnIsSequentialDownloadChanged(bool value)
@@ -492,8 +562,7 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
     {
         if (category == "All")
         {
-            if (icon == "❌" || icon == "⚠️") category = "Error";
-            else if (icon == "⬇️" || icon == "✅" || icon == "▶️" || icon == "⏸️" || icon == "⏳") category = "Download";
+            category = InferLogCategory(icon);
         }
         var entry = new FirmwareLogEntry
         {
@@ -502,17 +571,99 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
             Timestamp = DateTime.Now,
             Category = category
         };
-        System.Windows.Application.Current?.Dispatcher?.InvokeAsync(() =>
+
+        void Apply()
         {
             ActivityLogs.Insert(0, entry);
-            while (ActivityLogs.Count > 100) ActivityLogs.RemoveAt(ActivityLogs.Count - 1);
             if (entry.IsError)
-            {
                 ErrorLogCount++;
-                OnPropertyChanged(nameof(HasErrors));
+
+            if (MatchesHistoryFilter(entry, HistoryFilter))
+                FilteredActivityLogs.Insert(0, entry);
+
+            while (ActivityLogs.Count > MaxActivityLogEntries)
+            {
+                var evicted = ActivityLogs[ActivityLogs.Count - 1];
+                ActivityLogs.RemoveAt(ActivityLogs.Count - 1);
+                if (evicted.IsError)
+                    ErrorLogCount = Math.Max(0, ErrorLogCount - 1);
             }
-            ApplyHistoryFilter();
-        });
+
+            while (FilteredActivityLogs.Count > MaxActivityLogEntries)
+                FilteredActivityLogs.RemoveAt(FilteredActivityLogs.Count - 1);
+
+            OnPropertyChanged(nameof(HasErrors));
+            SavePersistedActivityLogs();
+        }
+
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (dispatcher is null || dispatcher.CheckAccess())
+            Apply();
+        else
+            dispatcher.InvokeAsync(Apply);
+    }
+
+    private void LoadPersistedActivityLogs()
+    {
+        try
+        {
+            List<FirmwareLogEntry>? list = null;
+            lock (_logsFileLock)
+            {
+                if (File.Exists(_logsPath))
+                {
+                    var json = File.ReadAllText(_logsPath);
+                    list = System.Text.Json.JsonSerializer.Deserialize<List<FirmwareLogEntry>>(json);
+                }
+            }
+            if (list is null || list.Count == 0) return;
+
+            ActivityLogs.Clear();
+            FilteredActivityLogs.Clear();
+            var errs = 0;
+            foreach (var entry in list.Take(MaxActivityLogEntries))
+            {
+                ActivityLogs.Add(entry);
+                if (entry.IsError) errs++;
+                if (MatchesHistoryFilter(entry, HistoryFilter))
+                    FilteredActivityLogs.Add(entry);
+            }
+            ErrorLogCount = errs;
+            OnPropertyChanged(nameof(HasErrors));
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn($"firmware: failed to load persisted activity logs: {ex.Message}");
+        }
+    }
+
+    private void SavePersistedActivityLogs()
+    {
+        try
+        {
+            var snapshot = ActivityLogs.Take(MaxActivityLogEntries).ToList();
+            var json = System.Text.Json.JsonSerializer.Serialize(snapshot, new System.Text.Json.JsonSerializerOptions { WriteIndented = false });
+            lock (_logsFileLock)
+            {
+                var dir = Path.GetDirectoryName(_logsPath);
+                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                var tmp = $"{_logsPath}.{Guid.NewGuid():N}.tmp";
+                try
+                {
+                    File.WriteAllText(tmp, json);
+                    File.Move(tmp, _logsPath, overwrite: true);
+                }
+                catch
+                {
+                    try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+                    throw;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn($"firmware: failed to save activity logs: {ex.Message}");
+        }
     }
 
     [RelayCommand] private void ToggleHistory() => IsHistoryOpen = !IsHistoryOpen;
@@ -524,6 +675,7 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
         FilteredActivityLogs.Clear();
         ErrorLogCount = 0;
         OnPropertyChanged(nameof(HasErrors));
+        SavePersistedActivityLogs();
     }
 
     partial void OnActiveCountChanged(int value)
@@ -553,11 +705,19 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
         _settings.Save();
     }
 
+    partial void OnIsServicePausedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ServicePauseResumeToolTip));
+        OnPropertyChanged(nameof(IsResumeServiceBlockedBySchedule));
+    }
+
     partial void OnIsScheduleEnabledChanged(bool value)
     {
         if (_isInitializing) return;
         _settings.Current.FirmwareScheduleEnabled = value;
         _settings.Save();
+        OnPropertyChanged(nameof(IsResumeServiceBlockedBySchedule));
+        OnPropertyChanged(nameof(ServicePauseResumeToolTip));
         EvaluateSchedule();
     }
 
@@ -599,6 +759,7 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
         var message = string.Format(
             Loc.Get("L.Firmware.Schedule.BlockedMessage"),
             ScheduleStartHour, ScheduleEndHour);
+        AddActivityLog("🗓️", $"{title} ({ScheduleStartHour:00}:00–{ScheduleEndHour:00}:00)", "Error");
         var openSettings = ModernDialog.Confirm(
             message,
             title,
@@ -967,8 +1128,9 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
             {
                 var scheduledText = string.Format(Loc.Get("L.Firmware.Job.Scheduled"), ScheduleStartHour, ScheduleEndHour);
                 // Only hold non-single downloads; Single Download is explicitly allowed outside schedule.
-                foreach (var job in Jobs.Where(j => !j.IsSingleDownload && !j.IsUserPaused && !j.IsStopped
-                                                    && (j.IsActive || j.State == FirmwareJobState.Queued || j.State == FirmwareJobState.WaitingSchedule)).ToList())
+                var held = Jobs.Where(j => !j.IsSingleDownload && !j.IsUserPaused && !j.IsStopped
+                                           && (j.IsActive || j.State == FirmwareJobState.Queued || j.State == FirmwareJobState.WaitingSchedule)).ToList();
+                foreach (var job in held)
                 {
                     job.IsAssembling = false;
                     job.State = FirmwareJobState.WaitingSchedule;
@@ -976,13 +1138,18 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
                     job.BytesPerSecond = 0;
                     job.Cts?.Cancel();
                 }
+                if (held.Count > 0)
+                    AddActivityLog("🗓️", $"{held.Count} — {scheduledText}", "Download");
             }
             else if (!IsServicePaused)
             {
-                foreach (var job in Jobs.Where(j => j.IsScheduled && !j.IsUserPaused && !j.IsStopped).ToList())
+                var resumed = Jobs.Where(j => j.IsScheduled && !j.IsUserPaused && !j.IsStopped).ToList();
+                foreach (var job in resumed)
                 {
                     ResumeJob(job, isManual: false);
                 }
+                if (resumed.Count > 0)
+                    AddActivityLog("▶️", string.Format(Loc.Get("L.Firmware.Log.ScheduleResumed"), resumed.Count), "Download");
                 ProcessNextQueuedJob();
             }
             RecomputeAggregate();
@@ -1128,7 +1295,7 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
         }
     }
 
-    private async Task CheckAllDevicesCoreAsync()
+    private async Task CheckAllDevicesCoreAsync(bool preserveCompletionStatus = false)
     {
         var count = 0;
         foreach (var dev in MyDevices.ToList())
@@ -1154,7 +1321,8 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
 
         RefreshAutoUpdateTimestamps();
         LastTssCheckText = string.Format(Loc.Get("L.Firmware.LastChecked"), DateTime.Now.ToString("dd.MM.yyyy HH:mm:ss"));
-        StatusText = string.Format(Loc.Get("L.Firmware.CheckAllCompleted"), count);
+        if (!preserveCompletionStatus)
+            StatusText = string.Format(Loc.Get("L.Firmware.CheckAllCompleted"), count);
         AddActivityLog("🔄", string.Format(Loc.Get("L.Firmware.Log.CheckedAllTss"), count));
     }
 
@@ -1303,6 +1471,7 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
         var job = new FirmwareDownloadJob(SelectedDevice, release, destination, job => PauseJob(job), job => ResumeJob(job, isManual: true), StopJob);
         Jobs.Add(job);
         IsServicePaused = false;
+        AddActivityLog("⬇️", $"{SelectedDevice.Name} ({release.Version}) — {Loc.Get("L.Firmware.Job.Queued")}", "Download");
         if (IsSequentialDownload && Jobs.Any(j => j != job && j.IsNetworkDownloading))
         {
             job.State = FirmwareJobState.Queued;
@@ -1353,6 +1522,7 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
         var job = new FirmwareDownloadJob(device, release, destination, job => PauseJob(job), job => ResumeJob(job, isManual: true), StopJob, isSingleDownload: false, MoveJobUp, MoveJobDown);
         Jobs.Add(job);
         IsServicePaused = false;
+        AddActivityLog("⬇️", $"{device.Name} ({release.Version}) — {Loc.Get("L.Firmware.Job.Queued")}", "Download");
         if (IsSequentialDownload && Jobs.Any(j => j != job && j.IsNetworkDownloading))
         {
             job.State = FirmwareJobState.Queued;
@@ -1398,6 +1568,7 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
 
         var job = new FirmwareDownloadJob(device, release, destination, job => PauseJob(job), job => ResumeJob(job, isManual: true), StopJob, isSingleDownload: true, MoveJobUp, MoveJobDown);
         Jobs.Add(job);
+        AddActivityLog("⬇️", $"{device.Name} ({release.Version}) — {Loc.Get("L.Firmware.Job.Queued")}", "Download");
         if (IsSequentialDownload && Jobs.Any(j => j != job && j.IsNetworkDownloading))
         {
             job.State = FirmwareJobState.Queued;
@@ -1648,12 +1819,8 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
 
                     if (existing.State == FirmwareJobState.Done)
                     {
-                        var fileOnDiskValid = File.Exists(destination) && release.FileSize > 0 && new FileInfo(destination).Length == release.FileSize;
-                        if (fileOnDiskValid)
-                        {
-                            totalUpToDate++;
-                            continue;
-                        }
+                        // Releases still in releasesToProcess failed the disk validity check above,
+                        // so any existing Done job entry is stale and must be replaced.
                         Jobs.Remove(existing);
                         existing = null;
                     }
@@ -1749,22 +1916,36 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
     [RelayCommand]
     private void ResumeWorkflowService()
     {
-        var hasBlockedNonSingle = IsManualLaunchBlockedBySchedule() && Jobs.Any(j => !j.IsSingleDownload && j.CanResume);
+        var scheduleBlocksManual = IsManualLaunchBlockedBySchedule();
+        var hasBlockedNonSingle = scheduleBlocksManual && (
+            Jobs.Any(j => !j.IsSingleDownload && j.CanResume) ||
+            !IsCurrentTimeInSchedule() ||
+            !Jobs.Any(j => j.IsSingleDownload && j.CanResume));
+
         if (hasBlockedNonSingle)
         {
             ShowScheduleBlockedDialog();
-            // Still allow resuming single downloads if any are paused.
+            // Still allow resuming single downloads if any are paused, WITHOUT clearing global IsServicePaused.
             if (!Jobs.Any(j => j.IsSingleDownload && j.CanResume))
                 return;
         }
 
-        if (!hasBlockedNonSingle)
+        var resumable = Jobs.Where(j => j.CanResume && !j.IsStopped).ToList();
+        var allowed = resumable.Where(j => j.IsSingleDownload || !scheduleBlocksManual).ToList();
+        var allAllowedAreSingle = allowed.Count > 0 && allowed.All(j => j.IsSingleDownload);
+
+        if (ShouldClearGlobalServicePause(IsScheduleEnabled, IsCurrentTimeInSchedule(), allAllowedAreSingle, hasBlockedNonSingle))
+        {
             IsServicePaused = false;
+            StatusText = Loc.Get("L.Firmware.ServiceResumed");
+            AddActivityLog("▶️", Loc.Get("L.Firmware.Log.ServiceResumed"));
+        }
+
         ResumeAllCore(showBlockedDialog: false);
-        StatusText = Loc.Get("L.Firmware.ServiceResumed");
-        AddActivityLog("▶️", Loc.Get("L.Firmware.Log.ServiceResumed"));
         OnPropertyChanged(nameof(ServiceStatusBadgeText));
         OnPropertyChanged(nameof(IsServiceActive));
+        OnPropertyChanged(nameof(IsResumeServiceBlockedBySchedule));
+        OnPropertyChanged(nameof(ServicePauseResumeToolTip));
     }
 
     [RelayCommand]
@@ -1898,7 +2079,8 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
         }
 
         var addedCount = 0;
-        IsServicePaused = false;
+        if (!isSingle)
+            IsServicePaused = false;
 
         foreach (var (release, destination) in toAdd)
         {
@@ -1952,10 +2134,12 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
         if (addedCount > 0)
         {
             StatusText = string.Format(Loc.Get("L.Firmware.BatchAdded"), addedCount);
+            AddActivityLog("⬇️", $"{device.Name}: {StatusText}", "Download");
         }
         else if (alreadyDoneCount > 0)
         {
             StatusText = Loc.Get("L.Firmware.AllAlreadyDownloaded");
+            AddActivityLog("✅", $"{device.Name}: {StatusText}", "Download");
         }
         RefreshDiskSpaceMetrics(notifyTransitions: false);
     }
@@ -2010,6 +2194,7 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
 
         var job = new FirmwareDownloadJob(device, release, destination, j => PauseJob(j), j => ResumeJob(j, isManual: true), StopJob, isSingleDownload: true, MoveJobUp, MoveJobDown);
         Jobs.Add(job);
+        AddActivityLog("⬇️", $"Direct URL: {fileName}", "Download");
         DirectUrlInput = "";
         if (IsSequentialDownload && Jobs.Any(j => j != job && j.IsNetworkDownloading))
         {
@@ -2062,6 +2247,8 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
             job.Cts?.Cancel();
         }
         foreach (var job in snapshot) await StopJobCoreAsync(job, triggerNext: false);
+        if (snapshot.Count > 0)
+            AddActivityLog("⏹️", Loc.Get("L.Firmware.Log.ServiceStopped"), "Download");
         RefreshDiskSpaceMetrics(notifyTransitions: false);
     }
 
@@ -2080,6 +2267,11 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
         var allowed = resumable.Where(j => j.IsSingleDownload || !blocked).ToList();
         if (allowed.Count == 0) return;
 
+        var hasBlockedNonSingle = blocked && resumable.Any(j => !j.IsSingleDownload);
+        var allAllowedAreSingle = allowed.All(j => j.IsSingleDownload);
+        var mayClearGlobalPause = ShouldClearGlobalServicePause(
+            IsScheduleEnabled, IsCurrentTimeInSchedule(), allAllowedAreSingle, hasBlockedNonSingle);
+
         if (IsSequentialDownload)
         {
             var first = allowed[0];
@@ -2094,10 +2286,11 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
                 catch { }
                 return Math.Max(0, j.ExpectedTotal - Math.Max(j.Downloaded, partLen));
             });
-            if (!CheckDiskSpaceBeforeStart(remaining, first.DestinationPath, first.Device, allowed.All(j => j.IsSingleDownload)))
+            if (!CheckDiskSpaceBeforeStart(remaining, first.DestinationPath, first.Device, allAllowedAreSingle))
                 return;
 
-            IsServicePaused = false;
+            if (mayClearGlobalPause)
+                IsServicePaused = false;
             foreach (var job in allowed)
             {
                 job.IsUserPaused = false;
@@ -2105,12 +2298,15 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
                 job.State = FirmwareJobState.Queued;
                 job.StatusText = Loc.Get("L.Firmware.Job.Queued");
             }
+            AddActivityLog("▶️", $"{allowed.Count} — {Loc.Get("L.Firmware.ServiceResumed")}", "Download");
             ProcessNextQueuedJob();
         }
         else
         {
-            IsServicePaused = false;
+            if (mayClearGlobalPause)
+                IsServicePaused = false;
             foreach (var job in allowed) ResumeJob(job, isManual: true);
+            AddActivityLog("▶️", $"{allowed.Count} — {Loc.Get("L.Firmware.ServiceResumed")}", "Download");
         }
     }
 
@@ -2222,6 +2418,7 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
         Jobs.Remove(job);
         if (_jobOperations.Remove(job, out var operation)) operation.Finish(OperationState.Cancelled, Loc.Get("L.Firmware.Stopped"));
         StatusText = Loc.Get("L.Firmware.Stopped");
+        AddActivityLog("⏹️", $"{job.Title} — {Loc.Get("L.Firmware.Stopped")}", "Download");
         RecomputeAggregate();
         RefreshDiskSpaceMetrics(notifyTransitions: false);
         if (triggerNext && !IsServicePaused)
@@ -2412,15 +2609,25 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
                 }
             }
 
-            job.State = FirmwareJobState.Done;
+            // Persist completion metadata & activity log BEFORE transitioning State to Done,
+            // because State=Done synchronously triggers RecomputeAggregate() / SavePersistedJobs().
+            if (job.ExpectedTotal > 0)
+                job.Downloaded = job.ExpectedTotal;
+            else if (job.Total > 0)
+                job.Downloaded = job.Total;
+            else if (File.Exists(savedPath))
+            {
+                try { var len = new FileInfo(savedPath).Length; job.Total = len; job.Downloaded = len; } catch { }
+            }
             job.Progress = 100;
             job.BytesPerSecond = 0;
             job.StatusText = Loc.Get("L.Firmware.Done");
+            RecordCompletedDownload(job.Device, job.Firmware, savedPath);
+            _stats.RecordFirmwareDownload(job.Device.Name, job.Firmware.Version, job.ExpectedTotal);
+            AddActivityLog("✅", string.Format(Loc.Get("L.Firmware.Log.DownloadFinished"), job.Title), "Download");
             operation.Finish(OperationState.Done, job.Title);
             _jobOperations.Remove(job);
-            RecordCompletedDownload(job.Device, job.Firmware, savedPath);
-            _stats.RecordFirmwareDownload(job.Device.Name, job.Firmware.Version, job.Firmware.FileSize);
-            AddActivityLog("✅", string.Format(Loc.Get("L.Firmware.Log.DownloadFinished"), job.Title));
+            job.State = FirmwareJobState.Done;
         }
         catch (InsufficientDiskSpaceException dex)
         {
@@ -2446,6 +2653,7 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
             {
                 job.State = FirmwareJobState.WaitingSchedule;
                 job.StatusText = string.Format(Loc.Get("L.Firmware.Job.Scheduled"), ScheduleStartHour, ScheduleEndHour);
+                AddActivityLog("🗓️", $"{job.Title} — {job.StatusText}", "Download");
                 if (_jobOperations.Remove(job, out var op))
                 {
                     op.Finish(OperationState.Cancelled, job.StatusText);
@@ -2552,6 +2760,8 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
             {
                 if (loaded.All(l => !string.Equals(l.DestinationPath, p.DestinationPath, StringComparison.OrdinalIgnoreCase)))
                 {
+                    // Preserve conservative flags for orphaned .download.json recovery:
+                    // keep paused if global service is paused, and never pretend it's a Single Download.
                     loaded.Add(new PersistedFirmwareJob
                     {
                         DeviceName = p.FileName,
@@ -2564,8 +2774,8 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
                         IsSingleDownload = false,
                         Downloaded = p.Downloaded,
                         Total = p.Total,
-                        State = (int)FirmwareJobState.Queued,
-                        IsUserPaused = false,
+                        State = (int)(IsServicePaused ? FirmwareJobState.Paused : FirmwareJobState.Queued),
+                        IsUserPaused = IsServicePaused,
                     });
                 }
             }
@@ -2591,7 +2801,15 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
                     Signed = true
                 };
 
-                var isDone = File.Exists(item.DestinationPath) && item.Total > 0 && new FileInfo(item.DestinationPath).Length == item.Total;
+                long fileLen = 0;
+                var fileExists = File.Exists(item.DestinationPath);
+                if (fileExists)
+                {
+                    try { fileLen = new FileInfo(item.DestinationPath).Length; } catch { }
+                }
+                var isDone = IsPersistedJobCompleteOnDisk(fileExists, fileLen, item.Total, item.State);
+                var effectiveTotal = item.Total > 0 ? item.Total : (isDone ? fileLen : 0);
+                var effectiveDownloaded = isDone ? effectiveTotal : item.Downloaded;
                 var wasUserPaused = item.IsUserPaused || item.State == (int)FirmwareJobState.Paused;
                 var initialState = isDone
                     ? FirmwareJobState.Done
@@ -2607,13 +2825,15 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
 
                 var job = new FirmwareDownloadJob(device, release, item.DestinationPath, j => PauseJob(j), j => ResumeJob(j, isManual: true), StopJob, item.IsSingleDownload, MoveJobUp, MoveJobDown)
                 {
-                    Downloaded = item.Downloaded,
-                    Total = item.Total,
-                    Progress = item.Total > 0 ? Math.Clamp(item.Downloaded * 100d / item.Total, 0, 100) : 0,
+                    Downloaded = effectiveDownloaded,
+                    Total = effectiveTotal,
+                    Progress = isDone ? 100 : (effectiveTotal > 0 ? Math.Clamp(effectiveDownloaded * 100d / effectiveTotal, 0, 100) : 0),
                     State = initialState,
                     StatusText = initialStatus,
                     IsUserPaused = wasUserPaused,
                 };
+                if (string.IsNullOrWhiteSpace(item.DeviceIdentifier) && !isDone)
+                    job.Subtitle = Loc.Get("L.Firmware.Job.Recovered");
 
                 Jobs.Add(job);
             }
@@ -2726,6 +2946,7 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
         OverallSpeedText = speed > 0 ? $"{speed / 1024d / 1024d:F1} MB/s" : "";
         ActiveCount = active;
         FinishedCount = finished;
+        var allFinishedNow = false;
         if (active == 0 && !Jobs.Any(j => j.State == FirmwareJobState.Queued))
         {
             IsWorkflowActive = false;
@@ -2733,6 +2954,8 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
             // keep it true when jobs are Paused/WaitingSchedule/Failed so auto-update never overrides Pause All.
             if (Jobs.Count > 0 && Jobs.All(j => j.IsFinished))
             {
+                if (finished > _previousFinishedCount || _previousActiveCount > 0)
+                    allFinishedNow = true;
                 IsServicePaused = false;
             }
         }
@@ -2743,13 +2966,24 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
         OnPropertyChanged(nameof(HasActiveJobs));
         OnPropertyChanged(nameof(HasResumableJobs));
         OnPropertyChanged(nameof(HasFinishedJobs));
+        OnPropertyChanged(nameof(QueueCompletionBadgeText));
+        OnPropertyChanged(nameof(AllJobsDone));
+        OnPropertyChanged(nameof(IsResumeServiceBlockedBySchedule));
+        OnPropertyChanged(nameof(ServicePauseResumeToolTip));
         NotifyWorkflowStateChanged();
         ResumeAllCommand.NotifyCanExecuteChanged();
         UpdateDeviceDownloads();
 
+        if (allFinishedNow)
+        {
+            var msg = Loc.Get("L.Firmware.Status.AllDownloadedAndCurrent");
+            StatusText = msg;
+            AddActivityLog("✅", msg, "Download");
+        }
+
         if (_previousActiveCount > 0 && active == 0 && finished > _previousFinishedCount && IsAutoCheckEnabled && !IsChecking && !IsServicePaused && !IsBlockedBySchedule())
         {
-            _ = CheckAllDevicesAsync();
+            _ = CheckAllDevicesCoreAsync(preserveCompletionStatus: allFinishedNow);
         }
         _previousActiveCount = active;
         _previousFinishedCount = finished;
@@ -3079,25 +3313,51 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
         {
             var sub = subscriptions.FirstOrDefault(s => s.Identifier == dev.Identifier);
             dev.LastCheckText = Format(sub?.LastCheckUtc);
-            if (sub?.LastDownloadUtc is not null)
+
+            // Check against latest signed cached build so an outdated file is not shown as fully up-to-date.
+            var cachedLatest = _catalog.GetCachedDevice(dev.Identifier)?.Firmwares
+                .Where(f => f.Signed)
+                .OrderByDescending(f => f.ReleaseDate ?? f.UploadDate ?? DateTime.MinValue)
+                .ThenByDescending(f => FirmwareDownloadService.ParseComparableVersion(f.Version))
+                .FirstOrDefault();
+
+            var localFile = FindLatestLocalFirmwareFile(dev, sub);
+            var hasValidLatestFile = cachedLatest is not null
+                && !string.IsNullOrWhiteSpace(localFile)
+                && File.Exists(localFile)
+                && cachedLatest.FileSize > 0
+                && new FileInfo(localFile).Length == cachedLatest.FileSize;
+
+            if (hasValidLatestFile || (cachedLatest is not null && !string.IsNullOrWhiteSpace(sub?.LastBuildId)
+                                       && string.Equals(sub.LastBuildId, cachedLatest.BuildId, StringComparison.OrdinalIgnoreCase)
+                                       && !string.IsNullOrWhiteSpace(sub.LastFilePath) && File.Exists(sub.LastFilePath)))
+            {
+                dev.HasDownloadedFirmware = true;
+                var when = sub?.LastDownloadUtc?.ToLocalTime()
+                           ?? (!string.IsNullOrWhiteSpace(localFile) ? File.GetLastWriteTime(localFile) : DateTime.Now);
+                dev.LastDownloadText = string.Format(Loc.Get("L.Firmware.DeviceLastDownloaded"), when.ToString("dd.MM.yyyy HH:mm"));
+            }
+            else if (cachedLatest is not null && sub?.LastDownloadUtc is not null)
+            {
+                // An older build was downloaded previously, but a newer signed build is available.
+                dev.HasDownloadedFirmware = false;
+                dev.LastDownloadText = string.Format(Loc.Get("L.Firmware.DeviceUpdateAvailable"), cachedLatest.Version);
+            }
+            else if (sub?.LastDownloadUtc is not null)
             {
                 dev.HasDownloadedFirmware = true;
                 dev.LastDownloadText = string.Format(Loc.Get("L.Firmware.DeviceLastDownloaded"), sub.LastDownloadUtc.Value.ToLocalTime().ToString("dd.MM.yyyy HH:mm"));
             }
+            else if (localFile is not null)
+            {
+                dev.HasDownloadedFirmware = true;
+                var fileTime = File.GetLastWriteTime(localFile);
+                dev.LastDownloadText = string.Format(Loc.Get("L.Firmware.DeviceLastDownloaded"), fileTime.ToString("dd.MM.yyyy HH:mm"));
+            }
             else
             {
-                var localFile = FindLatestLocalFirmwareFile(dev, sub);
-                if (localFile is not null)
-                {
-                    dev.HasDownloadedFirmware = true;
-                    var fileTime = File.GetLastWriteTime(localFile);
-                    dev.LastDownloadText = string.Format(Loc.Get("L.Firmware.DeviceLastDownloaded"), fileTime.ToString("dd.MM.yyyy HH:mm"));
-                }
-                else
-                {
-                    dev.HasDownloadedFirmware = false;
-                    dev.LastDownloadText = Loc.Get("L.Firmware.DeviceNeverDownloaded");
-                }
+                dev.HasDownloadedFirmware = false;
+                dev.LastDownloadText = Loc.Get("L.Firmware.DeviceNeverDownloaded");
             }
         }
 

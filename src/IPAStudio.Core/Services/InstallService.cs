@@ -150,20 +150,26 @@ public sealed partial class InstallService
 
     private int _maxParallelInstallsPerDevice = 2;
 
+    private readonly object _modeLock = new();
+
     /// <summary>
     /// Opt-in accelerated install format toggle (default false keeps the classic pipeline intact).
+    /// Synchronized under <see cref="_modeLock"/> so limiters are never cleared mid-transition.
     /// </summary>
     public bool FastInstallFormat
     {
         get => _fastInstallFormat;
         set
         {
-            if (_fastInstallFormat == value) return;
-            _fastInstallFormat = value;
-            // Rebuild per-device installd/staging limiters when mode changes.
-            _stagingSlots.Clear();
-            _installdLocks.Clear();
-            _installdCaps.Clear();
+            lock (_modeLock)
+            {
+                if (_fastInstallFormat == value) return;
+                _fastInstallFormat = value;
+                // Rebuild per-device installd/staging limiters atomically when mode changes.
+                _stagingSlots.Clear();
+                _installdLocks.Clear();
+                _installdCaps.Clear();
+            }
         }
     }
 
@@ -311,8 +317,14 @@ public sealed partial class InstallService
     private readonly ConcurrentDictionary<string, StagingByteBudget> _stagingBudgets =
         new(StringComparer.OrdinalIgnoreCase);
 
-    private readonly ConcurrentDictionary<string, int> _installdCaps =
+    internal const long InstalldCapCacheTtlMs = 60_000;
+
+    private readonly ConcurrentDictionary<string, (int Cap, long TickMs)> _installdCaps =
         new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Checks whether a cached adaptive installd cap entry is still fresh.</summary>
+    internal static bool IsInstalldCapFresh(long cachedTickMs, long nowTickMs) =>
+        nowTickMs - cachedTickMs < InstalldCapCacheTtlMs;
 
     private StagingByteBudget StagingBudget(string udid) =>
         _stagingBudgets.GetOrAdd(udid ?? "", _ => new StagingByteBudget());
@@ -474,35 +486,45 @@ public sealed partial class InstallService
     private SemaphoreSlim AfcLock(string udid) =>
         _afcLocks.GetOrAdd(udid ?? "", _ => new SemaphoreSlim(1, 1));
 
-    private SemaphoreSlim InstalldLock(string udid) =>
-        _installdLocks.GetOrAdd(udid ?? "", key =>
+    private SemaphoreSlim InstalldLock(string udid)
+    {
+        lock (_modeLock)
         {
-            if (!_fastInstallFormat)
-                return new SemaphoreSlim(1, 1);
-
-            var cap = GetOrComputeFastInstalldCap(key);
-            return new SemaphoreSlim(cap, cap);
-        });
-
-    private int GetOrComputeFastInstalldCap(string udid) =>
-        _installdCaps.GetOrAdd(udid ?? "", key =>
-        {
-            var isNet = DeviceTransport.IsNetwork(key);
-            string product = "";
-            string osVer = "";
-            long freeBytes = -1;
-
-            if (!isNet)
+            return _installdLocks.GetOrAdd(udid ?? "", key =>
             {
-                NativeDevice.TryGetDeviceOsAndProduct(key, out product, out osVer);
-                NativeDevice.TryGetFreeDiskSpaceBytes(key, out freeBytes);
-            }
+                if (!_fastInstallFormat)
+                    return new SemaphoreSlim(1, 1);
 
-            var cap = ComputeAdaptiveInstalldConcurrency(isNet, product, osVer, freeBytes, MaxParallelInstallsPerDevice);
-            AppLog.Info($"FastInstall: adaptive installd concurrency for {(key.Length > 8 ? key[..8] + "…" : key)} = {cap} " +
-                        $"(net={isNet}, product={product}, ios={osVer}, freeMB={(freeBytes >= 0 ? freeBytes / (1024 * 1024) : -1)})");
-            return cap;
-        });
+                var cap = GetOrComputeFastInstalldCap(key);
+                return new SemaphoreSlim(cap, cap);
+            });
+        }
+    }
+
+    private int GetOrComputeFastInstalldCap(string udid)
+    {
+        var key = udid ?? "";
+        var now = Environment.TickCount64;
+        if (_installdCaps.TryGetValue(key, out var cached) && IsInstalldCapFresh(cached.TickMs, now))
+            return cached.Cap;
+
+        var isNet = DeviceTransport.IsNetwork(key);
+        string product = "";
+        string osVer = "";
+        long freeBytes = -1;
+
+        if (!isNet)
+        {
+            NativeDevice.TryGetDeviceOsAndProduct(key, out product, out osVer);
+            NativeDevice.TryGetFreeDiskSpaceBytes(key, out freeBytes);
+        }
+
+        var cap = ComputeAdaptiveInstalldConcurrency(isNet, product, osVer, freeBytes, MaxParallelInstallsPerDevice);
+        _installdCaps[key] = (cap, now);
+        AppLog.Info($"FastInstall: adaptive installd concurrency for {(key.Length > 8 ? key[..8] + "…" : key)} = {cap} " +
+                    $"(net={isNet}, product={product}, ios={osVer}, freeMB={(freeBytes >= 0 ? freeBytes / (1024 * 1024) : -1)})");
+        return cap;
+    }
 
     private SemaphoreSlim BundleLock(string udid, string bundleId) =>
         _bundleLocks.GetOrAdd($"{udid}|{bundleId}", _ => new SemaphoreSlim(1, 1));
@@ -802,12 +824,13 @@ public sealed partial class InstallService
         if (!DeviceTransport.IsNetwork(udid))
             NativeDevice.TryGetFreeDiskSpaceBytes(udid, out freeDiskBytes);
 
-        // If skipLicenseCheck bypassed Phase 0 inspection, prepare client_options XML in parallel with AFC upload.
+        // If skipLicenseCheck bypassed Phase 0 inspection, prepare client_options XML in parallel
+        // using the shared inspection cache so repeated installs never re-open the ZIP.
         Task<string>? optionsPrepTask = preparedOptionsXml is null
             ? Task.Run(() =>
             {
                 var sw = System.Diagnostics.Stopwatch.StartNew();
-                var xml = NativeAppInstaller.BuildClientOptionsXml(ipaPath);
+                var xml = IpaLicense.InspectAndBuildClientOptionsCached(ipaPath).ClientOptionsXml;
                 Interlocked.Exchange(ref zipMs, sw.ElapsedMilliseconds);
                 return xml;
             }, ct)
@@ -874,26 +897,34 @@ public sealed partial class InstallService
             }
 
             // Stage C: Cleanup staged file OUTSIDE _installdLocks so the next app starts installd immediately.
-            if (!ct.IsCancellationRequested && !string.IsNullOrWhiteSpace(remotePathToCleanup))
+            if (!string.IsNullOrWhiteSpace(remotePathToCleanup))
             {
                 var pathToDelete = remotePathToCleanup;
                 remotePathToCleanup = null;
-                var cleanupAfcLock = AfcLock(udid);
-                if (await cleanupAfcLock.WaitAsync(0, ct).ConfigureAwait(false))
+                if (!ct.IsCancellationRequested)
                 {
-                    try
+                    var cleanupAfcLock = AfcLock(udid);
+                    if (await cleanupAfcLock.WaitAsync(0, ct).ConfigureAwait(false))
                     {
-                        cleanupMs = _nativeInstaller.TryDeleteStagedFile(udid, pathToDelete, tryReuseAfc: true);
+                        try
+                        {
+                            cleanupMs = _nativeInstaller.TryDeleteStagedFile(udid, pathToDelete, tryReuseAfc: true);
+                        }
+                        finally
+                        {
+                            cleanupAfcLock.Release();
+                        }
                     }
-                    finally
+                    else
                     {
-                        cleanupAfcLock.Release();
+                        // AFC is busy uploading the next app — remove on a separate lightweight connection without blocking upload.
+                        cleanupMs = _nativeInstaller.TryDeleteStagedFile(udid, pathToDelete, tryReuseAfc: false);
                     }
                 }
                 else
                 {
-                    // AFC is busy uploading the next app — remove on a separate lightweight connection without blocking upload.
-                    cleanupMs = _nativeInstaller.TryDeleteStagedFile(udid, pathToDelete, tryReuseAfc: false);
+                    // Cancelled: clean up asynchronously on a fresh lightweight handle so Cancel stays instant.
+                    _ = Task.Run(() => _nativeInstaller.TryDeleteStagedFile(udid, pathToDelete, tryReuseAfc: false));
                 }
             }
 
@@ -929,9 +960,18 @@ public sealed partial class InstallService
         }
         finally
         {
-            if (!ct.IsCancellationRequested && !string.IsNullOrWhiteSpace(remotePathToCleanup))
+            if (!string.IsNullOrWhiteSpace(remotePathToCleanup))
             {
-                _nativeInstaller.TryDeleteStagedFile(udid, remotePathToCleanup, tryReuseAfc: false);
+                var pathToDelete = remotePathToCleanup;
+                remotePathToCleanup = null;
+                if (!ct.IsCancellationRequested)
+                {
+                    _nativeInstaller.TryDeleteStagedFile(udid, pathToDelete, tryReuseAfc: false);
+                }
+                else
+                {
+                    _ = Task.Run(() => _nativeInstaller.TryDeleteStagedFile(udid, pathToDelete, tryReuseAfc: false));
+                }
             }
         }
     }

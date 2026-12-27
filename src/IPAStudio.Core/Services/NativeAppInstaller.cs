@@ -63,7 +63,8 @@ public sealed class NativeAppInstaller
 
     /// <summary>
     /// Cached per-UDID AFC session used only in fast install mode to skip repeated
-    /// lockdownd handshakes across a batch. Access is guarded by the session's lock.
+    /// lockdownd handshakes across a batch. Tracks active native usage so a stalled
+    /// or cancelled worker can never have its native handles double-disposed or reused.
     /// </summary>
     private sealed class CachedAfcSession : IDisposable
     {
@@ -72,6 +73,8 @@ public sealed class NativeAppInstaller
         public readonly AfcClientHandle Afc;
         public readonly long CreatedTickMs;
         public long LastUsedTickMs;
+        private int _poisoned;
+        private int _disposed;
 
         public CachedAfcSession(
             iDeviceHandle device,
@@ -86,12 +89,18 @@ public sealed class NativeAppInstaller
             LastUsedTickMs = nowTickMs;
         }
 
+        public bool IsPoisoned => Volatile.Read(ref _poisoned) != 0;
+
+        public void Poison() => Interlocked.Exchange(ref _poisoned, 1);
+
         public bool IsExpired(long nowTickMs) =>
+            IsPoisoned ||
             nowTickMs - LastUsedTickMs > AfcSessionIdleTtlMs ||
             nowTickMs - CreatedTickMs > AfcSessionMaxAgeMs;
 
         public void Dispose()
         {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
             try { Afc.Dispose(); } catch { }
             try { Service.Dispose(); } catch { }
             try { Device.Dispose(); } catch { }
@@ -99,6 +108,14 @@ public sealed class NativeAppInstaller
     }
 
     private readonly ConcurrentDictionary<string, CachedAfcSession> _afcSessions =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Tracks active detached AFC upload workers per UDID so a stalled/cancelled native
+    /// <c>afc_file_write</c> call prevents another caller from reusing or colliding with
+    /// the stuck session on the same device.
+    /// </summary>
+    private readonly ConcurrentDictionary<string, int> _poisonedUploadWorkers =
         new(StringComparer.OrdinalIgnoreCase);
 
     private readonly object _afcSessionGate = new();
@@ -120,6 +137,9 @@ public sealed class NativeAppInstaller
 
     private CachedAfcSession? TryTakeReusableAfcSession(string udid)
     {
+        if (_poisonedUploadWorkers.TryGetValue(udid, out var stuck) && stuck > 0)
+            return null;
+
         CachedAfcSession? session;
         lock (_afcSessionGate)
         {
@@ -139,6 +159,12 @@ public sealed class NativeAppInstaller
 
     private void ReturnReusableAfcSession(string udid, CachedAfcSession session)
     {
+        if (session.IsPoisoned || (_poisonedUploadWorkers.TryGetValue(udid, out var stuck) && stuck > 0))
+        {
+            session.Dispose();
+            return;
+        }
+
         session.LastUsedTickMs = Environment.TickCount64;
         CachedAfcSession? displaced;
         lock (_afcSessionGate)
@@ -238,22 +264,30 @@ public sealed class NativeAppInstaller
             catch (OperationCanceledException) { }
         }, CancellationToken.None);
 
+        var workerCompleted = 0;
         var worker = Task.Run(async () =>
         {
-            if (string.IsNullOrWhiteSpace(udid) || !File.Exists(ipaPath))
-                return new NativeUploadResult(false, null, ShouldFallbackToCli: false, "Invalid device or IPA path.");
-
-            if (fastMode)
+            try
             {
-                return await UploadToStagingFastAsync(
-                    udid, ipaPath, totalBytes, progress, stallToken,
-                    () => Volatile.Write(ref lastActivityMs, Environment.TickCount64))
-                    .ConfigureAwait(false);
-            }
+                if (string.IsNullOrWhiteSpace(udid) || !File.Exists(ipaPath))
+                    return new NativeUploadResult(false, null, ShouldFallbackToCli: false, "Invalid device or IPA path.");
 
-            return UploadToStagingDefault(
-                udid, ipaPath, totalBytes, progress, stallToken,
-                () => Volatile.Write(ref lastActivityMs, Environment.TickCount64));
+                if (fastMode)
+                {
+                    return await UploadToStagingFastAsync(
+                        udid, ipaPath, totalBytes, progress, stallToken,
+                        () => Volatile.Write(ref lastActivityMs, Environment.TickCount64))
+                        .ConfigureAwait(false);
+                }
+
+                return UploadToStagingDefault(
+                    udid, ipaPath, totalBytes, progress, stallToken,
+                    () => Volatile.Write(ref lastActivityMs, Environment.TickCount64));
+            }
+            finally
+            {
+                Interlocked.Exchange(ref workerCompleted, 1);
+            }
         }, CancellationToken.None);
 
         try
@@ -262,11 +296,27 @@ public sealed class NativeAppInstaller
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
+            if (Volatile.Read(ref workerCompleted) == 0)
+            {
+                _poisonedUploadWorkers.AddOrUpdate(udid, 1, (_, c) => c + 1);
+                _ = worker.ContinueWith(_ =>
+                {
+                    _poisonedUploadWorkers.AddOrUpdate(udid, 0, (_, c) => Math.Max(0, c - 1));
+                }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            }
             if (fastMode) ReleaseAfcSession(udid);
             return new NativeUploadResult(false, null, ShouldFallbackToCli: false, "USB connection lost during transfer.");
         }
         catch (OperationCanceledException)
         {
+            if (Volatile.Read(ref workerCompleted) == 0)
+            {
+                _poisonedUploadWorkers.AddOrUpdate(udid, 1, (_, c) => c + 1);
+                _ = worker.ContinueWith(_ =>
+                {
+                    _poisonedUploadWorkers.AddOrUpdate(udid, 0, (_, c) => Math.Max(0, c - 1));
+                }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            }
             if (fastMode) ReleaseAfcSession(udid);
             throw;
         }
@@ -391,6 +441,13 @@ public sealed class NativeAppInstaller
                                 }
                             }
 
+                            var closeErr = api.Afc.afc_file_close(afc, fileHandle);
+                            fileHandle = 0;
+                            if (closeErr != AfcError.Success)
+                            {
+                                return new NativeUploadResult(false, null, ShouldFallbackToCli: false, $"AFC close error: {closeErr}", AfcOpenMs: afcOpenMs, UploadMs: sw.ElapsedMilliseconds, PartialWritesCount: partialWrites);
+                            }
+
                             uploadedOk = true;
                             var elapsedSec = Math.Max(0.05, sw.Elapsed.TotalSeconds);
                             AppLog.Info($"NativeInstaller: AFC uploaded {sent / (1024.0 * 1024.0):F1} MB in {elapsedSec:F1}s ({sent / (1024.0 * 1024.0) / elapsedSec:F1} MB/s) -> {remotePath}");
@@ -399,13 +456,13 @@ public sealed class NativeAppInstaller
                         }
                         finally
                         {
-                            if (!stallToken.IsCancellationRequested)
+                            if (fileHandle != 0)
                             {
                                 try { api.Afc.afc_file_close(afc, fileHandle); } catch { }
-                                if (!uploadedOk)
-                                {
-                                    try { api.Afc.afc_remove_path(afc, remotePath); } catch { }
-                                }
+                            }
+                            if (!uploadedOk)
+                            {
+                                try { api.Afc.afc_remove_path(afc, remotePath); } catch { }
                             }
                         }
                     }
@@ -493,6 +550,7 @@ public sealed class NativeAppInstaller
                 var bufB = ArrayPool<byte>.Shared.Rent(AfcChunkBytes);
                 var scratch = ArrayPool<byte>.Shared.Rent(AfcChunkBytes);
                 var uploadedOk = false;
+                var retryFreshSession = false;
                 var partialWrites = 0;
                 long sent = 0;
                 var sw = Stopwatch.StartNew();
@@ -545,6 +603,15 @@ public sealed class NativeAppInstaller
                                 {
                                     // Await pending read before returning buffers to pool.
                                     try { await nextReadTask.ConfigureAwait(false); } catch { }
+                                    session.Poison();
+                                    keepSession = false;
+                                    if (reused && sessionAttempt == 0 && sent == 0)
+                                    {
+                                        // Stale cached AFC session failed on very first write — reopen and retry once.
+                                        AppLog.Info($"NativeInstaller [fast]: first afc_file_write failed on reused session ({wErr}); retrying with fresh session.");
+                                        retryFreshSession = true;
+                                        break;
+                                    }
                                     return new NativeUploadResult(
                                         false, null, ShouldFallbackToCli: false,
                                         $"AFC write error: {wErr}",
@@ -557,6 +624,8 @@ public sealed class NativeAppInstaller
                                 chunkOffset += (int)written;
                                 sent += written;
                             }
+
+                            if (retryFreshSession) break;
 
                             var nowMs = sw.ElapsedMilliseconds;
                             if (nowMs - lastReportMs >= 200)
@@ -579,8 +648,24 @@ public sealed class NativeAppInstaller
                         (currentBuf, nextBuf) = (nextBuf, currentBuf);
                     }
 
+                    if (retryFreshSession)
+                        continue;
+
+                    var closeErr = api.Afc.afc_file_close(session.Afc, fileHandle);
+                    fileHandle = 0;
+                    if (closeErr != AfcError.Success)
+                    {
+                        session.Poison();
+                        keepSession = false;
+                        return new NativeUploadResult(
+                            false, null, ShouldFallbackToCli: false,
+                            $"AFC close error: {closeErr}",
+                            AfcOpenMs: afcOpenMs, UploadMs: sw.ElapsedMilliseconds,
+                            PartialWritesCount: partialWrites, ReusedAfcSession: reused);
+                    }
+
                     uploadedOk = true;
-                    keepSession = true;
+                    keepSession = !stallToken.IsCancellationRequested;
                     var elapsedSec = Math.Max(0.05, sw.Elapsed.TotalSeconds);
                     AppLog.Info($"NativeInstaller [fast]: AFC uploaded {sent / (1024.0 * 1024.0):F1} MB in {elapsedSec:F1}s ({sent / (1024.0 * 1024.0) / elapsedSec:F1} MB/s, reusedAfc={reused}, partialWrites={partialWrites}) -> {remotePath}");
                     progress?.Report(new InstallProgress(48, "Copying", expectedTotal, sw.Elapsed));
@@ -591,16 +676,22 @@ public sealed class NativeAppInstaller
                 }
                 finally
                 {
-                    if (!stallToken.IsCancellationRequested)
+                    if (fileHandle != 0)
                     {
-                        try { api.Afc.afc_file_close(session.Afc, fileHandle); } catch { keepSession = false; }
-                        if (!uploadedOk)
+                        try
                         {
-                            try { api.Afc.afc_remove_path(session.Afc, remotePath); } catch { }
+                            var cErr = api.Afc.afc_file_close(session.Afc, fileHandle);
+                            if (cErr != AfcError.Success) { session.Poison(); keepSession = false; }
                         }
+                        catch { session.Poison(); keepSession = false; }
                     }
-                    else
+                    if (!uploadedOk)
                     {
+                        try { api.Afc.afc_remove_path(session.Afc, remotePath); } catch { }
+                    }
+                    if (stallToken.IsCancellationRequested)
+                    {
+                        session.Poison();
                         keepSession = false;
                     }
 
@@ -790,9 +881,20 @@ public sealed class NativeAppInstaller
         {
             // When deferCleanup is true (fast mode), the caller runs TryDeleteStagedFile outside
             // _installdLocks so the next app starts installd immediately.
-            // Skip synchronous USB cleanup when cancelled so the Cancel button responds instantly.
-            if (!deferCleanup && !ct.IsCancellationRequested)
-                cleanupMs = TryDeleteStagedFile(udid, remotePath);
+            // On cancellation, dispatch bounded best-effort cleanup off-thread so /PublicStaging
+            // does not leak orphaned multi-hundred-MB IPAs while Cancel still returns instantly.
+            if (!deferCleanup)
+            {
+                if (!ct.IsCancellationRequested)
+                {
+                    cleanupMs = TryDeleteStagedFile(udid, remotePath);
+                }
+                else if (!string.IsNullOrWhiteSpace(remotePath))
+                {
+                    var orphanPath = remotePath;
+                    _ = Task.Run(() => TryDeleteStagedFile(udid, orphanPath, tryReuseAfc: false));
+                }
+            }
         }
     }
 

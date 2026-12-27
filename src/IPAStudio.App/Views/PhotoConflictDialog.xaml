@@ -1,0 +1,143 @@
+<Window x:Class="IPAStudio.App.Views.PhotoConflictDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{DynamicResource L.PhotoConflict.Title}"
+        Width="680" SizeToContent="Height"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource Brush.Background}">
+
+    <StackPanel Margin="24">
+        <TextBlock Text="{DynamicResource L.PhotoConflict.Title}"
+                   Style="{StaticResource Text.Body}"
+                   FontSize="17" FontWeight="SemiBold" />
+
+        <TextBlock x:Name="SubtitleLine"
+                   Style="{StaticResource Text.Caption}"
+                   TextWrapping="Wrap" Margin="0,6,0,0" />
+
+        <!-- Side-by-side comparison cards -->
+        <Grid Margin="0,16,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="14" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Existing file on PC -->
+            <Border Grid.Column="0" CornerRadius="12" Padding="14"
+                    Background="{DynamicResource Brush.Surface}"
+                    BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1">
+                <StackPanel>
+                    <Border Background="{DynamicResource Brush.SurfaceHover}"
+                            CornerRadius="6" Padding="8,3"
+                            HorizontalAlignment="Left" Margin="0,0,0,10">
+                        <TextBlock Text="{DynamicResource L.PhotoConflict.Existing}"
+                                   FontSize="11" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource Brush.TextMuted}" />
+                    </Border>
+
+                    <Border Height="190" CornerRadius="8" ClipToBounds="True"
+                            Background="{DynamicResource Brush.SurfaceHover}"
+                            BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1">
+                        <Grid>
+                            <Image x:Name="ExistingImage" Stretch="Uniform" Margin="4" />
+                            <StackPanel x:Name="ExistingPlaceholder" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                        Visibility="Collapsed">
+                                <TextBlock x:Name="ExistingPlaceholderGlyph"
+                                           FontFamily="Segoe MDL2 Assets" FontSize="36"
+                                           Foreground="{DynamicResource Brush.TextMuted}"
+                                           HorizontalAlignment="Center" Text="&#xEB9F;" />
+                                <TextBlock Text="{DynamicResource L.Photos.PreviewUnavailable}"
+                                           Style="{StaticResource Text.Caption}"
+                                           TextAlignment="Center" Margin="0,6,0,0" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <TextBlock x:Name="ExistingFileNameLine"
+                               Style="{StaticResource Text.Body}"
+                               FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                               Margin="0,10,0,0" />
+                    <TextBlock x:Name="ExistingMetaLine"
+                               Style="{StaticResource Text.Caption}"
+                               TextWrapping="Wrap" Margin="0,4,0,0" />
+                    <TextBlock x:Name="ExistingDateLine"
+                               Style="{StaticResource Text.Caption}"
+                               TextWrapping="Wrap" Margin="0,2,0,0" />
+                </StackPanel>
+            </Border>
+
+            <!-- Incoming file from device -->
+            <Border Grid.Column="2" CornerRadius="12" Padding="14"
+                    Background="{DynamicResource Brush.Surface}"
+                    BorderBrush="{DynamicResource Brush.Accent}" BorderThickness="1">
+                <StackPanel>
+                    <Border Background="{DynamicResource Brush.AccentSoft}"
+                            CornerRadius="6" Padding="8,3"
+                            HorizontalAlignment="Left" Margin="0,0,0,10">
+                        <TextBlock Text="{DynamicResource L.PhotoConflict.Incoming}"
+                                   FontSize="11" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource Brush.Accent}" />
+                    </Border>
+
+                    <Border Height="190" CornerRadius="8" ClipToBounds="True"
+                            Background="{DynamicResource Brush.SurfaceHover}"
+                            BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1">
+                        <Grid>
+                            <Image x:Name="IncomingImage" Stretch="Uniform" Margin="4" />
+                            <StackPanel x:Name="IncomingPlaceholder" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                        Visibility="Collapsed">
+                                <TextBlock x:Name="IncomingPlaceholderGlyph"
+                                           FontFamily="Segoe MDL2 Assets" FontSize="36"
+                                           Foreground="{DynamicResource Brush.Accent}"
+                                           HorizontalAlignment="Center" Text="&#xEB9F;" />
+                                <TextBlock Text="{DynamicResource L.Photos.PreviewUnavailable}"
+                                           Style="{StaticResource Text.Caption}"
+                                           TextAlignment="Center" Margin="0,6,0,0" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <TextBlock x:Name="IncomingFileNameLine"
+                               Style="{StaticResource Text.Body}"
+                               FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                               Margin="0,10,0,0" />
+                    <TextBlock x:Name="IncomingMetaLine"
+                               Style="{StaticResource Text.Caption}"
+                               TextWrapping="Wrap" Margin="0,4,0,0" />
+                    <TextBlock x:Name="IncomingDateLine"
+                               Style="{StaticResource Text.Caption}"
+                               TextWrapping="Wrap" Margin="0,2,0,0" />
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <CheckBox x:Name="ApplyToAllBox"
+                  Style="{StaticResource Check.Base}"
+                  Content="{DynamicResource L.Conflict.ApplyToAll}"
+                  Margin="0,16,0,0" />
+
+        <!-- Actions: Keep Both is the safe default -->
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
+            <Button x:Name="SkipButton"
+                    Content="{DynamicResource L.Conflict.Skip}"
+                    Style="{StaticResource Button.Ghost}"
+                    MinWidth="110" Margin="0,0,8,0"
+                    IsCancel="True"
+                    Click="OnSkip" />
+            <Button x:Name="ReplaceButton"
+                    Content="{DynamicResource L.Conflict.Replace}"
+                    Style="{StaticResource Button.Secondary}"
+                    MinWidth="110" Margin="0,0,8,0"
+                    Click="OnReplace" />
+            <Button x:Name="KeepBothButton"
+                    Content="{DynamicResource L.Conflict.KeepBoth}"
+                    Style="{StaticResource Button.Primary}"
+                    MinWidth="140"
+                    IsDefault="True"
+                    Click="OnKeepBoth" />
+        </StackPanel>
+    </StackPanel>
+</Window>

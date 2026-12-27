@@ -88,6 +88,7 @@ public partial class App : Application
         services.AddSingleton<CloudAppService>();
         services.AddSingleton<AirTrafficPhotoSyncService>();
         services.AddSingleton<PhotoService>();
+        services.AddSingleton<DevicePhotoDownloadStateStore>();
         services.AddSingleton<PhotoSafetyScannerService>();
         services.AddSingleton<ApplePhotoSyncService>();
         services.AddSingleton<PhotoThumbnailCache>();

@@ -56,6 +56,33 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.160",
+                    date: "27.12.2026",
+                    title: "Докачка фото с телефона, сравнение дубликатов, фиксы FastInstall и аудит «Прошивок»",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Feature,
+                            "ФОТО",
+                            "Пауза, докачка по байтовому смещению и восстановление при переподключении",
+                            "Экспорт фото с устройства теперь сохраняет состояние в JSON (по UDID), пишет временные .part-файлы и продолжает загрузку с последнего байта через afc_file_seek (с безопасным откатом к началу файла при ошибке или изменении размера). Добавлены баннер восстановления и кнопки «Пауза / Продолжить» внизу страницы и в круге операций."),
+                        new ReleaseItem(
+                            ReleaseCategory.Feature,
+                            "ФОТО",
+                            "Сравнение дубликатов по миниатюрам (включается в «Настройках»)",
+                            "При совпадении имени файла (включая итоговый .jpg при конвертации HEIC на лету) показывается окно с миниатюрами и метаданными обеих версий: «Уже на ПК» и «С устройства». Доступны «Оставить обе», «Заменить», «Пропустить» и «Применить ко всем»."),
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "УСТАНОВКА",
+                            "Исправлены 10 багов ускоренного режима и добавлен таймер установки из файла",
+                            "Устранены утечки IPA в /PublicStaging при отмене, устаревающий кэш _installdCaps (добавлен TTL), пропуск ретрая на первом afc_file_write, игнорирование ошибок afc_file_close, гонка с зависшим AFC-воркером, пропуски в проверке instproxy_lookup, перемешивание порядка Джонсона, двойное чтение ZIP под локом, неатомарное переключение режима и отсутствующий ReleaseAfcSession. Рядом со счётчиком очереди для «Установить IPA из файла» добавлен таймер."),
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "ПРОШИВКИ",
+                            "Строгое расписание, статусы завершения, сохранённый журнал и токены темы",
+                            "Запрещено снятие глобальной паузы вне окна расписания и при запуске одиночных загрузок. Исправлены гонка при переходе в Done, статусы завершения, Direct URL загрузки, сохранение и инкрементальная фильтрация журнала (включая события автообновления), а также все захардкоженные цвета в FirmwareView.xaml и QueueView.xaml заменены на токены палитры."),
+                    }),
+                new ReleaseNote(
                     version: "1.8.159",
                     date: "24.12.2026",
                     title: "Единый список «Настройки» в стиле macOS System Settings",
@@ -2053,6 +2080,33 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.160",
+                date: "12/27/2026",
+                title: "Resumable device photo export, duplicate thumbnails, FastInstall fixes & Firmware audit",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Feature,
+                        "PHOTOS",
+                        "Pause, byte-offset resume & reconnect recovery",
+                        "On-device photo export now persists state per UDID, streams into .part files, and resumes mid-file via afc_file_seek with safe fallback to byte 0. Added a recovery banner and Pause/Resume controls in both the bottom bar and the Operations circle."),
+                    new ReleaseItem(
+                        ReleaseCategory.Feature,
+                        "PHOTOS",
+                        "Side-by-side thumbnail comparison for duplicate photos",
+                        "Added a Settings toggle (default ON) to compare existing PC and incoming device thumbnails with metadata whenever a target filename collides (including .jpg during on-the-fly HEIC conversion), offering Keep Both, Replace, Skip, and Apply to all."),
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "INSTALL",
+                        "10 FastInstallFormat fixes & batch elapsed timer for IPA file installs",
+                        "Fixed /PublicStaging leaks on cancel, stale _installdCaps cache (added TTL), missing retry on first afc_file_write failure, unchecked afc_file_close, stalled worker handle poisoning, verification skipping direct/single IPAs, FIFO preservation for Johnson's rule, ZIP I/O outside locks & cached client_options, atomic mode toggling, and missing ReleaseAfcSession calls. Added a clean elapsed batch timer pill next to CounterBadge for local IPA batches."),
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "FIRMWARE",
+                        "Strict schedule unpause guards, completion UI, persisted activity logs & theme tokens",
+                        "Blocked clearing global pause outside the schedule window or via single downloads. Fixed Done ordering race, visual completion badge & status, Direct URL completion loading, persisted/incremental activity logs (including auto-update events), and replaced all hardcoded hex colors in FirmwareView.xaml and QueueView.xaml with theme tokens."),
+                }),
             new ReleaseNote(
                 version: "1.8.159",
                 date: "12/24/2026",

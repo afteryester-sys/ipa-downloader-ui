@@ -283,17 +283,38 @@ public sealed class MediaConverterService
     /// Post-factum conversion: converts all HEIC/HEIF files inside a directory to JPEG,
     /// enabling the user to disconnect the iPhone immediately after transfer completes.
     /// </summary>
-    public async Task<int> ConvertPostExportFolderAsync(
+    public Task<int> ConvertPostExportFolderAsync(
         string targetFolder,
         bool deleteOriginals = true,
         int quality = 92,
         IProgress<MediaConverterProgress>? progress = null,
         CancellationToken ct = default)
     {
-        if (!Directory.Exists(targetFolder)) return 0;
+        if (!Directory.Exists(targetFolder)) return Task.FromResult(0);
 
         var heicFiles = Directory.EnumerateFiles(targetFolder, "*.*", SearchOption.AllDirectories)
             .Where(f => IsHeic(f))
+            .ToList();
+
+        return ConvertPostExportFilesAsync(heicFiles, deleteOriginals, quality, progress, ct);
+    }
+
+    /// <summary>
+    /// Post-factum conversion limited strictly to the specified HEIC/HEIF file paths,
+    /// so unrelated pre-existing HEIC files in the destination folder are never modified.
+    /// </summary>
+    public async Task<int> ConvertPostExportFilesAsync(
+        IReadOnlyList<string> sourceHeicFiles,
+        bool deleteOriginals = true,
+        int quality = 92,
+        IProgress<MediaConverterProgress>? progress = null,
+        CancellationToken ct = default)
+    {
+        if (sourceHeicFiles is null || sourceHeicFiles.Count == 0) return 0;
+
+        var heicFiles = sourceHeicFiles
+            .Where(f => !string.IsNullOrWhiteSpace(f) && IsHeic(f) && File.Exists(f))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
         if (heicFiles.Count == 0) return 0;
@@ -313,7 +334,7 @@ public sealed class MediaConverterService
             {
                 ct.ThrowIfCancellationRequested();
                 var fileName = Path.GetFileName(file);
-                var dir = Path.GetDirectoryName(file) ?? targetFolder;
+                var dir = Path.GetDirectoryName(file) ?? "";
                 var baseName = Path.GetFileNameWithoutExtension(file);
                 var destJpeg = Path.Combine(dir, $"{baseName}.jpg");
 

@@ -744,6 +744,46 @@
                  than on top of each other in the same cell. -->
             <StackPanel Grid.Row="0" Grid.ColumnSpan="2">
 
+            <!-- Recovery banner for interrupted / paused device photo export (mirrors iCloud pattern) -->
+            <Border Margin="0,0,0,12" Padding="14,12" CornerRadius="12"
+                    Background="{DynamicResource Brush.AccentSoft}"
+                    BorderBrush="{DynamicResource Brush.Accent}"
+                    BorderThickness="1"
+                    Visibility="{Binding HasPendingRecovery, Converter={StaticResource BoolToVis}}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Border Grid.Column="0" Width="36" Height="36" CornerRadius="10"
+                            Background="{DynamicResource Brush.Surface}"
+                            Margin="0,0,12,0" VerticalAlignment="Center">
+                        <TextBlock Text="&#xE896;" FontFamily="Segoe MDL2 Assets" FontSize="16"
+                                   Foreground="{DynamicResource Brush.Accent}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,14,0">
+                        <TextBlock Text="{DynamicResource L.Photos.RecoveryTitle}"
+                                   FontSize="13" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource Brush.Text}" />
+                        <TextBlock Text="{Binding PendingRecoveryText}"
+                                   Style="{StaticResource Text.Caption}"
+                                   TextWrapping="Wrap" Margin="0,2,0,0" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="{DynamicResource L.Photos.RecoveryDismiss}"
+                                Style="{StaticResource Button.Ghost}"
+                                Command="{Binding DismissPendingRecoveryCommand}"
+                                Margin="0,0,8,0" />
+                        <Button Content="{DynamicResource L.Photos.RecoveryResume}"
+                                Style="{StaticResource Button.Primary}"
+                                Padding="16,7"
+                                Command="{Binding ResumePendingRecoveryCommand}" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
             <!-- Password-unlocked special mode controls (smooth crimson morph + entrance motion) -->
             <Border Padding="16,13" Margin="0,0,0,12"
                     BorderBrush="{StaticResource Brush.CrimsonBorder}"
@@ -1111,7 +1151,7 @@
             </Grid.ColumnDefinitions>
 
             <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                <Grid Visibility="{Binding IsTransferring, Converter={StaticResource BoolToVis}}">
+                <Grid Visibility="{Binding ShowTransferControls, Converter={StaticResource BoolToVis}}">
                     <ProgressBar Style="{StaticResource Progress.Slim}" Minimum="0" Maximum="100"
                                  Value="{Binding TransferProgress}" Width="300" HorizontalAlignment="Left" />
                 </Grid>
@@ -1120,20 +1160,32 @@
                            Visibility="{Binding StatusText, Converter={StaticResource NullToCollapsed}}" />
             </StackPanel>
 
-            <StackPanel Grid.Column="1" Orientation="Horizontal"
-                        Visibility="{Binding IsPhotoMode, Converter={StaticResource BoolToVis}}">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,0">
-                    <TextBlock Text="{DynamicResource L.Photos.SelectedCount}" Style="{StaticResource Text.Body}" />
-                    <TextBlock Text="{Binding SelectedCount}" Style="{StaticResource Text.Body}"
-                               FontWeight="SemiBold" Foreground="{StaticResource Brush.Accent}" Margin="6,0,0,0" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <!-- Pause / Resume / Cancel remain visible in both album and photo modes during transfer -->
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center"
+                            Visibility="{Binding ShowTransferControls, Converter={StaticResource BoolToVis}}">
+                    <Button Content="{DynamicResource L.Photos.Pause}" Style="{StaticResource Button.Secondary}"
+                            Command="{Binding PauseTransferCommand}" Margin="0,0,8,0"
+                            Visibility="{Binding CanPauseTransfer, Converter={StaticResource BoolToVis}}" />
+                    <Button Content="{DynamicResource L.Photos.Resume}" Style="{StaticResource Button.Primary}"
+                            Command="{Binding ResumeTransferCommand}" Margin="0,0,8,0"
+                            Visibility="{Binding CanResumeTransfer, Converter={StaticResource BoolToVis}}" />
+                    <Button Content="{DynamicResource L.Photos.Cancel}" Style="{StaticResource Button.Ghost}"
+                            Command="{Binding CancelCommand}" Margin="0,0,8,0" />
                 </StackPanel>
-                <Button Content="{DynamicResource L.Photos.Cancel}" Style="{StaticResource Button.Ghost}"
-                        Command="{Binding CancelCommand}" Margin="0,0,8,0"
-                        Visibility="{Binding IsTransferring, Converter={StaticResource BoolToVis}}" />
-                <Button Content="{DynamicResource L.Photos.Delete}" Style="{StaticResource Button.Danger}"
-                        Command="{Binding DeleteSelectedCommand}" Margin="0,0,8,0" />
-                <Button Content="{DynamicResource L.Photos.Export}" Style="{StaticResource Button.Primary}"
-                        Padding="28,12" Command="{Binding ExportSelectedCommand}" />
+
+                <StackPanel Orientation="Horizontal"
+                            Visibility="{Binding IsPhotoMode, Converter={StaticResource BoolToVis}}">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,0">
+                        <TextBlock Text="{DynamicResource L.Photos.SelectedCount}" Style="{StaticResource Text.Body}" />
+                        <TextBlock Text="{Binding SelectedCount}" Style="{StaticResource Text.Body}"
+                                   FontWeight="SemiBold" Foreground="{StaticResource Brush.Accent}" Margin="6,0,0,0" />
+                    </StackPanel>
+                    <Button Content="{DynamicResource L.Photos.Delete}" Style="{StaticResource Button.Danger}"
+                            Command="{Binding DeleteSelectedCommand}" Margin="0,0,8,0" />
+                    <Button Content="{DynamicResource L.Photos.Export}" Style="{StaticResource Button.Primary}"
+                            Padding="28,12" Command="{Binding ExportSelectedCommand}" />
+                </StackPanel>
             </StackPanel>
         </Grid>
 

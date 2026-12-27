@@ -42,8 +42,11 @@
     <SolidColorBrush x:Key="Brush.Firmware" Color="{StaticResource Color.Firmware}" />
     <SolidColorBrush x:Key="Brush.AccentSoft" Color="#1F0A84FF" />
     <SolidColorBrush x:Key="Brush.SuccessSoft" Color="#1F30D158" />
+    <SolidColorBrush x:Key="Brush.SuccessOverlay" Color="#CC30D158" />
     <SolidColorBrush x:Key="Brush.DangerSoft" Color="#1FFF453A" />
     <SolidColorBrush x:Key="Brush.WarningSoft" Color="#1FFFD60A" />
     <SolidColorBrush x:Key="Brush.FirmwareSoft" Color="#25BF5AF2" />
+    <Color x:Key="Color.Shadow">#000000</Color>
+    <SolidColorBrush x:Key="Brush.Scrim" Color="#7F000000" />
 
 </ResourceDictionary>

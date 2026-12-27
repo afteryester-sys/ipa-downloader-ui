@@ -66,6 +66,9 @@ public static class Program
             Console.WriteLine("\n--- FirmwareTests ---");
             FirmwareTests.RunAll();
 
+            Console.WriteLine("\n--- V18160EnhancementsTests ---");
+            V18160EnhancementsTests.RunAll();
+
             Console.WriteLine("\n[ALL C# TESTS PASSED SUCCESSFULLY]");
             return 0;
         }

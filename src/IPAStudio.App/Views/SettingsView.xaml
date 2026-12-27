@@ -1155,6 +1155,21 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0" Margin="0,0,16,0">
+                                <TextBlock Text="{DynamicResource L.Settings.PromptOnDuplicatePhoto}" Style="{StaticResource RowTitle}" />
+                                <TextBlock Text="{DynamicResource L.Settings.PromptOnDuplicatePhoto.Hint}" Style="{StaticResource RowHint}" />
+                            </StackPanel>
+                            <CheckBox Grid.Column="1" Style="{StaticResource SettingsSwitch}"
+                                      IsChecked="{Binding PromptOnDuplicatePhoto}" />
+                        </Grid>
+
+                        <Border Style="{StaticResource RowHairlinePlain}" />
+
+                        <Grid Margin="16,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Margin="0,0,16,0">
                                 <TextBlock Text="{DynamicResource L.Settings.BlurFlaggedPhotos}" Style="{StaticResource RowTitle}" />
                                 <TextBlock Text="{DynamicResource L.Settings.BlurFlaggedPhotos.Hint}" Style="{StaticResource RowHint}" />
                             </StackPanel>

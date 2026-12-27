@@ -255,8 +255,58 @@ public sealed class PhotoService
             return done;
         }, ct);
 
+    /// <summary>
+    /// Computes the final destination file name for an exported item, accounting for
+    /// on-the-fly HEIC-to-JPEG conversion during transfer.
+    /// </summary>
+    public static string ResolveTargetFileName(PhotoItem item, HeicExportConversionMode conversionMode)
+    {
+        if (MediaConverterService.IsHeic(item.FileName) && conversionMode == HeicExportConversionMode.DuringTransfer)
+            return $"{Path.GetFileNameWithoutExtension(item.FileName)}.jpg";
+        return item.FileName;
+    }
+
+    /// <summary>
+    /// Applies a duplicate-file conflict decision to a desired destination path.
+    /// Returns null when the file should be skipped.
+    /// </summary>
+    public static string? ResolveDestinationConflictPath(string desiredPath, PhotoConflictAction action) => action switch
+    {
+        PhotoConflictAction.Skip => null,
+        PhotoConflictAction.Replace => desiredPath,
+        _ => MakeUniquePath(desiredPath),
+    };
+
+    /// <summary>
+    /// Determines whether an existing local <c>.part</c> file can be safely resumed mid-stream.
+    /// Falls back to byte 0 if the part file is missing, empty, larger than the remote file,
+    /// or inconsistent with the remote size.
+    /// </summary>
+    public static long ComputeSafeResumeOffset(string? tempPartPath, long remoteTotalBytes, long persistedOffset)
+    {
+        if (string.IsNullOrWhiteSpace(tempPartPath) || !File.Exists(tempPartPath))
+            return 0;
+
+        long localLen;
+        try { localLen = new FileInfo(tempPartPath).Length; }
+        catch { return 0; }
+
+        if (localLen <= 0) return 0;
+
+        if (remoteTotalBytes > 0 && localLen > remoteTotalBytes)
+            return 0; // Local .part is larger than remote file — remote file changed or part is corrupt.
+
+        var offset = persistedOffset > 0 ? Math.Min(localLen, persistedOffset) : localLen;
+        if (remoteTotalBytes > 0)
+        {
+            if (offset > remoteTotalBytes) return 0;
+            if (offset == remoteTotalBytes) return offset; // Complete temp file already on disk.
+        }
+        return offset;
+    }
+
     /// <summary>Copies the selected items from the device to a local folder, with optional HEIC conversion.</summary>
-    public Task<int> ExportAsync(
+    public async Task<int> ExportAsync(
         string udid,
         IReadOnlyList<PhotoItem> items,
         string destinationFolder,
@@ -266,121 +316,429 @@ public sealed class PhotoService
         int jpegQuality = 92,
         Action? onDeviceTransferCompleted = null,
         CancellationToken ct = default)
+    {
+        var result = await ExportWithResumeAsync(
+            udid,
+            items,
+            destinationFolder,
+            new PhotoExportOptions
+            {
+                ConversionMode = conversionMode,
+                DeleteOriginalHeic = deleteOriginalHeic,
+                JpegQuality = jpegQuality,
+                OnDeviceTransferCompleted = onDeviceTransferCompleted,
+            },
+            progress,
+            ct).ConfigureAwait(false);
+        return result.DoneCount;
+    }
+
+    /// <summary>
+    /// Copies items from the device to a local folder with full support for:
+    /// - `.part` temp files and mid-file byte-offset resume via `afc_file_seek`
+    /// - cooperative pause/resume checkpoints
+    /// - duplicate-file conflict prompt (with Apply-to-all) checking the actual target filename
+    /// - zero-RAM streaming for DuringTransfer HEIC→JPEG conversion
+    /// - scoped PostTransfer conversion of only the files exported in this batch
+    /// - strict truncation &amp; open error checking (never silently increments done count)
+    /// </summary>
+    public Task<PhotoExportResult> ExportWithResumeAsync(
+        string udid,
+        IReadOnlyList<PhotoItem> items,
+        string destinationFolder,
+        PhotoExportOptions options,
+        IProgress<PhotoTransferProgress>? progress = null,
+        CancellationToken ct = default)
         => Task.Run(async () =>
         {
             Directory.CreateDirectory(destinationFolder);
 
-            var done = 0;
-            var exportedHeicPaths = new List<string>();
+            var startIndex = Math.Clamp(options.StartIndex, 0, items.Count);
+            var done = Math.Max(0, options.InitialDoneCount);
+            var skipped = Math.Max(0, options.InitialSkippedCount);
+            var failed = Math.Max(0, options.InitialFailedCount);
+            var exportedHeicPaths = options.InitialExportedHeicPaths is not null
+                ? new List<string>(options.InitialExportedHeicPaths)
+                : new List<string>();
+            var conversionMode = options.ConversionMode;
+            var deleteOriginalHeic = options.DeleteOriginalHeic;
+            var jpegQuality = Math.Clamp(options.JpegQuality, 1, 100);
+            var currentIndex = startIndex;
+            string? lastError = null;
+
+            PhotoConflictAction? applyToAllAction = null;
+
+            void EmitCheckpoint(int index, long fileOffset, long fileTotal, string? tempPath, bool paused)
+            {
+                options.OnCheckpoint?.Invoke(new PhotoExportCheckpoint(
+                    CurrentIndex: index,
+                    DoneCount: done,
+                    SkippedCount: skipped,
+                    FailedCount: failed,
+                    CurrentFileOffset: fileOffset,
+                    CurrentFileTotalBytes: fileTotal,
+                    CurrentFileTempPath: tempPath,
+                    IsPaused: paused,
+                    ExportedHeicPaths: exportedHeicPaths.ToList()));
+            }
+
+            bool CheckPauseRequested() => options.IsPauseRequested?.Invoke() == true;
 
             // 1. Device Transfer Phase
+            if (startIndex < items.Count)
             {
                 using var session = OpenSession(udid);
                 var afc = session.Afc;
                 var client = session.Client;
 
-                foreach (var item in items)
+                for (var i = startIndex; i < items.Count; i++)
                 {
+                    currentIndex = i;
+                    var item = items[i];
+
+                    if (CheckPauseRequested())
+                    {
+                        var pausedTemp = i == startIndex ? options.InitialCurrentFileTempPath : null;
+                        var pausedOffset = i == startIndex ? options.InitialCurrentFileOffset : 0;
+                        var pausedTotal = i == startIndex ? options.InitialCurrentFileTotalBytes : item.SizeBytes;
+                        EmitCheckpoint(i, pausedOffset, pausedTotal, pausedTemp, paused: true);
+                        return new PhotoExportResult(done, skipped, failed, items.Count, IsPaused: true, LastError: lastError);
+                    }
+
                     ct.ThrowIfCancellationRequested();
-                    progress?.Report(new PhotoTransferProgress(done, items.Count, item.FileName));
+                    progress?.Report(new PhotoTransferProgress(done + skipped + failed, items.Count, item.FileName));
 
                     bool isHeic = MediaConverterService.IsHeic(item.FileName);
+                    bool convertDuring = isHeic && conversionMode == HeicExportConversionMode.DuringTransfer;
+                    var targetFileName = ResolveTargetFileName(item, conversionMode);
+                    var desiredDestPath = Path.Combine(destinationFolder, targetFileName);
 
-                    if (isHeic && conversionMode == HeicExportConversionMode.DuringTransfer)
+                    // Resume state applies only to the exact item we stopped on.
+                    var resumeOffset = 0L;
+                    string? resumeTempPath = null;
+                    if (i == startIndex && !string.IsNullOrWhiteSpace(options.InitialCurrentFileTempPath))
                     {
-                        var baseName = Path.GetFileNameWithoutExtension(item.FileName);
-                        var localJpeg = MakeUniquePath(Path.Combine(destinationFolder, $"{baseName}.jpg"));
+                        resumeTempPath = options.InitialCurrentFileTempPath;
+                    }
 
-                        ulong handle = 0;
-                        if (afc.afc_file_open(client, item.RemotePath, AfcFileMode.FopenRdonly, ref handle) != AfcError.Success)
-                            continue;
-
-                        try
+                    // Determine final destination path (checking conflict only when starting a fresh file,
+                    // or before moving the resumed temp file into place).
+                    string finalDestPath = desiredDestPath;
+                    if (resumeTempPath is null && File.Exists(desiredDestPath))
+                    {
+                        if (applyToAllAction is { } remembered)
                         {
-                            using var ms = new MemoryStream();
-                            var buffer = new byte[ChunkSize];
-                            uint read;
-                            do
+                            var resolved = ResolveDestinationConflictPath(desiredDestPath, remembered);
+                            if (resolved is null)
                             {
-                                ct.ThrowIfCancellationRequested();
-                                read = 0;
-                                var err = afc.afc_file_read(client, handle, buffer, ChunkSize, ref read);
-                                if (err != AfcError.Success) break;
-                                if (read > 0) ms.Write(buffer, 0, (int)read);
+                                skipped++;
+                                EmitCheckpoint(i + 1, 0, 0, null, paused: false);
+                                continue;
                             }
-                            while (read > 0);
+                            finalDestPath = resolved;
+                        }
+                        else if (options.PromptOnDuplicate && options.OnConflict is not null)
+                        {
+                            var response = await options.OnConflict(new PhotoConflictRequest(
+                                Item: item,
+                                ExistingLocalPath: desiredDestPath,
+                                TargetFileName: targetFileName,
+                                DeviceUdid: udid)).ConfigureAwait(false);
 
-                            var heicBytes = ms.ToArray();
-                            var jpegBytes = MediaConverterService.ConvertHeicBytesToJpeg(heicBytes, jpegQuality);
-                            if (jpegBytes.Length > 0)
+                            if (response.ApplyToAll)
+                                applyToAllAction = response.Action;
+
+                            var resolved = ResolveDestinationConflictPath(desiredDestPath, response.Action);
+                            if (resolved is null)
                             {
-                                File.WriteAllBytes(localJpeg, jpegBytes);
+                                skipped++;
+                                EmitCheckpoint(i + 1, 0, 0, null, paused: false);
+                                continue;
+                            }
+                            finalDestPath = resolved;
+                        }
+                        else
+                        {
+                            finalDestPath = MakeUniquePath(desiredDestPath);
+                        }
+                    }
+
+                    // Stat remote file so we can validate resume offset and catch silent truncation.
+                    var remoteInfo = ReadFileInfo(afc, client, item.RemotePath);
+                    var remoteSize = remoteInfo.Size > 0 ? remoteInfo.Size : item.SizeBytes;
+
+                    // Use a stable .part temp path next to destination (or the persisted one when resuming).
+                    var tempBasePath = convertDuring
+                        ? Path.Combine(destinationFolder, $"{Path.GetFileNameWithoutExtension(finalDestPath)}.heic.part")
+                        : $"{finalDestPath}.part";
+                    if (!string.IsNullOrWhiteSpace(resumeTempPath))
+                        tempBasePath = resumeTempPath;
+
+                    resumeOffset = i == startIndex
+                        ? ComputeSafeResumeOffset(tempBasePath, remoteSize, options.InitialCurrentFileOffset)
+                        : 0;
+
+                    // If the resumed file's persisted remote size changed since pause, restart from byte 0.
+                    if (i == startIndex
+                        && options.InitialCurrentFileTotalBytes > 0
+                        && remoteSize > 0
+                        && options.InitialCurrentFileTotalBytes != remoteSize)
+                    {
+                        AppLog.Info($"photos: remote size changed for {item.FileName} ({options.InitialCurrentFileTotalBytes} -> {remoteSize}); restarting from byte 0");
+                        resumeOffset = 0;
+                    }
+
+                    ulong handle = 0;
+                    var openErr = afc.afc_file_open(client, item.RemotePath, AfcFileMode.FopenRdonly, ref handle);
+                    if (openErr != AfcError.Success)
+                    {
+                        lastError = $"AFC open failed for '{item.FileName}' ({openErr})";
+                        AppLog.Warn($"photos: {lastError}");
+                        failed++;
+                        EmitCheckpoint(i + 1, 0, 0, null, paused: false);
+                        continue;
+                    }
+
+                    var fileComplete = false;
+                    var filePaused = false;
+                    long totalWritten = 0;
+                    AfcError lastReadErr = AfcError.Success;
+
+                    try
+                    {
+                        bool seekOk = true;
+                        if (resumeOffset > 0 && (remoteSize <= 0 || resumeOffset < remoteSize))
+                        {
+                            var seekErr = afc.afc_file_seek(client, handle, resumeOffset, 0 /* SEEK_SET */);
+                            if (seekErr != AfcError.Success)
+                            {
+                                AppLog.Warn($"photos: afc_file_seek({resumeOffset}) failed for '{item.FileName}' ({seekErr}); restarting from byte 0");
+                                seekOk = false;
+                                resumeOffset = 0;
+                            }
+                        }
+
+                        var alreadyCompleteInTemp = resumeOffset > 0 && remoteSize > 0 && resumeOffset == remoteSize;
+                        if (alreadyCompleteInTemp)
+                        {
+                            totalWritten = resumeOffset;
+                            fileComplete = true;
+                        }
+                        else
+                        {
+                            FileStream? output = null;
+                            try
+                            {
+                                if (seekOk && resumeOffset > 0 && File.Exists(tempBasePath))
+                                {
+                                    output = new FileStream(tempBasePath, FileMode.Open, FileAccess.Write, FileShare.None, (int)ChunkSize);
+                                    if (output.Length != resumeOffset)
+                                    {
+                                        try { output.SetLength(resumeOffset); }
+                                        catch (Exception tex)
+                                        {
+                                            AppLog.Warn($"photos: truncate to {resumeOffset} failed for '{tempBasePath}' ({tex.Message}); restarting from byte 0");
+                                            output.Dispose();
+                                            output = new FileStream(tempBasePath, FileMode.Create, FileAccess.Write, FileShare.None, (int)ChunkSize);
+                                            resumeOffset = 0;
+                                            afc.afc_file_seek(client, handle, 0, 0);
+                                        }
+                                    }
+                                    output.Seek(resumeOffset, SeekOrigin.Begin);
+                                }
+                                else
+                                {
+                                    output = new FileStream(tempBasePath, FileMode.Create, FileAccess.Write, FileShare.None, (int)ChunkSize);
+                                    resumeOffset = 0;
+                                }
+
+                                totalWritten = resumeOffset;
+                                var buffer = new byte[ChunkSize];
+                                var lastCheckpointBytes = totalWritten;
+                                uint read;
+                                do
+                                {
+                                    if (CheckPauseRequested())
+                                    {
+                                        output.Flush(flushToDisk: true);
+                                        filePaused = true;
+                                        break;
+                                    }
+
+                                    ct.ThrowIfCancellationRequested();
+                                    read = 0;
+                                    var err = afc.afc_file_read(client, handle, buffer, ChunkSize, ref read);
+                                    if (err != AfcError.Success)
+                                    {
+                                        lastReadErr = err;
+                                        break;
+                                    }
+                                    if (read > 0)
+                                    {
+                                        output.Write(buffer, 0, (int)read);
+                                        totalWritten += read;
+                                        // Persist offset every ~4 MiB so an unexpected disconnect resumes near the exact spot.
+                                        if (totalWritten - lastCheckpointBytes >= 4 * 1024 * 1024)
+                                        {
+                                            output.Flush();
+                                            lastCheckpointBytes = totalWritten;
+                                            EmitCheckpoint(i, totalWritten, remoteSize, tempBasePath, paused: false);
+                                        }
+                                    }
+                                }
+                                while (read > 0);
+
+                                if (filePaused)
+                                {
+                                    EmitCheckpoint(i, totalWritten, remoteSize, tempBasePath, paused: true);
+                                    return new PhotoExportResult(done, skipped, failed, items.Count, IsPaused: true, LastError: lastError);
+                                }
+
+                                output.Flush(flushToDisk: true);
+                            }
+                            finally
+                            {
+                                output?.Dispose();
+                            }
+
+                            if (lastReadErr == AfcError.Success && (remoteSize <= 0 || totalWritten == remoteSize))
+                            {
+                                fileComplete = true;
                             }
                             else
                             {
-                                File.WriteAllBytes(MakeUniquePath(Path.Combine(destinationFolder, item.FileName)), heicBytes);
+                                lastError = lastReadErr != AfcError.Success
+                                    ? $"AFC read error for '{item.FileName}' ({lastReadErr})"
+                                    : $"Truncated transfer for '{item.FileName}': got {totalWritten} of {remoteSize} bytes";
+                                AppLog.Warn($"photos: {lastError}");
                             }
                         }
-                        finally
-                        {
-                            afc.afc_file_close(client, handle);
-                        }
                     }
-                    else
+                    catch (OperationCanceledException)
                     {
-                        var localPath = MakeUniquePath(Path.Combine(destinationFolder, item.FileName));
+                        // Leave .part file intact and persist offset so reconnect/reopen can resume cleanly.
+                        var safeOffset = File.Exists(tempBasePath) ? new FileInfo(tempBasePath).Length : totalWritten;
+                        EmitCheckpoint(i, safeOffset, remoteSize, tempBasePath, paused: true);
+                        throw;
+                    }
+                    finally
+                    {
+                        try { afc.afc_file_close(client, handle); } catch { /* best effort */ }
+                    }
 
-                        ulong handle = 0;
-                        if (afc.afc_file_open(client, item.RemotePath, AfcFileMode.FopenRdonly, ref handle) != AfcError.Success)
-                            continue;
+                    if (!fileComplete)
+                    {
+                        failed++;
+                        // Keep partial file on disk? Clean up invalid part on hard non-cancel failure so retries start clean.
+                        TryDeleteFile(tempBasePath);
+                        EmitCheckpoint(i + 1, 0, 0, null, paused: false);
+                        continue;
+                    }
 
-                        try
+                    // If we resumed a temp file and finalDestPath already exists, check conflict now.
+                    if (resumeTempPath is not null && File.Exists(finalDestPath))
+                    {
+                        if (applyToAllAction is { } remembered)
                         {
-                            using var output = File.Create(localPath);
-                            var buffer = new byte[ChunkSize];
-                            uint read;
-                            do
+                            var resolved = ResolveDestinationConflictPath(finalDestPath, remembered);
+                            if (resolved is null)
                             {
-                                ct.ThrowIfCancellationRequested();
-                                read = 0;
-                                var err = afc.afc_file_read(client, handle, buffer, ChunkSize, ref read);
-                                if (err != AfcError.Success) break;
-                                if (read > 0) output.Write(buffer, 0, (int)read);
+                                TryDeleteFile(tempBasePath);
+                                skipped++;
+                                EmitCheckpoint(i + 1, 0, 0, null, paused: false);
+                                continue;
                             }
-                            while (read > 0);
+                            finalDestPath = resolved;
                         }
-                        finally
+                        else if (options.PromptOnDuplicate && options.OnConflict is not null)
                         {
-                            afc.afc_file_close(client, handle);
-                        }
+                            var response = await options.OnConflict(new PhotoConflictRequest(
+                                Item: item,
+                                ExistingLocalPath: finalDestPath,
+                                TargetFileName: Path.GetFileName(finalDestPath),
+                                DeviceUdid: udid)).ConfigureAwait(false);
 
-                        if (isHeic)
+                            if (response.ApplyToAll)
+                                applyToAllAction = response.Action;
+
+                            var resolved = ResolveDestinationConflictPath(finalDestPath, response.Action);
+                            if (resolved is null)
+                            {
+                                TryDeleteFile(tempBasePath);
+                                skipped++;
+                                EmitCheckpoint(i + 1, 0, 0, null, paused: false);
+                                continue;
+                            }
+                            finalDestPath = resolved;
+                        }
+                        else
                         {
-                            exportedHeicPaths.Add(localPath);
+                            finalDestPath = MakeUniquePath(finalDestPath);
                         }
                     }
 
-                    done++;
+                    // Finalize the file on disk (converting HEIC -> JPEG via disk temp file if requested).
+                    try
+                    {
+                        if (convertDuring)
+                        {
+                            var convertedOk = MediaConverterService.ConvertImageToJpeg(
+                                tempBasePath, finalDestPath, jpegQuality, preserveTimestamps: true);
+                            if (convertedOk)
+                            {
+                                TryDeleteFile(tempBasePath);
+                            }
+                            else
+                            {
+                                // Fallback: keep original HEIC if conversion fails.
+                                var fallbackHeic = MakeUniquePath(Path.Combine(destinationFolder, item.FileName));
+                                File.Move(tempBasePath, fallbackHeic, overwrite: true);
+                                AppLog.Warn($"photos: HEIC conversion failed for '{item.FileName}', saved original as '{Path.GetFileName(fallbackHeic)}'");
+                            }
+                        }
+                        else
+                        {
+                            File.Move(tempBasePath, finalDestPath, overwrite: true);
+                            if (isHeic)
+                                exportedHeicPaths.Add(finalDestPath);
+                        }
+
+                        if (remoteInfo.Modified is { } modUtc)
+                        {
+                            try { File.SetLastWriteTimeUtc(finalDestPath, modUtc.UtcDateTime); } catch { /* best effort */ }
+                        }
+
+                        done++;
+                        EmitCheckpoint(i + 1, 0, 0, null, paused: false);
+                    }
+                    catch (Exception ex)
+                    {
+                        lastError = $"Failed to finalize '{item.FileName}': {ex.Message}";
+                        AppLog.Warn($"photos: {lastError}");
+                        TryDeleteFile(tempBasePath);
+                        failed++;
+                        EmitCheckpoint(i + 1, 0, 0, null, paused: false);
+                    }
                 }
             } // Session is closed here! iPhone connection is released.
 
-            // 2. Post-Transfer Phase (if requested)
+            // 2. Post-Transfer Phase (ONLY convert HEIC files exported by THIS batch)
             if (conversionMode == HeicExportConversionMode.PostTransfer && exportedHeicPaths.Count > 0)
             {
                 // Signal that device copy is completely finished and device may be disconnected before conversion begins
-                onDeviceTransferCompleted?.Invoke();
+                options.OnDeviceTransferCompleted?.Invoke();
 
-                progress?.Report(new PhotoTransferProgress(done, items.Count, "Конвертация HEIC в JPEG..."));
-                await _mediaConverter.ConvertPostExportFolderAsync(
-                    destinationFolder,
+                progress?.Report(new PhotoTransferProgress(done + skipped + failed, items.Count, "Конвертация HEIC в JPEG..."));
+                await _mediaConverter.ConvertPostExportFilesAsync(
+                    exportedHeicPaths,
                     deleteOriginalHeic,
                     jpegQuality,
                     null,
                     ct).ConfigureAwait(false);
             }
 
-            progress?.Report(new PhotoTransferProgress(done, items.Count, ""));
-            return done;
+            progress?.Report(new PhotoTransferProgress(done + skipped + failed, items.Count, ""));
+            return new PhotoExportResult(done, skipped, failed, items.Count, IsPaused: false, LastError: lastError);
         }, ct);
 
     /// <summary>
@@ -1647,6 +2005,70 @@ public sealed class PhotoService
 
 /// <summary>Progress for a photo export/import operation.</summary>
 public readonly record struct PhotoTransferProgress(int Completed, int Total, string CurrentFile);
+
+/// <summary>Action chosen when an exported photo's destination filename already exists.</summary>
+public enum PhotoConflictAction
+{
+    KeepBoth = 0,
+    Replace = 1,
+    Skip = 2,
+}
+
+/// <summary>Information passed to the duplicate-photo comparison prompt.</summary>
+public sealed record PhotoConflictRequest(
+    PhotoItem Item,
+    string ExistingLocalPath,
+    string TargetFileName,
+    string DeviceUdid);
+
+/// <summary>User choice returned by the duplicate-photo comparison prompt.</summary>
+public sealed record PhotoConflictResponse(
+    PhotoConflictAction Action,
+    bool ApplyToAll = false);
+
+/// <summary>Checkpoint snapshot emitted during resumable device photo export.</summary>
+public sealed record PhotoExportCheckpoint(
+    int CurrentIndex,
+    int DoneCount,
+    int SkippedCount,
+    int FailedCount,
+    long CurrentFileOffset,
+    long CurrentFileTotalBytes,
+    string? CurrentFileTempPath,
+    bool IsPaused,
+    IReadOnlyList<string> ExportedHeicPaths);
+
+/// <summary>Configuration for a resumable, conflict-aware device photo export.</summary>
+public sealed class PhotoExportOptions
+{
+    public HeicExportConversionMode ConversionMode { get; init; } = HeicExportConversionMode.Disabled;
+    public bool DeleteOriginalHeic { get; init; } = true;
+    public int JpegQuality { get; init; } = 92;
+    public Action? OnDeviceTransferCompleted { get; init; }
+
+    public int StartIndex { get; init; }
+    public int InitialDoneCount { get; init; }
+    public int InitialSkippedCount { get; init; }
+    public int InitialFailedCount { get; init; }
+    public long InitialCurrentFileOffset { get; init; }
+    public long InitialCurrentFileTotalBytes { get; init; }
+    public string? InitialCurrentFileTempPath { get; init; }
+    public IReadOnlyList<string>? InitialExportedHeicPaths { get; init; }
+
+    public bool PromptOnDuplicate { get; init; }
+    public Func<PhotoConflictRequest, Task<PhotoConflictResponse>>? OnConflict { get; init; }
+    public Func<bool>? IsPauseRequested { get; init; }
+    public Action<PhotoExportCheckpoint>? OnCheckpoint { get; init; }
+}
+
+/// <summary>Outcome of a resumable device photo export.</summary>
+public sealed record PhotoExportResult(
+    int DoneCount,
+    int SkippedCount,
+    int FailedCount,
+    int TotalCount,
+    bool IsPaused,
+    string? LastError = null);
 
 /// <summary>
 /// Size and date fetched for one Camera Roll item, delivered separately from the item

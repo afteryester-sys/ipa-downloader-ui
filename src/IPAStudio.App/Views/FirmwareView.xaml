@@ -788,7 +788,7 @@
                                             <StackPanel Margin="0,4,0,0"
                                                         Visibility="{Binding HasActiveDownload, Converter={StaticResource BoolToVis}}">
                                                 <DockPanel Margin="0,0,0,2">
-                                                    <TextBlock Text="{Binding DownloadSpeedText}" FontSize="9.5" Foreground="#30D158" FontWeight="SemiBold" DockPanel.Dock="Left" />
+                                                    <TextBlock Text="{Binding DownloadSpeedText}" FontSize="9.5" Foreground="{DynamicResource Brush.Success}" FontWeight="SemiBold" DockPanel.Dock="Left" />
                                                     <TextBlock Text="{Binding DownloadStatusText}" FontSize="9.5" Foreground="{DynamicResource Brush.TextMuted}" HorizontalAlignment="Right" />
                                                 </DockPanel>
                                                 <ProgressBar Value="{Binding DownloadProgress}" Maximum="100" Height="3"
@@ -852,7 +852,7 @@
                                                 <Ellipse Width="4.5" Height="4.5" Margin="0,0,4,0" VerticalAlignment="Center">
                                                     <Ellipse.Style>
                                                         <Style TargetType="Ellipse">
-                                                            <Setter Property="Fill" Value="#30D158" />
+                                                            <Setter Property="Fill" Value="{DynamicResource Brush.Success}" />
                                                             <Style.Triggers>
                                                                 <DataTrigger Binding="{Binding HasDownloadedFirmware}" Value="False">
                                                                     <Setter Property="Fill" Value="{DynamicResource Brush.TextMuted}" />
@@ -902,8 +902,8 @@
                                                 <Setter Property="BorderBrush" Value="{DynamicResource Brush.Firmware}" />
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding IsWorkflowRunning}" Value="True">
-                                                        <Setter Property="Background" Value="#FF3B30" />
-                                                        <Setter Property="BorderBrush" Value="#FF3B30" />
+                                                        <Setter Property="Background" Value="{DynamicResource Brush.Danger}" />
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
                                                     </DataTrigger>
                                                     <Trigger Property="IsMouseOver" Value="True">
                                                         <Trigger.EnterActions>
@@ -1041,7 +1041,7 @@
                                 <Ellipse Width="7" Height="7" Margin="0,0,6,0" VerticalAlignment="Center">
                                     <Ellipse.Style>
                                         <Style TargetType="Ellipse">
-                                            <Setter Property="Fill" Value="#30D158" />
+                                            <Setter Property="Fill" Value="{DynamicResource Brush.Success}" />
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding IsAutoCheckEnabled}" Value="False">
                                                     <Setter Property="Fill" Value="{DynamicResource Brush.TextMuted}" />
@@ -1063,7 +1063,7 @@
                                     </Border.InputBindings>
                                     <Border.Style>
                                         <Style TargetType="Border">
-                                            <Setter Property="Background" Value="#30D158" />
+                                            <Setter Property="Background" Value="{DynamicResource Brush.Success}" />
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding IsAutoCheckEnabled}" Value="False">
                                                     <Setter Property="Background" Value="{DynamicResource Brush.Border}" />
@@ -1074,7 +1074,7 @@
                                     <Canvas Width="38" Height="22">
                                         <Ellipse Width="18" Height="18" Fill="White" Canvas.Top="2" Canvas.Left="2">
                                             <Ellipse.Effect>
-                                                <DropShadowEffect BlurRadius="4" ShadowDepth="1" Opacity="0.25" Color="#000000" />
+                                                <DropShadowEffect BlurRadius="4" ShadowDepth="1" Opacity="0.25" Color="{StaticResource Color.Shadow}" />
                                             </Ellipse.Effect>
                                             <Ellipse.RenderTransform>
                                                 <TranslateTransform X="16" />
@@ -1164,10 +1164,11 @@
 
                                 <!-- Pause / Resume Service button -->
                                 <Button Grid.Column="0" Height="26" Padding="6,0" FontSize="10.5"
-                                        ToolTip="{DynamicResource L.Firmware.PauseService}">
+                                        ToolTip="{Binding ServicePauseResumeToolTip}">
                                     <Button.Style>
                                         <Style TargetType="Button" BasedOn="{StaticResource Button.Secondary}">
                                             <Setter Property="Command" Value="{Binding PauseWorkflowServiceCommand}" />
+                                            <Setter Property="IsEnabled" Value="True" />
                                             <Setter Property="Content">
                                                 <Setter.Value>
                                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
@@ -1182,12 +1183,19 @@
                                                     <Setter Property="Content">
                                                         <Setter.Value>
                                                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                                                <TextBlock Text="&#xE768;" FontFamily="Segoe MDL2 Assets" FontSize="10" Margin="0,0,4,0" VerticalAlignment="Center" Foreground="#30D158" />
+                                                                <TextBlock Text="&#xE768;" FontFamily="Segoe MDL2 Assets" FontSize="10" Margin="0,0,4,0" VerticalAlignment="Center" Foreground="{DynamicResource Brush.Success}" />
                                                                 <TextBlock Text="{DynamicResource L.Firmware.ResumeService}" VerticalAlignment="Center" />
                                                             </StackPanel>
                                                         </Setter.Value>
                                                     </Setter>
                                                 </DataTrigger>
+                                                <MultiDataTrigger>
+                                                    <MultiDataTrigger.Conditions>
+                                                        <Condition Binding="{Binding IsServicePaused}" Value="True" />
+                                                        <Condition Binding="{Binding IsResumeServiceBlockedBySchedule}" Value="True" />
+                                                    </MultiDataTrigger.Conditions>
+                                                    <Setter Property="IsEnabled" Value="False" />
+                                                </MultiDataTrigger>
                                             </Style.Triggers>
                                         </Style>
                                     </Button.Style>
@@ -1220,7 +1228,7 @@
                                            Margin="0,0,6,0" VerticalAlignment="Center">
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock">
-                                            <Setter Property="Foreground" Value="#30D158" />
+                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Success}" />
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding IsDiskSpaceWarning}" Value="True">
                                                     <Setter Property="Foreground" Value="{DynamicResource Brush.Warning}" />
@@ -1240,7 +1248,7 @@
                                      BorderThickness="0" Background="{DynamicResource Brush.SurfaceActive}">
                             <ProgressBar.Style>
                                 <Style TargetType="ProgressBar">
-                                    <Setter Property="Foreground" Value="#30D158" />
+                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Success}" />
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsDiskSpaceWarning}" Value="True">
                                             <Setter Property="Foreground" Value="{DynamicResource Brush.Warning}" />
@@ -1359,7 +1367,7 @@
                                     <!-- TSS Freshness Indicator -->
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,2,0,0"
                                                 Visibility="{Binding HasTssCheckInfo, Converter={StaticResource BoolToVis}}">
-                                        <Ellipse Width="6" Height="6" Fill="#30D158" Margin="0,0,5,0" VerticalAlignment="Center" />
+                                        <Ellipse Width="6" Height="6" Fill="{DynamicResource Brush.Success}" Margin="0,0,5,0" VerticalAlignment="Center" />
                                         <TextBlock Text="{Binding LastTssCheckText}" FontSize="10.5" Foreground="{DynamicResource Brush.TextMuted}" VerticalAlignment="Center" />
                                     </StackPanel>
                                 </StackPanel>
@@ -1373,7 +1381,7 @@
                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                             <TextBlock Text="&#xE81C;" FontFamily="Segoe MDL2 Assets" FontSize="11" Margin="0,0,5,0" VerticalAlignment="Center" Foreground="{DynamicResource Brush.Accent}" />
                                             <TextBlock Text="{DynamicResource L.Firmware.History.Title}" VerticalAlignment="Center" />
-                                            <Border Margin="5,0,0,0" Padding="5,1" CornerRadius="8" Background="#FF3B30"
+                                            <Border Margin="5,0,0,0" Padding="5,1" CornerRadius="8" Background="{DynamicResource Brush.Danger}"
                                                     Visibility="{Binding HasErrors, Converter={StaticResource BoolToVis}}" VerticalAlignment="Center">
                                                 <TextBlock Text="{Binding ErrorLogCount}" FontSize="9.5" FontWeight="Bold" Foreground="White" />
                                             </Border>
@@ -1387,7 +1395,7 @@
                                                 BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1"
                                                 Width="380" MaxHeight="450" Padding="14" Margin="6">
                                             <Border.Effect>
-                                                <DropShadowEffect BlurRadius="20" ShadowDepth="4" Opacity="0.4" Color="#000000" />
+                                                <DropShadowEffect BlurRadius="20" ShadowDepth="4" Opacity="0.4" Color="{StaticResource Color.Shadow}" />
                                             </Border.Effect>
                                             <Grid>
                                                 <Grid.RowDefinitions>
@@ -1448,7 +1456,7 @@
                                                                     <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
                                                                     <Style.Triggers>
                                                                         <DataTrigger Binding="{Binding HistoryFilter}" Value="Error">
-                                                                            <Setter Property="Background" Value="#FF3B30" />
+                                                                            <Setter Property="Background" Value="{DynamicResource Brush.Danger}" />
                                                                             <Setter Property="Foreground" Value="White" />
                                                                             <Setter Property="FontWeight" Value="SemiBold" />
                                                                         </DataTrigger>
@@ -1493,7 +1501,7 @@
                                                                                 <Setter Property="Background" Value="{DynamicResource Brush.SurfaceHover}" />
                                                                                 <Style.Triggers>
                                                                                     <DataTrigger Binding="{Binding IsError}" Value="True">
-                                                                                        <Setter Property="Background" Value="#1FFF3B30" />
+                                                                                        <Setter Property="Background" Value="{DynamicResource Brush.DangerSoft}" />
                                                                                     </DataTrigger>
                                                                                 </Style.Triggers>
                                                                             </Style>
@@ -1671,7 +1679,7 @@
                                                         <TextBlock.Style>
                                                             <Style TargetType="TextBlock">
                                                                 <Setter Property="Text" Value="{DynamicResource L.Firmware.TssSigned}" />
-                                                                <Setter Property="Foreground" Value="#30D158" />
+                                                                <Setter Property="Foreground" Value="{DynamicResource Brush.Success}" />
                                                                 <Style.Triggers>
                                                                     <DataTrigger Binding="{Binding Signed}" Value="False">
                                                                         <Setter Property="Text" Value="{DynamicResource L.Firmware.TssUnsigned}" />
@@ -1846,7 +1854,7 @@
                                                         <TextBlock.Style>
                                                             <Style TargetType="TextBlock">
                                                                 <Setter Property="Text" Value="{DynamicResource L.Firmware.TssSigned}" />
-                                                                <Setter Property="Foreground" Value="#30D158" />
+                                                                <Setter Property="Foreground" Value="{DynamicResource Brush.Success}" />
                                                                 <Style.Triggers>
                                                                     <DataTrigger Binding="{Binding Signed}" Value="False">
                                                                         <Setter Property="Text" Value="{DynamicResource L.Firmware.TssUnsigned}" />
@@ -1905,7 +1913,18 @@
                                         <TextBlock Text="{DynamicResource L.Firmware.ActiveCountSuffix}" FontSize="11" Foreground="{DynamicResource Brush.Firmware}" Margin="3,0,0,0" />
                                     </StackPanel>
                                 </Border>
-                                <TextBlock Text="{Binding OverallSpeedText}" FontWeight="SemiBold" FontSize="12" Foreground="#30D158" Margin="2,0,8,0" VerticalAlignment="Center" />
+                                <Border CornerRadius="10" Padding="8,2" Margin="0,0,8,0" VerticalAlignment="Center"
+                                        Background="{DynamicResource Brush.SuccessSoft}"
+                                        Visibility="{Binding HasJobs, Converter={StaticResource BoolToVis}}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="&#xE73E;" FontFamily="Segoe MDL2 Assets" FontSize="10"
+                                                   Foreground="{DynamicResource Brush.Success}" VerticalAlignment="Center" Margin="0,0,4,0"
+                                                   Visibility="{Binding AllJobsDone, Converter={StaticResource BoolToVis}}" />
+                                        <TextBlock Text="{Binding QueueCompletionBadgeText}" FontWeight="Bold" FontSize="11"
+                                                   Foreground="{DynamicResource Brush.Success}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Border>
+                                <TextBlock Text="{Binding OverallSpeedText}" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource Brush.Success}" Margin="2,0,8,0" VerticalAlignment="Center" />
                                 <TextBlock Text="{Binding OverallSizeText}" Style="{StaticResource Text.Caption}" FontSize="11" VerticalAlignment="Center" Margin="0,0,6,0" />
                                 <TextBlock Text="{Binding OverallProgress, StringFormat='({0:F0}%)'}" FontSize="11" FontWeight="SemiBold"
                                            Foreground="{DynamicResource Brush.TextMuted}" VerticalAlignment="Center" />
@@ -1930,7 +1949,7 @@
                                         Visibility="{Binding HasResumableJobs, Converter={StaticResource BoolToVis}}"
                                         ToolTip="{DynamicResource L.Firmware.ResumeAll}">
                                     <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="&#xE768;" FontFamily="Segoe MDL2 Assets" FontSize="10.5" Margin="0,0,5,0" VerticalAlignment="Center" Foreground="#30D158" />
+                                        <TextBlock Text="&#xE768;" FontFamily="Segoe MDL2 Assets" FontSize="10.5" Margin="0,0,5,0" VerticalAlignment="Center" Foreground="{DynamicResource Brush.Success}" />
                                         <TextBlock Text="{DynamicResource L.Firmware.ResumeService}" VerticalAlignment="Center" />
                                     </StackPanel>
                                 </Button>
@@ -2004,7 +2023,7 @@
                                                         </TextBlock>
                                                         <!-- Checkmark when finished -->
                                                         <TextBlock Text="&#xE73E;" FontFamily="Segoe MDL2 Assets" FontSize="16"
-                                                                   Foreground="#30D158"
+                                                                   Foreground="{DynamicResource Brush.Success}"
                                                                    HorizontalAlignment="Center" VerticalAlignment="Center"
                                                                    Visibility="{Binding IsFinished, Converter={StaticResource BoolToVis}}" />
                                                     </Grid>
@@ -2027,7 +2046,7 @@
                                                                         <Setter Property="Background" Value="{DynamicResource Brush.SurfaceHover}" />
                                                                         <Style.Triggers>
                                                                             <DataTrigger Binding="{Binding State}" Value="Running">
-                                                                                <Setter Property="Background" Value="#2230D158" />
+                                                                                <Setter Property="Background" Value="{DynamicResource Brush.SuccessSoft}" />
                                                                             </DataTrigger>
                                                                             <DataTrigger Binding="{Binding State}" Value="Paused">
                                                                                 <Setter Property="Background" Value="{DynamicResource Brush.WarningSoft}" />
@@ -2039,7 +2058,7 @@
                                                                                 <Setter Property="Background" Value="{DynamicResource Brush.DangerSoft}" />
                                                                             </DataTrigger>
                                                                             <DataTrigger Binding="{Binding State}" Value="Done">
-                                                                                <Setter Property="Background" Value="#2230D158" />
+                                                                                <Setter Property="Background" Value="{DynamicResource Brush.SuccessSoft}" />
                                                                             </DataTrigger>
                                                                         </Style.Triggers>
                                                                     </Style>
@@ -2051,7 +2070,7 @@
                                                                             <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
                                                                             <Style.Triggers>
                                                                                 <DataTrigger Binding="{Binding State}" Value="Running">
-                                                                                    <Setter Property="Foreground" Value="#30D158" />
+                                                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Success}" />
                                                                                 </DataTrigger>
                                                                                 <DataTrigger Binding="{Binding State}" Value="Paused">
                                                                                     <Setter Property="Foreground" Value="{DynamicResource Brush.Warning}" />
@@ -2063,7 +2082,7 @@
                                                                                     <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
                                                                                 </DataTrigger>
                                                                                 <DataTrigger Binding="{Binding State}" Value="Done">
-                                                                                    <Setter Property="Foreground" Value="#30D158" />
+                                                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Success}" />
                                                                                 </DataTrigger>
                                                                             </Style.Triggers>
                                                                         </Style>
@@ -2074,7 +2093,7 @@
 
                                                         <!-- Right: Speed and Remaining Time -->
                                                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                                            <TextBlock Text="{Binding SpeedText}" FontWeight="SemiBold" FontSize="11" Foreground="#30D158" Margin="0,0,6,0" />
+                                                            <TextBlock Text="{Binding SpeedText}" FontWeight="SemiBold" FontSize="11" Foreground="{DynamicResource Brush.Success}" Margin="0,0,6,0" />
                                                             <TextBlock Text="{Binding RemainingText}" Style="{StaticResource Text.Caption}" FontSize="11" />
                                                         </StackPanel>
                                                     </DockPanel>
@@ -2163,13 +2182,13 @@
     </Grid>
 
     <!-- ================= MODAL: IPSW SETTINGS SHEET (FULL VIEWPORT OVERLAY) ================= -->
-    <Grid Background="#7F000000" Panel.ZIndex="100"
+    <Grid Background="{DynamicResource Brush.Scrim}" Panel.ZIndex="100"
           Visibility="{Binding IsSettingsOpen, Converter={StaticResource BoolToVis}}">
         <Border Width="560" MaxHeight="620" Background="{DynamicResource Brush.Surface}" BorderBrush="{DynamicResource Brush.Border}"
                 BorderThickness="1" CornerRadius="14" Padding="24" HorizontalAlignment="Center" VerticalAlignment="Center"
                 UseLayoutRounding="True" SnapsToDevicePixels="True" RenderTransformOrigin="0.5,0.5">
             <Border.Effect>
-                <DropShadowEffect BlurRadius="32" ShadowDepth="4" Direction="270" Color="#000000" Opacity="0.3" />
+                <DropShadowEffect BlurRadius="32" ShadowDepth="4" Direction="270" Color="{StaticResource Color.Shadow}" Opacity="0.3" />
             </Border.Effect>
             <Border.RenderTransform>
                 <ScaleTransform x:Name="ModalScale" ScaleX="1.0" ScaleY="1.0" />

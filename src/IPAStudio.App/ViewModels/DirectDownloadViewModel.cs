@@ -1264,14 +1264,22 @@ public sealed partial class DirectDownloadViewModel : ObservableObject, IPageAwa
                     operation.Detail = StatusText ?? "";
                 });
 
-                var result = await _install.InstallAsync(
-                    udid: targetDevice.Udid,
-                    ipaPath: SavedPath,
-                    progress: progress,
-                    ct: installCts.Token,
-                    deviceAppleId: targetDevice.AppleId,
-                    bundleId: FoundApp?.BundleId,
-                    allowAccountMismatch: true).ConfigureAwait(false);
+                InstallResult result;
+                try
+                {
+                    result = await _install.InstallAsync(
+                        udid: targetDevice.Udid,
+                        ipaPath: SavedPath,
+                        progress: progress,
+                        ct: installCts.Token,
+                        deviceAppleId: targetDevice.AppleId,
+                        bundleId: FoundApp?.BundleId,
+                        allowAccountMismatch: true).ConfigureAwait(false);
+                }
+                finally
+                {
+                    _install.ReleaseAfcSession(targetDevice.Udid);
+                }
 
                 Interlocked.Increment(ref completed);
                 if (result.Success)

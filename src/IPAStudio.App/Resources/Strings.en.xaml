@@ -1914,4 +1914,29 @@
     <sys:String x:Key="L.Settings.RemoteSupport.Disable">Revoke access</sys:String>
     <sys:String x:Key="L.Settings.RemoteSupport.AdminPanel">Admin panel</sys:String>
     <sys:String x:Key="L.Settings.RemoteSupport.CreateAdminKey">Create admin key</sys:String>
+
+    <!-- v1.8.160: Photos pause/resume & recovery, duplicate comparison, queue timer, firmware completion -->
+    <sys:String x:Key="L.Photos.RecoveryTitle">Unfinished photo transfer</sys:String>
+    <sys:String x:Key="L.Photos.RecoveryBody">Saved {0} of {1} files to "{2}". Resume from where it stopped?</sys:String>
+    <sys:String x:Key="L.Photos.RecoveryResume">Resume</sys:String>
+    <sys:String x:Key="L.Photos.RecoveryDismiss">Discard</sys:String>
+    <sys:String x:Key="L.Photos.Pause">Pause</sys:String>
+    <sys:String x:Key="L.Photos.Resume">Resume</sys:String>
+    <sys:String x:Key="L.Photos.Pausing">Pausing…</sys:String>
+    <sys:String x:Key="L.Photos.ExportPaused">Paused: {0} of {1}</sys:String>
+    <sys:String x:Key="L.Photos.ExportFailedCount">failed: {0}</sys:String>
+
+    <sys:String x:Key="L.PhotoConflict.Title">A file with this name already exists</sys:String>
+    <sys:String x:Key="L.PhotoConflict.Subtitle">Compare thumbnails for "{0}" to choose how to proceed.</sys:String>
+    <sys:String x:Key="L.PhotoConflict.Existing">Already on PC</sys:String>
+    <sys:String x:Key="L.PhotoConflict.Incoming">From device</sys:String>
+
+    <sys:String x:Key="L.Settings.PromptOnDuplicatePhoto">Compare duplicate photos with thumbnails</sys:String>
+    <sys:String x:Key="L.Settings.PromptOnDuplicatePhoto.Hint">When copying a photo with an existing filename, show both thumbnails and offer Keep Both, Replace, or Skip.</sys:String>
+
+    <sys:String x:Key="L.Queue.BatchTimerTooltip">Total elapsed time for this IPA file batch install</sys:String>
+
+    <sys:String x:Key="L.Firmware.Service.AllUpToDate">All firmwares up to date</sys:String>
+    <sys:String x:Key="L.Firmware.DeviceUpdateAvailable">New firmware available: {0}</sys:String>
+    <sys:String x:Key="L.Firmware.Log.ScheduleResumed">Resumed by schedule: {0} download(s)</sys:String>
 </ResourceDictionary>

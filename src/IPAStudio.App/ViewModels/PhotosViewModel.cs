@@ -239,6 +239,35 @@ public sealed partial class PhotosViewModel : ObservableObject, IPageAware
     /// <summary>Holds the persisted thumbnail tile size across visits.</summary>
     private readonly SettingsService _settings;
 
+    private readonly DevicePhotoDownloadStateStore? _stateStore;
+    private readonly DeviceService? _devices;
+    private readonly VideoTranscoder? _videoTranscoder;
+
+    // ── Resumable export state (pause / resume / disconnect recovery) ──
+    private volatile bool _exportPauseRequested;
+    private DevicePhotoPendingDownloadState? _activeExportState;
+    private Operation? _activeExportOperation;
+    private readonly object _exportStateLock = new();
+
+    [ObservableProperty]
+    private bool _hasPendingRecovery;
+
+    [ObservableProperty]
+    private string _pendingRecoveryText = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowTransferControls))]
+    [NotifyPropertyChangedFor(nameof(CanPauseTransfer))]
+    [NotifyPropertyChangedFor(nameof(CanResumeTransfer))]
+    [NotifyCanExecuteChangedFor(nameof(PauseTransferCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ResumeTransferCommand))]
+    [NotifyCanExecuteChangedFor(nameof(CancelCommand))]
+    private bool _isTransferPaused;
+
+    public bool ShowTransferControls => IsTransferring || IsTransferPaused;
+    public bool CanPauseTransfer => IsTransferring && !IsTransferPaused && _activeExportState is not null;
+    public bool CanResumeTransfer => IsTransferPaused && _activeExportState is not null && _device is not null;
+
     private INavigator? _navigator;
     private Device? _device;
     private CancellationTokenSource? _cts;
@@ -348,7 +377,13 @@ public sealed partial class PhotosViewModel : ObservableObject, IPageAware
     [NotifyCanExecuteChangedFor(nameof(ImportCommand))]
     [NotifyCanExecuteChangedFor(nameof(ExportSafetyPackCommand))]
     [NotifyCanExecuteChangedFor(nameof(DeleteSafetyPackCommand))]
+    [NotifyCanExecuteChangedFor(nameof(PauseTransferCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ResumeTransferCommand))]
+    [NotifyCanExecuteChangedFor(nameof(CancelCommand))]
     [NotifyPropertyChangedFor(nameof(CanAcceptDrop))]
+    [NotifyPropertyChangedFor(nameof(ShowTransferControls))]
+    [NotifyPropertyChangedFor(nameof(CanPauseTransfer))]
+    [NotifyPropertyChangedFor(nameof(CanResumeTransfer))]
     private bool _isTransferring;
 
     /// <summary>
@@ -657,7 +692,9 @@ public sealed partial class PhotosViewModel : ObservableObject, IPageAware
     public PhotosViewModel(PhotoService photos, ApplePhotoSyncService applePhotoSync,
         AirTrafficPhotoSyncService airTrafficSync,
         PhotoThumbnailCache thumbCache, OperationService operations, SettingsService settings,
-        PhotoSafetyScannerService? safetyScanner = null, AppActivityTracker? activity = null)
+        PhotoSafetyScannerService? safetyScanner = null, AppActivityTracker? activity = null,
+        DevicePhotoDownloadStateStore? stateStore = null, DeviceService? devices = null,
+        VideoTranscoder? videoTranscoder = null)
     {
         _photos = photos;
         _safetyScanner = safetyScanner ?? new PhotoSafetyScannerService();
@@ -666,7 +703,16 @@ public sealed partial class PhotosViewModel : ObservableObject, IPageAware
         _thumbCache = thumbCache;
         _operations = operations;
         _settings = settings;
+        _stateStore = stateStore;
+        _devices = devices;
+        _videoTranscoder = videoTranscoder;
         activity?.RegisterBusyProbe("photos", () => IsBusy || IsSafetyScanning);
+
+        if (_devices is not null)
+        {
+            _devices.DeviceConnected += OnDeviceConnected;
+            _devices.DeviceDisconnected += OnDeviceDisconnected;
+        }
 
         _tileSize = Math.Clamp(settings.Current.PhotoTileSize, MinTileSize, MaxTileSize);
         _selectionMode = settings.Current.PhotosSelectionMode;
@@ -712,13 +758,111 @@ public sealed partial class PhotosViewModel : ObservableObject, IPageAware
             LockSafetyMode();
 
         _device = device;
+        RefreshPendingRecoveryBanner();
 
         // Whether a drop or import is accepted depends on there being a device, so the overlay
         // and toolbar command have to hear about this — otherwise the controls stay stale.
         OnPropertyChanged(nameof(CanAcceptDrop));
         OnPropertyChanged(nameof(CanStartSafetyScan));
+        OnPropertyChanged(nameof(CanResumeTransfer));
         ImportCommand.NotifyCanExecuteChanged();
         StartSafetyScanCommand.NotifyCanExecuteChanged();
+        ResumeTransferCommand.NotifyCanExecuteChanged();
+    }
+
+    private void OnDeviceConnected(object? sender, Device connected)
+    {
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (dispatcher is null) return;
+        dispatcher.InvokeAsync(() =>
+        {
+            if (_device is not null && string.Equals(_device.Udid, connected.Udid, StringComparison.OrdinalIgnoreCase))
+            {
+                RefreshPendingRecoveryBanner();
+                OnPropertyChanged(nameof(CanResumeTransfer));
+                ResumeTransferCommand.NotifyCanExecuteChanged();
+            }
+        });
+    }
+
+    private void OnDeviceDisconnected(object? sender, Device disconnected)
+    {
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (dispatcher is null) return;
+        dispatcher.InvokeAsync(() =>
+        {
+            if (_device is null || !string.Equals(_device.Udid, disconnected.Udid, StringComparison.OrdinalIgnoreCase))
+                return;
+
+            // If an export was running, request pause & persist state so reconnect offers immediate resume.
+            if (IsTransferring && _activeExportState is not null)
+            {
+                _exportPauseRequested = true;
+                lock (_exportStateLock)
+                {
+                    if (_activeExportState is not null)
+                    {
+                        _activeExportState.IsPaused = true;
+                        _stateStore?.Save(_activeExportState);
+                    }
+                }
+                _cts?.Cancel();
+            }
+        });
+    }
+
+    private void RefreshPendingRecoveryBanner()
+    {
+        if (_device is null || _stateStore is null || IsTransferring || IsTransferPaused)
+        {
+            HasPendingRecovery = false;
+            PendingRecoveryText = "";
+            return;
+        }
+
+        var pending = _stateStore.Load(_device.Udid);
+        if (pending is null || pending.RemainingCount <= 0)
+        {
+            HasPendingRecovery = false;
+            PendingRecoveryText = "";
+            return;
+        }
+
+        PendingRecoveryText = Loc.Format(
+            "L.Photos.RecoveryBody",
+            pending.DoneCount,
+            pending.TotalCount,
+            pending.DestinationFolder);
+        HasPendingRecovery = true;
+    }
+
+    [RelayCommand]
+    private async Task ResumePendingRecovery()
+    {
+        if (_device is null || _stateStore is null || IsTransferring) return;
+        var pending = _stateStore.Load(_device.Udid);
+        HasPendingRecovery = false;
+        if (pending is null) return;
+
+        await ExecuteResumableExportAsync(pending);
+    }
+
+    [RelayCommand]
+    private void DismissPendingRecovery()
+    {
+        HasPendingRecovery = false;
+        PendingRecoveryText = "";
+        if (_device is not null && _stateStore is not null)
+        {
+            var pending = _stateStore.Load(_device.Udid);
+            if (!string.IsNullOrWhiteSpace(pending?.CurrentFileTempPath))
+            {
+                try { if (File.Exists(pending.CurrentFileTempPath)) File.Delete(pending.CurrentFileTempPath); } catch { }
+            }
+            _stateStore.Clear(_device.Udid);
+        }
+        lock (_exportStateLock) _activeExportState = null;
+        IsTransferPaused = false;
     }
 
     /// <summary>
@@ -743,6 +887,7 @@ public sealed partial class PhotosViewModel : ObservableObject, IPageAware
         // Returning to a transfer that is still running must not rescan: the reload clears
         // every row (and the selection) out from under work that is mid-flight, so coming
         // back to watch the progress would be what destroyed the list it reports on.
+        RefreshPendingRecoveryBanner();
         if (IsTransferring && Photos.Count > 0) return;
 
         _ = LoadAsync();
@@ -1518,16 +1663,69 @@ public sealed partial class PhotosViewModel : ObservableObject, IPageAware
 
         Directory.CreateDirectory(targetFolder);
 
-        await RunTransferAsync(async (progress, ct) =>
+        var initialState = new DevicePhotoPendingDownloadState
         {
-            if (!string.IsNullOrEmpty(albumName))
+            Udid = _device.Udid,
+            DeviceName = _device.Name,
+            DestinationFolder = targetFolder,
+            AlbumName = albumName,
+            ConversionMode = conversionMode,
+            DeleteOriginalHeic = deleteOriginals,
+            JpegQuality = quality,
+            TotalCount = items.Count,
+            Queue = items.ToList(),
+            IsPaused = false,
+        };
+        _stateStore?.Save(initialState);
+        HasPendingRecovery = false;
+
+        await ExecuteResumableExportAsync(initialState);
+    }
+
+    private async Task ExecuteResumableExportAsync(DevicePhotoPendingDownloadState state)
+    {
+        if (_device is null || IsTransferring) return;
+
+        _exportPauseRequested = false;
+        IsTransferPaused = false;
+        HasPendingRecovery = false;
+        state.IsPaused = false;
+        lock (_exportStateLock) _activeExportState = state;
+
+        _cts = new CancellationTokenSource();
+        var cts = _cts;
+        IsTransferring = true;
+        TransferProgress = state.TotalCount > 0
+            ? 100.0 * (state.DoneCount + state.SkippedCount + state.FailedCount) / state.TotalCount
+            : 0;
+
+        var operation = _operations.Start(new Operation(
+            OperationKind.Photos,
+            Page.Photos,
+            Loc.Get("L.Ops.Photos.Export"),
+            _device.Name,
+            returnDevice: _device,
+            cancel: CancelTransfer,
+            pause: PauseTransfer,
+            resume: () => _ = ResumeTransfer()));
+        _activeExportOperation = operation;
+
+        var pausedByUser = false;
+        try
+        {
+            var progress = new Progress<PhotoTransferProgress>(p =>
             {
-                StatusText = Loc.Format("L.Photos.ExportingAlbum", albumName);
-            }
-            else
-            {
-                StatusText = Loc.Get("L.Photos.Exporting");
-            }
+                if (p.Total > 0) TransferProgress = 100.0 * p.Completed / p.Total;
+                StatusText = string.IsNullOrEmpty(p.CurrentFile)
+                    ? StatusText
+                    : $"{p.Completed}/{p.Total}: {p.CurrentFile}";
+                operation.Progress = TransferProgress;
+                operation.Detail = StatusText;
+            });
+
+            StatusText = !string.IsNullOrEmpty(state.AlbumName)
+                ? Loc.Format("L.Photos.ExportingAlbum", state.AlbumName)
+                : Loc.Get("L.Photos.Exporting");
 
             void OnPhoneFinished()
             {
@@ -1542,31 +1740,222 @@ public sealed partial class PhotosViewModel : ObservableObject, IPageAware
                 });
             }
 
-            var count = await _photos.ExportAsync(
-                _device.Udid,
-                items,
-                targetFolder,
-                progress,
-                conversionMode,
-                deleteOriginals,
-                quality,
-                OnPhoneFinished,
-                ct);
+            var options = new PhotoExportOptions
+            {
+                ConversionMode = state.ConversionMode,
+                DeleteOriginalHeic = state.DeleteOriginalHeic,
+                JpegQuality = state.JpegQuality,
+                OnDeviceTransferCompleted = OnPhoneFinished,
+                StartIndex = state.CurrentIndex,
+                InitialDoneCount = state.DoneCount,
+                InitialSkippedCount = state.SkippedCount,
+                InitialFailedCount = state.FailedCount,
+                InitialCurrentFileOffset = state.CurrentFileOffset,
+                InitialCurrentFileTotalBytes = state.CurrentFileTotalBytes,
+                InitialCurrentFileTempPath = state.CurrentFileTempPath,
+                InitialExportedHeicPaths = state.ExportedHeicPaths,
+                PromptOnDuplicate = _settings.Current.PromptOnDuplicatePhoto,
+                OnConflict = ResolvePhotoConflictAsync,
+                IsPauseRequested = () => _exportPauseRequested,
+                OnCheckpoint = cp =>
+                {
+                    lock (_exportStateLock)
+                    {
+                        state.CurrentIndex = cp.CurrentIndex;
+                        state.DoneCount = cp.DoneCount;
+                        state.SkippedCount = cp.SkippedCount;
+                        state.FailedCount = cp.FailedCount;
+                        state.CurrentFileOffset = cp.CurrentFileOffset;
+                        state.CurrentFileTotalBytes = cp.CurrentFileTotalBytes;
+                        state.CurrentFileTempPath = cp.CurrentFileTempPath;
+                        state.IsPaused = cp.IsPaused;
+                        state.ExportedHeicPaths = cp.ExportedHeicPaths.ToList();
+                        _stateStore?.Save(state);
+                    }
+                },
+            };
 
-            StatusText = !string.IsNullOrEmpty(albumName)
-                ? Loc.Format("L.Photos.ExportedAlbum", albumName, count, items.Count, targetFolder)
-                : Loc.Format("L.Photos.Exported", count, items.Count);
-            if (count > 0 && _device is not null && App.Services?.GetService(typeof(StatisticsService)) is StatisticsService stats)
+            var result = await _photos.ExportWithResumeAsync(
+                _device.Udid,
+                state.Queue,
+                state.DestinationFolder,
+                options,
+                progress,
+                cts.Token);
+
+            if (result.IsPaused)
+            {
+                pausedByUser = true;
+                IsTransferPaused = true;
+                state.IsPaused = true;
+                _stateStore?.Save(state);
+                StatusText = Loc.Format("L.Photos.ExportPaused", result.DoneCount, result.TotalCount);
+                operation.SetPaused(true);
+                operation.Detail = StatusText;
+                return;
+            }
+
+            // Completed (no more pending items)
+            _stateStore?.Clear(state.Udid);
+            lock (_exportStateLock) _activeExportState = null;
+
+            StatusText = !string.IsNullOrEmpty(state.AlbumName)
+                ? Loc.Format("L.Photos.ExportedAlbum", state.AlbumName, result.DoneCount, result.TotalCount, state.DestinationFolder)
+                : Loc.Format("L.Photos.Exported", result.DoneCount, result.TotalCount);
+            if (result.FailedCount > 0 && !string.IsNullOrWhiteSpace(result.LastError))
+            {
+                StatusText = $"{StatusText} ({Loc.Format("L.Photos.ExportFailedCount", result.FailedCount)})";
+            }
+
+            operation.Finish(result.FailedCount > 0 && result.DoneCount == 0 ? OperationState.Failed : OperationState.Done, StatusText);
+
+            if (result.DoneCount > 0 && _device is not null && App.Services?.GetService(typeof(StatisticsService)) is StatisticsService stats)
             {
                 stats.RecordDeviceAction(
                     _device.Udid,
                     _device.Model,
                     "PhotoExport",
-                    $"Экспорт фото/видео ({count} шт.)",
+                    $"Экспорт фото/видео ({result.DoneCount} шт.)",
                     StatusText,
-                    succeeded: count > 0);
+                    succeeded: result.DoneCount > 0);
             }
-        });
+        }
+        catch (OperationCanceledException)
+        {
+            if (_exportPauseRequested)
+            {
+                pausedByUser = true;
+                IsTransferPaused = true;
+                lock (_exportStateLock)
+                {
+                    state.IsPaused = true;
+                    _stateStore?.Save(state);
+                }
+                StatusText = Loc.Format("L.Photos.ExportPaused", state.DoneCount, state.TotalCount);
+                operation.SetPaused(true);
+                operation.Detail = StatusText;
+                RefreshPendingRecoveryBanner();
+            }
+            else
+            {
+                StatusText = Loc.Get("L.Photos.Cancelled");
+                operation.Finish(OperationState.Cancelled);
+                if (!string.IsNullOrWhiteSpace(state.CurrentFileTempPath))
+                {
+                    try { if (File.Exists(state.CurrentFileTempPath)) File.Delete(state.CurrentFileTempPath); } catch { }
+                }
+                _stateStore?.Clear(state.Udid);
+                lock (_exportStateLock) _activeExportState = null;
+            }
+        }
+        catch (Exception ex)
+        {
+            // Preserve persisted state on unexpected errors (e.g. cable yank) so user can resume!
+            pausedByUser = true;
+            lock (_exportStateLock)
+            {
+                state.IsPaused = true;
+                _stateStore?.Save(state);
+            }
+            StatusText = Loc.Format("L.Photos.TransferFailed", ex.Message);
+            operation.Finish(OperationState.Failed, ex.Message);
+            RefreshPendingRecoveryBanner();
+        }
+        finally
+        {
+            IsTransferring = false;
+            _cts?.Dispose();
+            _cts = null;
+            if (!pausedByUser)
+            {
+                _activeExportOperation = null;
+                IsTransferPaused = false;
+            }
+        }
+    }
+
+    private async Task<PhotoConflictResponse> ResolvePhotoConflictAsync(PhotoConflictRequest request)
+    {
+        byte[]? incomingThumb = _thumbCache.TryRead(request.DeviceUdid, request.Item.RemotePath);
+        if (incomingThumb is null)
+        {
+            try
+            {
+                var deviceThumbs = await _photos.ReadIosThumbnailsAsync(
+                    request.DeviceUdid, [request.Item], CancellationToken.None).ConfigureAwait(false);
+                deviceThumbs.TryGetValue(request.Item.RemotePath, out incomingThumb);
+            }
+            catch { }
+        }
+
+        if (incomingThumb is null && !request.Item.IsVideo)
+        {
+            try
+            {
+                var maxBytes = MediaConverterService.IsHeic(request.Item.FileName) ? 8L * 1024 * 1024 : 512L * 1024;
+                incomingThumb = await _photos.ReadFileAsync(
+                    request.DeviceUdid, request.Item.RemotePath, maxBytes, CancellationToken.None).ConfigureAwait(false);
+            }
+            catch { }
+        }
+
+        var ffmpegPath = (request.Item.IsVideo || MediaConverterService.IsVideo(request.ExistingLocalPath))
+            ? _videoTranscoder?.LocateFfmpeg()
+            : null;
+
+        var app = System.Windows.Application.Current;
+        if (app is null)
+            return new PhotoConflictResponse(PhotoConflictAction.KeepBoth);
+
+        return await app.Dispatcher.InvokeAsync(() =>
+        {
+            var dialog = new Views.PhotoConflictDialog(request, incomingThumb, ffmpegPath)
+            {
+                Owner = app.MainWindow,
+            };
+            var ok = dialog.ShowDialog() == true;
+            return ok
+                ? new PhotoConflictResponse(dialog.Action, dialog.ApplyToAll)
+                : new PhotoConflictResponse(PhotoConflictAction.KeepBoth);
+        }).Task.ConfigureAwait(false);
+    }
+
+    [RelayCommand(CanExecute = nameof(CanPauseTransfer))]
+    private void PauseTransfer()
+    {
+        if (!IsTransferring || IsTransferPaused) return;
+        _exportPauseRequested = true;
+        _activeExportOperation?.SetPaused(true);
+        StatusText = Loc.Get("L.Photos.Pausing");
+    }
+
+    [RelayCommand(CanExecute = nameof(CanResumeTransfer))]
+    private async Task ResumeTransfer()
+    {
+        if (!IsTransferPaused || _activeExportState is null || _device is null) return;
+        var state = _activeExportState;
+        await ExecuteResumableExportAsync(state);
+    }
+
+    private void CancelTransfer()
+    {
+        _exportPauseRequested = false;
+        if (IsTransferPaused && _activeExportState is not null)
+        {
+            var state = _activeExportState;
+            if (!string.IsNullOrWhiteSpace(state.CurrentFileTempPath))
+            {
+                try { if (File.Exists(state.CurrentFileTempPath)) File.Delete(state.CurrentFileTempPath); } catch { }
+            }
+            _stateStore?.Clear(state.Udid);
+            lock (_exportStateLock) _activeExportState = null;
+            IsTransferPaused = false;
+            _activeExportOperation?.Finish(OperationState.Cancelled);
+            _activeExportOperation = null;
+            StatusText = Loc.Get("L.Photos.Cancelled");
+            return;
+        }
+        _cts?.Cancel();
     }
 
     private bool CanExportAlbum() => !IsTransferring;
@@ -1834,8 +2223,10 @@ public sealed partial class PhotosViewModel : ObservableObject, IPageAware
         }
     }
 
-    [RelayCommand]
-    private void Cancel() => _cts?.Cancel();
+    private bool CanCancel() => IsTransferring || IsTransferPaused;
+
+    [RelayCommand(CanExecute = nameof(CanCancel))]
+    private void Cancel() => CancelTransfer();
 
     /// <summary>
     /// Runs a photo transfer and mirrors it into the operations list.

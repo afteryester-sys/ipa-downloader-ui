@@ -334,6 +334,13 @@ public sealed class AppSettings
     /// </summary>
     public bool BlurFlaggedPhotos { get; set; } = true;
 
+    /// <summary>
+    /// When true, copying photos from device to PC shows a side-by-side thumbnail comparison
+    /// dialog when a destination file with the same name already exists.
+    /// When false, duplicates are silently saved side by side with a numbered suffix.
+    /// </summary>
+    public bool PromptOnDuplicatePhoto { get; set; } = true;
+
     /// <summary>Display name chosen by the user for PC-to-PC data transfer.</summary>
     public string TransferDeviceName { get; set; } = string.Empty;
 

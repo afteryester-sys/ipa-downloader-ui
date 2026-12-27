@@ -293,6 +293,29 @@ public sealed partial class QueueViewModel : ObservableObject, IPageAware
     public bool HasCounter => Items.Count > 0;
     public string ProgressCounterText => $"{DoneCount}/{Items.Count}";
 
+    [ObservableProperty]
+    private bool _showBatchTimer;
+
+    [ObservableProperty]
+    private string _batchElapsedText = "00:00";
+
+    /// <summary>Formats elapsed time as mm:ss, or h:mm:ss when over an hour.</summary>
+    public static string FormatElapsed(TimeSpan elapsed)
+    {
+        if (elapsed < TimeSpan.Zero) elapsed = TimeSpan.Zero;
+        return elapsed.TotalHours >= 1
+            ? $"{(int)elapsed.TotalHours}:{elapsed.Minutes:D2}:{elapsed.Seconds:D2}"
+            : $"{elapsed.Minutes:D2}:{elapsed.Seconds:D2}";
+    }
+
+    private void UpdateBatchTimer()
+    {
+        var isDirect = _queue?.IsDirectIpaBatch == true;
+        ShowBatchTimer = isDirect;
+        if (isDirect && _queue is not null)
+            BatchElapsedText = FormatElapsed(_queue.Elapsed);
+    }
+
     public QueueViewModel(
         AuthService auth,
         OperationService operations,
@@ -367,6 +390,7 @@ public sealed partial class QueueViewModel : ObservableObject, IPageAware
         DeviceName = _queue.Items.FirstOrDefault()?.TargetDevice.Name ?? "";
         IsRunning = _queue.IsRunning;
         RecountAndProgress();
+        UpdateBatchTimer();
         OnPropertyChanged(nameof(TotalCount));
         OnPropertyChanged(nameof(HasCounter));
         OnPropertyChanged(nameof(ProgressCounterText));
@@ -562,11 +586,14 @@ public sealed partial class QueueViewModel : ObservableObject, IPageAware
         _flushTimer = null;
     }
 
-    /// <summary>Applies pending changes to the visible rows.</summary>
+    /// <summary>Applies pending changes to the visible rows and ticks the direct IPA batch timer.</summary>
     private void Flush()
     {
         try
         {
+            if (IsRunning && ShowBatchTimer && _queue is not null)
+                BatchElapsedText = FormatElapsed(_queue.Elapsed);
+
             QueueItem[] pending;
             lock (_dirtyLock)
             {
@@ -602,6 +629,7 @@ public sealed partial class QueueViewModel : ObservableObject, IPageAware
                 row.Sync();
             }
             RecountAndProgress();
+            UpdateBatchTimer();
             StopFlushing();
         });
     }

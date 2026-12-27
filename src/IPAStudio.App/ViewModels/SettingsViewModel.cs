@@ -602,6 +602,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IPageAware
     private bool _blurFlaggedPhotos = true;
 
     [ObservableProperty]
+    private bool _promptOnDuplicatePhoto = true;
+
+    [ObservableProperty]
     private bool _autoCleanupRelayedTransferFiles = true;
 
     [ObservableProperty]
@@ -801,6 +804,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IPageAware
         HeicExportDeleteOriginals = _settings.Current.HeicExportDeleteOriginals;
         HeicConversionQuality = _settings.Current.HeicConversionQuality > 0 ? _settings.Current.HeicConversionQuality : 92;
         BlurFlaggedPhotos = _settings.Current.BlurFlaggedPhotos;
+        PromptOnDuplicatePhoto = _settings.Current.PromptOnDuplicatePhoto;
         AutoCleanupRelayedTransferFiles = _settings.Current.AutoCleanupRelayedTransferFiles;
         FirmwareFolder = _settings.Current.FirmwareFolder ?? System.IO.Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "IPA Studio", "Firmwares");
@@ -1141,6 +1145,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IPageAware
         _settings.Current.HeicExportDeleteOriginals = HeicExportDeleteOriginals;
         _settings.Current.HeicConversionQuality = Math.Clamp(HeicConversionQuality, 50, 100);
         _settings.Current.BlurFlaggedPhotos = BlurFlaggedPhotos;
+        _settings.Current.PromptOnDuplicatePhoto = PromptOnDuplicatePhoto;
         _settings.Current.AutoCleanupRelayedTransferFiles = AutoCleanupRelayedTransferFiles;
         _settings.Current.WifiDeviceConnection = WifiDeviceConnection;
         _settings.Current.VerboseLogging = VerboseLogging;

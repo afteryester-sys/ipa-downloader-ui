@@ -372,14 +372,22 @@ public sealed class IpaSignerService
                 status?.Report($"Установка: {p.Percent:0}%");
             });
 
-            var installResult = await _install.InstallAsync(
-                targetUdid,
-                outputIpa,
-                installProgress,
-                ct,
-                bundleId: string.IsNullOrWhiteSpace(customBundleId) ? null : customBundleId.Trim(),
-                allowAccountMismatch: true,
-                skipLicenseCheck: true).ConfigureAwait(false);
+            InstallResult installResult;
+            try
+            {
+                installResult = await _install.InstallAsync(
+                    targetUdid,
+                    outputIpa,
+                    installProgress,
+                    ct,
+                    bundleId: string.IsNullOrWhiteSpace(customBundleId) ? null : customBundleId.Trim(),
+                    allowAccountMismatch: true,
+                    skipLicenseCheck: true).ConfigureAwait(false);
+            }
+            finally
+            {
+                _install.ReleaseAfcSession(targetUdid);
+            }
 
             if (!installResult.Success)
             {

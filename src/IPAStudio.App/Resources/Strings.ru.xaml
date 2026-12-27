@@ -1912,4 +1912,29 @@
     <sys:String x:Key="L.Settings.RemoteSupport.Disable">Отозвать доступ</sys:String>
     <sys:String x:Key="L.Settings.RemoteSupport.AdminPanel">Панель администратора</sys:String>
     <sys:String x:Key="L.Settings.RemoteSupport.CreateAdminKey">Создать админ-ключ</sys:String>
+
+    <!-- v1.8.160: Photos pause/resume & recovery, duplicate comparison, queue timer, firmware completion -->
+    <sys:String x:Key="L.Photos.RecoveryTitle">Незавершённая загрузка фото</sys:String>
+    <sys:String x:Key="L.Photos.RecoveryBody">Сохранено {0} из {1} файлов в «{2}». Продолжить с места остановки?</sys:String>
+    <sys:String x:Key="L.Photos.RecoveryResume">Продолжить</sys:String>
+    <sys:String x:Key="L.Photos.RecoveryDismiss">Отменить</sys:String>
+    <sys:String x:Key="L.Photos.Pause">Пауза</sys:String>
+    <sys:String x:Key="L.Photos.Resume">Продолжить</sys:String>
+    <sys:String x:Key="L.Photos.Pausing">Ставим на паузу…</sys:String>
+    <sys:String x:Key="L.Photos.ExportPaused">На паузе: {0} из {1}</sys:String>
+    <sys:String x:Key="L.Photos.ExportFailedCount">ошибок: {0}</sys:String>
+
+    <sys:String x:Key="L.PhotoConflict.Title">Файл с таким именем уже существует</sys:String>
+    <sys:String x:Key="L.PhotoConflict.Subtitle">Сравните миниатюры для «{0}», чтобы решить, что сделать.</sys:String>
+    <sys:String x:Key="L.PhotoConflict.Existing">Уже на ПК</sys:String>
+    <sys:String x:Key="L.PhotoConflict.Incoming">С устройства</sys:String>
+
+    <sys:String x:Key="L.Settings.PromptOnDuplicatePhoto">Сравнение дубликатов фото по миниатюрам</sys:String>
+    <sys:String x:Key="L.Settings.PromptOnDuplicatePhoto.Hint">При копировании фото с одинаковым именем показывать обе миниатюры и предлагать «Оставить обе», «Заменить» или «Пропустить».</sys:String>
+
+    <sys:String x:Key="L.Queue.BatchTimerTooltip">Общее время установки пакета IPA из файла</sys:String>
+
+    <sys:String x:Key="L.Firmware.Service.AllUpToDate">Все прошивки актуальны</sys:String>
+    <sys:String x:Key="L.Firmware.DeviceUpdateAvailable">Доступна новая прошивка {0}</sys:String>
+    <sys:String x:Key="L.Firmware.Log.ScheduleResumed">Возобновлено по расписанию: {0} загрузок</sys:String>
 </ResourceDictionary>

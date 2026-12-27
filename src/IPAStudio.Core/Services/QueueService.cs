@@ -83,6 +83,21 @@ public sealed class QueueService
 
     public bool IsRunning { get; private set; }
 
+    private readonly System.Diagnostics.Stopwatch _batchStopwatch = new();
+
+    /// <summary>Monotonic elapsed time for the current/last queue run (freezes on completion).</summary>
+    public TimeSpan Elapsed => _batchStopwatch.Elapsed;
+
+    /// <summary>True when all items in the queue are local "Install IPA from file" installs.</summary>
+    public bool IsDirectIpaBatch
+    {
+        get
+        {
+            lock (_items)
+                return _items.Count > 0 && _items.All(i => i.IsDirectIpaInstall);
+        }
+    }
+
     /// <summary>Raised whenever an item's stage, progress or detail changes.</summary>
     public event EventHandler<QueueItem>? ItemChanged;
 
@@ -151,68 +166,73 @@ public sealed class QueueService
     /// </summary>
     public void BuildFromIpaFiles(IEnumerable<string> ipaPaths, Device device)
     {
+        var paths = ipaPaths.ToList();
+        var useFast = _settings.Current.FastInstallFormat;
+
+        // Perform all ZIP / disk I/O OUTSIDE lock (_items) so UI reads of Items/OverallProgress never stall.
+        var built = new List<(QueueItem Item, long FileSize, long UncompressedSize, int EntryCount)>(paths.Count);
+        foreach (var path in paths)
+        {
+            // Read from the archive rather than from its file name. The name is cosmetic,
+            // but the bundle id is not: it is what lets the install be checked against the
+            // device afterwards, and a file-name-derived entry had none — so installs from
+            // a file were the one path that could never be verified.
+            var meta = IpaMetadata.Read(path, _tools.LocalIpaIconCacheFolder);
+
+            long fileSize = 0;
+            long uncompressedSize = 0;
+            int entryCount = 0;
+            if (useFast)
+            {
+                try { fileSize = new FileInfo(path).Length; } catch { }
+                var inspected = IpaLicense.InspectAndBuildClientOptionsCached(path);
+                uncompressedSize = inspected.UncompressedSizeBytes;
+                entryCount = inspected.EntryCount;
+            }
+
+            var app = new AppEntry
+            {
+                Name = meta.Name,
+                AppStoreId = 0,
+                BundleId = meta.BundleId,
+                LatestVersion = meta.Version,
+                CachedIconPath = meta.IconPath,
+                LocalIpaPath = path,
+                IsDownloaded = true,
+            };
+            var item = new QueueItem
+            {
+                App = app,
+                TargetDevice = device,
+                IsDirectIpaInstall = true,
+            };
+            built.Add((item, fileSize, uncompressedSize, entryCount));
+        }
+
+        IReadOnlyList<QueueItem> finalItems;
+        if (useFast && built.Count > 1)
+        {
+            var ordered = InstallService.OrderBatchByJohnsonsRule(
+                built,
+                getUploadCost: x => Math.Max(1, x.FileSize),
+                getInstallCost: x =>
+                {
+                    // Estimate installd work: unpacked bytes + per-entry signature check overhead + fixed base.
+                    var unpacked = x.UncompressedSize > 0 ? x.UncompressedSize : x.FileSize;
+                    return unpacked + x.EntryCount * 256L * 1024L + 16L * 1024L * 1024L;
+                });
+            finalItems = ordered.Select(x => x.Item).ToList();
+            AppLog.Info($"FastInstall: ordered {ordered.Count} local IPA(s) using Johnson's rule.");
+        }
+        else
+        {
+            finalItems = built.Select(x => x.Item).ToList();
+        }
+
         lock (_items)
         {
             _items.Clear();
-            var built = new List<(QueueItem Item, long FileSize, long UncompressedSize, int EntryCount)>();
-            foreach (var path in ipaPaths)
-            {
-                // Read from the archive rather than from its file name. The name is cosmetic,
-                // but the bundle id is not: it is what lets the install be checked against the
-                // device afterwards, and a file-name-derived entry had none — so installs from
-                // a file were the one path that could never be verified.
-                var meta = IpaMetadata.Read(path, _tools.LocalIpaIconCacheFolder);
-
-                long fileSize = 0;
-                long uncompressedSize = 0;
-                int entryCount = 0;
-                if (_settings.Current.FastInstallFormat)
-                {
-                    try { fileSize = new FileInfo(path).Length; } catch { }
-                    var inspected = IpaLicense.InspectAndBuildClientOptionsCached(path);
-                    uncompressedSize = inspected.UncompressedSizeBytes;
-                    entryCount = inspected.EntryCount;
-                }
-
-                var app = new AppEntry
-                {
-                    Name = meta.Name,
-                    AppStoreId = 0,
-                    BundleId = meta.BundleId,
-                    LatestVersion = meta.Version,
-                    CachedIconPath = meta.IconPath,
-                    LocalIpaPath = path,
-                    IsDownloaded = true,
-                };
-                var item = new QueueItem
-                {
-                    App = app,
-                    TargetDevice = device,
-                    IsDirectIpaInstall = true,
-                };
-                built.Add((item, fileSize, uncompressedSize, entryCount));
-            }
-
-            if (_settings.Current.FastInstallFormat && built.Count > 1)
-            {
-                var ordered = InstallService.OrderBatchByJohnsonsRule(
-                    built,
-                    getUploadCost: x => Math.Max(1, x.FileSize),
-                    getInstallCost: x =>
-                    {
-                        // Estimate installd work: unpacked bytes + per-entry signature check overhead + fixed base.
-                        var unpacked = x.UncompressedSize > 0 ? x.UncompressedSize : x.FileSize;
-                        return unpacked + x.EntryCount * 256L * 1024L + 16L * 1024L * 1024L;
-                    });
-                foreach (var entry in ordered)
-                    _items.Add(entry.Item);
-                AppLog.Info($"FastInstall: ordered {ordered.Count} local IPA(s) using Johnson's rule.");
-            }
-            else
-            {
-                foreach (var entry in built)
-                    _items.Add(entry.Item);
-            }
+            _items.AddRange(finalItems);
         }
     }
 
@@ -221,6 +241,7 @@ public sealed class QueueService
     {
         if (IsRunning) return;
         IsRunning = true;
+        _batchStopwatch.Restart();
         _cts = new CancellationTokenSource();
         var ct = _cts.Token;
         Interlocked.Exchange(ref _launched, 0);
@@ -247,35 +268,86 @@ public sealed class QueueService
             // worker pool larger than MaxParallelDownloads so finished downloads can flow
             // straight into the device pipeline without stalling the next download.
             var workerConcurrency = Math.Max(6, MaxParallelDownloads + 3);
-            await Parallel.ForEachAsync(
-                pending,
-                new ParallelOptions { MaxDegreeOfParallelism = workerConcurrency, CancellationToken = ct },
-                async (item, token) =>
+            var preserveOrderFifo = _settings.Current.FastInstallFormat
+                && pending.Count > 1
+                && pending.All(i => i.IsDirectIpaInstall);
+
+            if (preserveOrderFifo)
+            {
+                // Preserve Johnson's rule ordering: launch items strictly in FIFO order so
+                // concurrent semaphore contention cannot scramble the optimal upload/install sequence.
+                using var fifoGate = new SemaphoreSlim(workerConcurrency, workerConcurrency);
+                var launchedTasks = new List<Task>(pending.Count);
+                for (int idx = 0; idx < pending.Count; idx++)
                 {
-                    try
+                    ct.ThrowIfCancellationRequested();
+                    var item = pending[idx];
+                    await fifoGate.WaitAsync(ct).ConfigureAwait(false);
+                    var task = Task.Run(async () =>
                     {
-                        await ProcessItemAsync(item, token).ConfigureAwait(false);
-                    }
-                    catch (OperationCanceledException) when (ct.IsCancellationRequested)
-                    {
-                        // The user cancelled: let this one out so the loop unwinds and the
-                        // outer handler marks the remaining items Cancelled.
-                        throw;
-                    }
-                    catch (OperationCanceledException oce)
-                    {
-                        // Internal timeout or socket drop for this item alone - do not abort the queue!
-                        AppLog.Warn($"Queue item '{item.App.Name}' timed out or was cancelled internally: {oce.Message}");
-                        Fail(item, Loc.Get("L.Error.Timeout") ?? Loc.Get("L.Error.DownloadFailed"));
-                    }
-                    catch (Exception ex)
-                    {
-                        // Anything else belongs to this item alone.
-                        AppLog.Error($"Queue item '{item.App.Name}' failed outside the pipeline.", ex);
-                        Fail(item, Loc.Get("L.Error.Unknown"));
-                    }
+                        try
+                        {
+                            await ProcessItemAsync(item, ct).ConfigureAwait(false);
+                        }
+                        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                        {
+                            throw;
+                        }
+                        catch (OperationCanceledException oce)
+                        {
+                            AppLog.Warn($"Queue item '{item.App.Name}' timed out or was cancelled internally: {oce.Message}");
+                            Fail(item, Loc.Get("L.Error.Timeout") ?? Loc.Get("L.Error.DownloadFailed"));
+                        }
+                        catch (Exception ex)
+                        {
+                            AppLog.Error($"Queue item '{item.App.Name}' failed outside the pipeline.", ex);
+                            Fail(item, Loc.Get("L.Error.Unknown"));
+                        }
+                        finally
+                        {
+                            fifoGate.Release();
+                        }
+                    }, CancellationToken.None);
+                    launchedTasks.Add(task);
+
+                    // Brief pacing ensures each item enters StagingBudget/AfcLock in exact Johnson order.
+                    if (idx + 1 < pending.Count)
+                        await Task.Delay(25, ct).ConfigureAwait(false);
                 }
-            ).ConfigureAwait(false);
+                await Task.WhenAll(launchedTasks).ConfigureAwait(false);
+            }
+            else
+            {
+                await Parallel.ForEachAsync(
+                    pending,
+                    new ParallelOptions { MaxDegreeOfParallelism = workerConcurrency, CancellationToken = ct },
+                    async (item, token) =>
+                    {
+                        try
+                        {
+                            await ProcessItemAsync(item, token).ConfigureAwait(false);
+                        }
+                        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                        {
+                            // The user cancelled: let this one out so the loop unwinds and the
+                            // outer handler marks the remaining items Cancelled.
+                            throw;
+                        }
+                        catch (OperationCanceledException oce)
+                        {
+                            // Internal timeout or socket drop for this item alone - do not abort the queue!
+                            AppLog.Warn($"Queue item '{item.App.Name}' timed out or was cancelled internally: {oce.Message}");
+                            Fail(item, Loc.Get("L.Error.Timeout") ?? Loc.Get("L.Error.DownloadFailed"));
+                        }
+                        catch (Exception ex)
+                        {
+                            // Anything else belongs to this item alone.
+                            AppLog.Error($"Queue item '{item.App.Name}' failed outside the pipeline.", ex);
+                            Fail(item, Loc.Get("L.Error.Unknown"));
+                        }
+                    }
+                ).ConfigureAwait(false);
+            }
 
             // In fast install mode, batch-verify installed bundles via native instproxy_lookup
             // and retry any silently dropped bundle once, then release cached AFC sessions.
@@ -310,6 +382,7 @@ public sealed class QueueService
             foreach (var udid in udids)
                 _install.ReleaseAfcSession(udid);
 
+            _batchStopwatch.Stop();
             IsRunning = false;
             _cts?.Dispose();
             _cts = null;
@@ -317,9 +390,15 @@ public sealed class QueueService
         }
     }
 
-    private async Task VerifyAndRetryFastBatchAsync(List<QueueItem> batchItems, CancellationToken ct)
-    {
-        var byDevice = batchItems
+    /// <summary>
+    /// Filters queue items eligible for post-batch native <c>instproxy_lookup</c> verification.
+    /// Direct IPA installs are always eligible regardless of <paramref name="installMode"/>,
+    /// and single-app batches are verified too.
+    /// </summary>
+    internal static List<IGrouping<string, QueueItem>> GroupItemsForFastVerification(
+        IEnumerable<QueueItem> batchItems,
+        InstallMode installMode) =>
+        batchItems
             .Where(i =>
                 i.Stage == QueueStage.Done &&
                 !string.IsNullOrWhiteSpace(i.TargetDevice?.Udid) &&
@@ -327,9 +406,13 @@ public sealed class QueueService
                 i.App.BundleId!.Contains('.') &&
                 !string.IsNullOrWhiteSpace(i.App.LocalIpaPath) &&
                 File.Exists(i.App.LocalIpaPath) &&
-                _settings.InstallMode != InstallMode.DownloadOnly)
+                (i.IsDirectIpaInstall || installMode != InstallMode.DownloadOnly))
             .GroupBy(i => i.TargetDevice!.Udid, StringComparer.OrdinalIgnoreCase)
-            .Where(g => g.Count() >= 2);
+            .ToList();
+
+    private async Task VerifyAndRetryFastBatchAsync(List<QueueItem> batchItems, CancellationToken ct)
+    {
+        var byDevice = GroupItemsForFastVerification(batchItems, _settings.InstallMode);
 
         foreach (var group in byDevice)
         {

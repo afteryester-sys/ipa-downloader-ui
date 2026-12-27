@@ -65,40 +65,64 @@
                             </Border>
                         </StackPanel>
 
-                        <Border x:Name="CounterBadge" Grid.Column="1"
-                                Visibility="{Binding HasCounter, Converter={StaticResource BoolToVis}}"
-                                Background="{DynamicResource Brush.AccentSoft}"
-                                CornerRadius="10"
-                                Padding="10,4"
-                                VerticalAlignment="Center"
-                                RenderTransformOrigin="0.5,0.5"
-                                ClipToBounds="True">
-                            <Border.RenderTransform>
-                                <ScaleTransform x:Name="CounterBadgeScale" ScaleX="1" ScaleY="1" />
-                            </Border.RenderTransform>
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <TextBlock x:Name="CounterDoneText"
-                                           Text="{Binding DoneCount}"
-                                           Foreground="{DynamicResource Brush.Accent}"
-                                           FontSize="12.5"
-                                           FontWeight="Bold"
-                                           RenderTransformOrigin="0.5,0.5">
-                                    <TextBlock.RenderTransform>
-                                        <TranslateTransform x:Name="CounterDoneSlide" Y="0" />
-                                    </TextBlock.RenderTransform>
-                                </TextBlock>
-                                <TextBlock Text=" / "
-                                           Foreground="{DynamicResource Brush.TextMuted}"
-                                           FontSize="12"
-                                           FontWeight="SemiBold"
-                                           VerticalAlignment="Center" />
-                                <TextBlock Text="{Binding TotalCount}"
-                                           Foreground="{DynamicResource Brush.TextMuted}"
-                                           FontSize="12.5"
-                                           FontWeight="SemiBold"
-                                           VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Border>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <!-- Total batch elapsed timer pill (shown ONLY for "Install IPA from file" batches) -->
+                            <Border Visibility="{Binding ShowBatchTimer, Converter={StaticResource BoolToVis}}"
+                                    Background="{DynamicResource Brush.SurfaceHover}"
+                                    BorderBrush="{DynamicResource Brush.Border}"
+                                    BorderThickness="1"
+                                    CornerRadius="10"
+                                    Padding="9,4"
+                                    Margin="0,0,8,0"
+                                    VerticalAlignment="Center"
+                                    ToolTip="{DynamicResource L.Queue.BatchTimerTooltip}">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="&#xE916;" FontFamily="Segoe MDL2 Assets" FontSize="11.5"
+                                               Foreground="{DynamicResource Brush.TextMuted}"
+                                               VerticalAlignment="Center" Margin="0,0,5,0" />
+                                    <TextBlock Text="{Binding BatchElapsedText}"
+                                               Foreground="{DynamicResource Brush.TextMuted}"
+                                               FontSize="12"
+                                               FontWeight="SemiBold"
+                                               VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border x:Name="CounterBadge"
+                                    Visibility="{Binding HasCounter, Converter={StaticResource BoolToVis}}"
+                                    Background="{DynamicResource Brush.AccentSoft}"
+                                    CornerRadius="10"
+                                    Padding="10,4"
+                                    VerticalAlignment="Center"
+                                    RenderTransformOrigin="0.5,0.5"
+                                    ClipToBounds="True">
+                                <Border.RenderTransform>
+                                    <ScaleTransform x:Name="CounterBadgeScale" ScaleX="1" ScaleY="1" />
+                                </Border.RenderTransform>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock x:Name="CounterDoneText"
+                                               Text="{Binding DoneCount}"
+                                               Foreground="{DynamicResource Brush.Accent}"
+                                               FontSize="12.5"
+                                               FontWeight="Bold"
+                                               RenderTransformOrigin="0.5,0.5">
+                                        <TextBlock.RenderTransform>
+                                            <TranslateTransform x:Name="CounterDoneSlide" Y="0" />
+                                        </TextBlock.RenderTransform>
+                                    </TextBlock>
+                                    <TextBlock Text=" / "
+                                               Foreground="{DynamicResource Brush.TextMuted}"
+                                               FontSize="12"
+                                               FontWeight="SemiBold"
+                                               VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding TotalCount}"
+                                               Foreground="{DynamicResource Brush.TextMuted}"
+                                               FontSize="12.5"
+                                               FontWeight="SemiBold"
+                                               VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
                     </Grid>
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
@@ -170,7 +194,7 @@
                                             </Border.Background>
                                         </Border>
                                         <!-- Success check overlay -->
-                                        <Border CornerRadius="10" Background="#CC30D158"
+                                        <Border CornerRadius="10" Background="{DynamicResource Brush.SuccessOverlay}"
                                                 Visibility="{Binding IsDone, Converter={StaticResource BoolToVis}}">
                                             <Path Data="M12,23 L19,30 L32,15" Stroke="White" StrokeThickness="3.5"
                                                   StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
