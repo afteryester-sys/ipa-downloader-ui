@@ -278,43 +278,55 @@ public sealed class QueueService
                 // concurrent semaphore contention cannot scramble the optimal upload/install sequence.
                 using var fifoGate = new SemaphoreSlim(workerConcurrency, workerConcurrency);
                 var launchedTasks = new List<Task>(pending.Count);
-                for (int idx = 0; idx < pending.Count; idx++)
+                try
                 {
-                    ct.ThrowIfCancellationRequested();
-                    var item = pending[idx];
-                    await fifoGate.WaitAsync(ct).ConfigureAwait(false);
-                    var task = Task.Run(async () =>
+                    for (int idx = 0; idx < pending.Count; idx++)
                     {
-                        try
+                        ct.ThrowIfCancellationRequested();
+                        var item = pending[idx];
+                        await fifoGate.WaitAsync(ct).ConfigureAwait(false);
+                        var task = Task.Run(async () =>
                         {
-                            await ProcessItemAsync(item, ct).ConfigureAwait(false);
-                        }
-                        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-                        {
-                            throw;
-                        }
-                        catch (OperationCanceledException oce)
-                        {
-                            AppLog.Warn($"Queue item '{item.App.Name}' timed out or was cancelled internally: {oce.Message}");
-                            Fail(item, Loc.Get("L.Error.Timeout") ?? Loc.Get("L.Error.DownloadFailed"));
-                        }
-                        catch (Exception ex)
-                        {
-                            AppLog.Error($"Queue item '{item.App.Name}' failed outside the pipeline.", ex);
-                            Fail(item, Loc.Get("L.Error.Unknown"));
-                        }
-                        finally
-                        {
-                            fifoGate.Release();
-                        }
-                    }, CancellationToken.None);
-                    launchedTasks.Add(task);
+                            try
+                            {
+                                await ProcessItemAsync(item, ct).ConfigureAwait(false);
+                            }
+                            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                            {
+                                throw;
+                            }
+                            catch (OperationCanceledException oce)
+                            {
+                                AppLog.Warn($"Queue item '{item.App.Name}' timed out or was cancelled internally: {oce.Message}");
+                                Fail(item, Loc.Get("L.Error.Timeout") ?? Loc.Get("L.Error.DownloadFailed"));
+                            }
+                            catch (Exception ex)
+                            {
+                                AppLog.Error($"Queue item '{item.App.Name}' failed outside the pipeline.", ex);
+                                Fail(item, Loc.Get("L.Error.Unknown"));
+                            }
+                            finally
+                            {
+                                fifoGate.Release();
+                            }
+                        }, CancellationToken.None);
+                        launchedTasks.Add(task);
 
-                    // Brief pacing ensures each item enters StagingBudget/AfcLock in exact Johnson order.
-                    if (idx + 1 < pending.Count)
-                        await Task.Delay(25, ct).ConfigureAwait(false);
+                        // Brief pacing ensures each item enters StagingBudget/AfcLock in exact Johnson order.
+                        if (idx + 1 < pending.Count)
+                            await Task.Delay(25, ct).ConfigureAwait(false);
+                    }
                 }
-                await Task.WhenAll(launchedTasks).ConfigureAwait(false);
+                finally
+                {
+                    // Always await already-launched tasks before disposing fifoGate or exiting RunAsync
+                    // (which stops _batchStopwatch, disposes _cts, and releases cached AFC sessions).
+                    if (launchedTasks.Count > 0)
+                    {
+                        try { await Task.WhenAll(launchedTasks).ConfigureAwait(false); }
+                        catch (OperationCanceledException) { }
+                    }
+                }
             }
             else
             {

@@ -245,6 +245,7 @@ public sealed partial class PhotosViewModel : ObservableObject, IPageAware
 
     // ── Resumable export state (pause / resume / disconnect recovery) ──
     private volatile bool _exportPauseRequested;
+    private volatile bool _disconnectPauseRequested;
     private DevicePhotoPendingDownloadState? _activeExportState;
     private Operation? _activeExportOperation;
     private readonly object _exportStateLock = new();
@@ -797,6 +798,7 @@ public sealed partial class PhotosViewModel : ObservableObject, IPageAware
             // If an export was running, request pause & persist state so reconnect offers immediate resume.
             if (IsTransferring && _activeExportState is not null)
             {
+                _disconnectPauseRequested = true;
                 _exportPauseRequested = true;
                 lock (_exportStateLock)
                 {
@@ -807,6 +809,14 @@ public sealed partial class PhotosViewModel : ObservableObject, IPageAware
                     }
                 }
                 _cts?.Cancel();
+            }
+            else if (IsTransferPaused && _activeExportState is not null)
+            {
+                // Transition from in-place paused bar to recovery-banner mode on reconnect.
+                IsTransferPaused = false;
+                var detail = Loc.Format("L.Photos.ExportPaused", _activeExportState.DoneCount, _activeExportState.TotalCount);
+                _activeExportOperation?.Finish(OperationState.Cancelled, detail);
+                _activeExportOperation = null;
             }
         });
     }
@@ -1687,10 +1697,21 @@ public sealed partial class PhotosViewModel : ObservableObject, IPageAware
         if (_device is null || IsTransferring) return;
 
         _exportPauseRequested = false;
+        _disconnectPauseRequested = false;
         IsTransferPaused = false;
         HasPendingRecovery = false;
         state.IsPaused = false;
         lock (_exportStateLock) _activeExportState = state;
+
+        // Close out any previous paused Operation entry before starting a fresh one
+        // so pause -> resume cycles never leave stale paused entries in the Operations circle.
+        if (_activeExportOperation is not null)
+        {
+            var prevOp = _activeExportOperation;
+            _activeExportOperation = null;
+            if (!prevOp.IsFinished)
+                prevOp.Finish(OperationState.Cancelled);
+        }
 
         _cts = new CancellationTokenSource();
         var cts = _cts;
@@ -1753,6 +1774,7 @@ public sealed partial class PhotosViewModel : ObservableObject, IPageAware
                 InitialCurrentFileOffset = state.CurrentFileOffset,
                 InitialCurrentFileTotalBytes = state.CurrentFileTotalBytes,
                 InitialCurrentFileTempPath = state.CurrentFileTempPath,
+                InitialCurrentFileDestPath = state.CurrentFileDestPath,
                 InitialExportedHeicPaths = state.ExportedHeicPaths,
                 PromptOnDuplicate = _settings.Current.PromptOnDuplicatePhoto,
                 OnConflict = ResolvePhotoConflictAsync,
@@ -1768,6 +1790,7 @@ public sealed partial class PhotosViewModel : ObservableObject, IPageAware
                         state.CurrentFileOffset = cp.CurrentFileOffset;
                         state.CurrentFileTotalBytes = cp.CurrentFileTotalBytes;
                         state.CurrentFileTempPath = cp.CurrentFileTempPath;
+                        state.CurrentFileDestPath = cp.CurrentFileDestPath;
                         state.IsPaused = cp.IsPaused;
                         state.ExportedHeicPaths = cp.ExportedHeicPaths.ToList();
                         _stateStore?.Save(state);
@@ -1785,10 +1808,27 @@ public sealed partial class PhotosViewModel : ObservableObject, IPageAware
 
             if (result.IsPaused)
             {
+                lock (_exportStateLock)
+                {
+                    state.IsPaused = true;
+                    _stateStore?.Save(state);
+                }
+
+                var interruptedByTransport = !_exportPauseRequested || _disconnectPauseRequested;
+                if (interruptedByTransport)
+                {
+                    IsTransferPaused = false;
+                    StatusText = !string.IsNullOrWhiteSpace(result.LastError)
+                        ? Loc.Format("L.Photos.TransferFailed", result.LastError)
+                        : Loc.Format("L.Photos.ExportPaused", result.DoneCount, result.TotalCount);
+                    operation.Finish(OperationState.Failed, StatusText);
+                    _activeExportOperation = null;
+                    RefreshPendingRecoveryBanner();
+                    return;
+                }
+
                 pausedByUser = true;
                 IsTransferPaused = true;
-                state.IsPaused = true;
-                _stateStore?.Save(state);
                 StatusText = Loc.Format("L.Photos.ExportPaused", result.DoneCount, result.TotalCount);
                 operation.SetPaused(true);
                 operation.Detail = StatusText;
@@ -1824,17 +1864,27 @@ public sealed partial class PhotosViewModel : ObservableObject, IPageAware
         {
             if (_exportPauseRequested)
             {
-                pausedByUser = true;
-                IsTransferPaused = true;
                 lock (_exportStateLock)
                 {
                     state.IsPaused = true;
                     _stateStore?.Save(state);
                 }
+
                 StatusText = Loc.Format("L.Photos.ExportPaused", state.DoneCount, state.TotalCount);
-                operation.SetPaused(true);
-                operation.Detail = StatusText;
-                RefreshPendingRecoveryBanner();
+                if (_disconnectPauseRequested)
+                {
+                    IsTransferPaused = false;
+                    operation.Finish(OperationState.Cancelled, StatusText);
+                    _activeExportOperation = null;
+                    RefreshPendingRecoveryBanner();
+                }
+                else
+                {
+                    pausedByUser = true;
+                    IsTransferPaused = true;
+                    operation.SetPaused(true);
+                    operation.Detail = StatusText;
+                }
             }
             else
             {
@@ -1850,15 +1900,16 @@ public sealed partial class PhotosViewModel : ObservableObject, IPageAware
         }
         catch (Exception ex)
         {
-            // Preserve persisted state on unexpected errors (e.g. cable yank) so user can resume!
-            pausedByUser = true;
+            // Preserve persisted state on unexpected errors (e.g. cable yank) so user can resume via banner!
             lock (_exportStateLock)
             {
                 state.IsPaused = true;
                 _stateStore?.Save(state);
             }
+            IsTransferPaused = false;
             StatusText = Loc.Format("L.Photos.TransferFailed", ex.Message);
             operation.Finish(OperationState.Failed, ex.Message);
+            _activeExportOperation = null;
             RefreshPendingRecoveryBanner();
         }
         finally
@@ -1903,13 +1954,25 @@ public sealed partial class PhotosViewModel : ObservableObject, IPageAware
             ? _videoTranscoder?.LocateFfmpeg()
             : null;
 
+        byte[]? existingVideoThumb = null;
+        if (!string.IsNullOrWhiteSpace(ffmpegPath) && MediaConverterService.IsVideo(request.ExistingLocalPath) && File.Exists(request.ExistingLocalPath))
+        {
+            try
+            {
+                existingVideoThumb = await Task.Run(
+                    () => Views.PhotoConflictDialog.TryExtractVideoFrame(ffmpegPath, request.ExistingLocalPath))
+                    .ConfigureAwait(false);
+            }
+            catch { }
+        }
+
         var app = System.Windows.Application.Current;
         if (app is null)
             return new PhotoConflictResponse(PhotoConflictAction.KeepBoth);
 
         return await app.Dispatcher.InvokeAsync(() =>
         {
-            var dialog = new Views.PhotoConflictDialog(request, incomingThumb, ffmpegPath)
+            var dialog = new Views.PhotoConflictDialog(request, incomingThumb, ffmpegPath: null, existingVideoThumb)
             {
                 Owner = app.MainWindow,
             };
@@ -1932,6 +1995,15 @@ public sealed partial class PhotosViewModel : ObservableObject, IPageAware
     [RelayCommand(CanExecute = nameof(CanResumeTransfer))]
     private async Task ResumeTransfer()
     {
+        // If user clicked Resume in the Operations circle during the brief pause-drain window,
+        // cancel the pending pause instead of silently ignoring the click.
+        if (IsTransferring && _exportPauseRequested && !_disconnectPauseRequested)
+        {
+            _exportPauseRequested = false;
+            _activeExportOperation?.SetPaused(false);
+            StatusText = Loc.Get("L.Photos.Exporting");
+            return;
+        }
         if (!IsTransferPaused || _activeExportState is null || _device is null) return;
         var state = _activeExportState;
         await ExecuteResumableExportAsync(state);

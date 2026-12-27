@@ -125,7 +125,6 @@
                     Content="{DynamicResource L.Conflict.Skip}"
                     Style="{StaticResource Button.Ghost}"
                     MinWidth="110" Margin="0,0,8,0"
-                    IsCancel="True"
                     Click="OnSkip" />
             <Button x:Name="ReplaceButton"
                     Content="{DynamicResource L.Conflict.Replace}"

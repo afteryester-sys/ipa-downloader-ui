@@ -26,9 +26,18 @@ public partial class PhotoConflictDialog : Window
     public PhotoConflictDialog(
         PhotoConflictRequest request,
         byte[]? incomingThumbnailBytes,
-        string? ffmpegPath = null)
+        string? ffmpegPath = null,
+        byte[]? existingVideoThumbnailBytes = null)
     {
         InitializeComponent();
+        PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == System.Windows.Input.Key.Escape)
+            {
+                e.Handled = true;
+                DialogResult = false;
+            }
+        };
 
         var existingName = Path.GetFileName(request.ExistingLocalPath);
         SubtitleLine.Text = Loc.Format("L.PhotoConflict.Subtitle", request.TargetFileName);
@@ -41,7 +50,10 @@ public partial class PhotoConflictDialog : Window
             ? existingFi.LastWriteTime.ToString("d MMM yyyy, HH:mm", CultureInfo.CurrentCulture)
             : "—";
 
-        var existingBmp = TryLoadLocalPreview(request.ExistingLocalPath, request.Item.IsVideo, ffmpegPath, out var existingW, out var existingH);
+        int existingW = 0, existingH = 0;
+        var existingBmp = existingVideoThumbnailBytes is not null
+            ? TryDecodeBytes(existingVideoThumbnailBytes, out existingW, out existingH)
+            : TryLoadLocalPreview(request.ExistingLocalPath, request.Item.IsVideo, ffmpegPath, out existingW, out existingH);
         if (existingBmp is not null)
         {
             ExistingImage.Source = existingBmp;
@@ -182,7 +194,14 @@ public partial class PhotoConflictDialog : Window
         }
     }
 
-    private static byte[]? TryExtractVideoFrame(string ffmpegPath, string videoPath)
+    internal static byte[]? TryExtractVideoFrame(string ffmpegPath, string videoPath)
+    {
+        // Try 0.5s first to skip black lead-in frames; fall back to frame 0 for very short clips.
+        return TryExtractVideoFrameAt(ffmpegPath, videoPath, "0.5")
+            ?? TryExtractVideoFrameAt(ffmpegPath, videoPath, "0");
+    }
+
+    private static byte[]? TryExtractVideoFrameAt(string ffmpegPath, string videoPath, string seekSeconds)
     {
         var tempJpg = Path.Combine(Path.GetTempPath(), $"ipastudio_conflict_thumb_{Guid.NewGuid():N}.jpg");
         try
@@ -190,11 +209,12 @@ public partial class PhotoConflictDialog : Window
             var psi = new ProcessStartInfo
             {
                 FileName = ffmpegPath,
-                Arguments = $"-y -ss 0.5 -i \"{videoPath}\" -frames:v 1 -vf \"scale=360:-1\" -q:v 5 \"{tempJpg}\"",
+                Arguments = $"-y -loglevel error -ss {seekSeconds} -i \"{videoPath}\" -frames:v 1 -vf \"scale=360:-1\" -q:v 5 \"{tempJpg}\"",
                 CreateNoWindow = true,
                 UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
+                // Do not redirect stdout/stderr without draining them (avoids OS pipe buffer deadlocks).
+                RedirectStandardOutput = false,
+                RedirectStandardError = false,
             };
             using var proc = Process.Start(psi);
             if (proc is null) return null;

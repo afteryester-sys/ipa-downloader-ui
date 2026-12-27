@@ -488,16 +488,37 @@ public sealed partial class InstallService
 
     private SemaphoreSlim InstalldLock(string udid)
     {
+        var key = udid ?? "";
         lock (_modeLock)
         {
-            return _installdLocks.GetOrAdd(udid ?? "", key =>
-            {
-                if (!_fastInstallFormat)
-                    return new SemaphoreSlim(1, 1);
+            if (!_fastInstallFormat)
+                return _installdLocks.GetOrAdd(key, _ => new SemaphoreSlim(1, 1));
 
-                var cap = GetOrComputeFastInstalldCap(key);
-                return new SemaphoreSlim(cap, cap);
-            });
+            var now = Environment.TickCount64;
+            if (_installdLocks.TryGetValue(key, out var existing))
+            {
+                if (_installdCaps.TryGetValue(key, out var cached) && IsInstalldCapFresh(cached.TickMs, now))
+                    return existing;
+
+                // Only swap the semaphore when idle (no active installd holders).
+                if (cached.Cap > 0 && existing.CurrentCount == cached.Cap)
+                {
+                    var refreshedCap = GetOrComputeFastInstalldCap(key);
+                    if (refreshedCap == cached.Cap)
+                        return existing;
+
+                    var replaced = new SemaphoreSlim(refreshedCap, refreshedCap);
+                    _installdLocks[key] = replaced;
+                    return replaced;
+                }
+
+                return existing;
+            }
+
+            var cap = GetOrComputeFastInstalldCap(key);
+            var created = new SemaphoreSlim(cap, cap);
+            _installdLocks[key] = created;
+            return created;
         }
     }
 

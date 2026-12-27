@@ -29,6 +29,7 @@ public sealed class DevicePhotoPendingDownloadState
     public long CurrentFileOffset { get; set; }
     public long CurrentFileTotalBytes { get; set; }
     public string? CurrentFileTempPath { get; set; }
+    public string? CurrentFileDestPath { get; set; }
     public bool IsPaused { get; set; }
     public DateTimeOffset UpdatedAtUtc { get; set; } = DateTimeOffset.UtcNow;
     public List<PhotoItem> Queue { get; set; } = new();
@@ -45,6 +46,8 @@ public sealed class DevicePhotoPendingDownloadState
 public sealed class DevicePhotoDownloadStateStore
 {
     private readonly string _directory;
+
+    private static readonly object SaveGate = new();
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -103,16 +106,19 @@ public sealed class DevicePhotoDownloadStateStore
                 Directory.CreateDirectory(dir);
 
             var json = JsonSerializer.SerializeToUtf8Bytes(state, JsonOptions);
-            var temp = $"{filePath}.{Guid.NewGuid():N}.tmp";
-            try
+            lock (SaveGate)
             {
-                File.WriteAllBytes(temp, json);
-                File.Move(temp, filePath, overwrite: true);
-            }
-            catch
-            {
-                try { if (File.Exists(temp)) File.Delete(temp); } catch { /* best effort */ }
-                throw;
+                var temp = $"{filePath}.{Guid.NewGuid():N}.tmp";
+                try
+                {
+                    File.WriteAllBytes(temp, json);
+                    File.Move(temp, filePath, overwrite: true);
+                }
+                catch
+                {
+                    try { if (File.Exists(temp)) File.Delete(temp); } catch { /* best effort */ }
+                    throw;
+                }
             }
         }
         catch (Exception ex)

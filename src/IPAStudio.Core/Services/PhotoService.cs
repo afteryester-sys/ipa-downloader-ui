@@ -305,6 +305,21 @@ public sealed class PhotoService
         return offset;
     }
 
+    /// <summary>
+    /// Classifies AFC errors that indicate a disconnect, timeout, or transport drop where the
+    /// partial <c>.part</c> file and current queue index must be preserved for safe resume.
+    /// </summary>
+    internal static bool IsTransportAfcError(AfcError error) => error is
+        AfcError.MuxError or
+        AfcError.ServiceNotConnected or
+        AfcError.ServiceClientFailed or
+        AfcError.OpTimeout or
+        AfcError.IoError or
+        AfcError.OpInterrupted or
+        AfcError.EmptyResponse or
+        AfcError.IncompleteHeader or
+        AfcError.OpHeaderInvalid;
+
     /// <summary>Copies the selected items from the device to a local folder, with optional HEIC conversion.</summary>
     public async Task<int> ExportAsync(
         string udid,
@@ -368,7 +383,7 @@ public sealed class PhotoService
 
             PhotoConflictAction? applyToAllAction = null;
 
-            void EmitCheckpoint(int index, long fileOffset, long fileTotal, string? tempPath, bool paused)
+            void EmitCheckpoint(int index, long fileOffset, long fileTotal, string? tempPath, bool paused, string? destPath = null)
             {
                 options.OnCheckpoint?.Invoke(new PhotoExportCheckpoint(
                     CurrentIndex: index,
@@ -379,7 +394,8 @@ public sealed class PhotoService
                     CurrentFileTotalBytes: fileTotal,
                     CurrentFileTempPath: tempPath,
                     IsPaused: paused,
-                    ExportedHeicPaths: exportedHeicPaths.ToList()));
+                    ExportedHeicPaths: exportedHeicPaths.ToList(),
+                    CurrentFileDestPath: destPath));
             }
 
             bool CheckPauseRequested() => options.IsPauseRequested?.Invoke() == true;
@@ -399,9 +415,10 @@ public sealed class PhotoService
                     if (CheckPauseRequested())
                     {
                         var pausedTemp = i == startIndex ? options.InitialCurrentFileTempPath : null;
+                        var pausedDest = i == startIndex ? options.InitialCurrentFileDestPath : null;
                         var pausedOffset = i == startIndex ? options.InitialCurrentFileOffset : 0;
                         var pausedTotal = i == startIndex ? options.InitialCurrentFileTotalBytes : item.SizeBytes;
-                        EmitCheckpoint(i, pausedOffset, pausedTotal, pausedTemp, paused: true);
+                        EmitCheckpoint(i, pausedOffset, pausedTotal, pausedTemp, paused: true, destPath: pausedDest);
                         return new PhotoExportResult(done, skipped, failed, items.Count, IsPaused: true, LastError: lastError);
                     }
 
@@ -416,15 +433,21 @@ public sealed class PhotoService
                     // Resume state applies only to the exact item we stopped on.
                     var resumeOffset = 0L;
                     string? resumeTempPath = null;
+                    string? resumeDestPath = null;
                     if (i == startIndex && !string.IsNullOrWhiteSpace(options.InitialCurrentFileTempPath))
                     {
                         resumeTempPath = options.InitialCurrentFileTempPath;
                     }
+                    if (i == startIndex && !string.IsNullOrWhiteSpace(options.InitialCurrentFileDestPath))
+                    {
+                        resumeDestPath = options.InitialCurrentFileDestPath;
+                    }
 
-                    // Determine final destination path (checking conflict only when starting a fresh file,
-                    // or before moving the resumed temp file into place).
-                    string finalDestPath = desiredDestPath;
-                    if (resumeTempPath is null && File.Exists(desiredDestPath))
+                    // Determine final destination path (preserving any previously resolved KeepBoth/Replace
+                    // path across pause/resume so the user is never re-prompted for the same file).
+                    string finalDestPath = resumeDestPath ?? desiredDestPath;
+                    var conflictAlreadyResolved = resumeDestPath is not null;
+                    if (!conflictAlreadyResolved && resumeTempPath is null && File.Exists(desiredDestPath))
                     {
                         if (applyToAllAction is { } remembered)
                         {
@@ -494,6 +517,19 @@ public sealed class PhotoService
                     {
                         lastError = $"AFC open failed for '{item.FileName}' ({openErr})";
                         AppLog.Warn($"photos: {lastError}");
+                        if (IsTransportAfcError(openErr))
+                        {
+                            // Transport drop / cable yank: preserve partial file & exact index so reconnect resumes cleanly.
+                            var preservedTemp = i == startIndex && !string.IsNullOrWhiteSpace(options.InitialCurrentFileTempPath)
+                                ? options.InitialCurrentFileTempPath
+                                : (File.Exists(tempBasePath) ? tempBasePath : null);
+                            var preservedOffset = preservedTemp is not null && File.Exists(preservedTemp)
+                                ? new FileInfo(preservedTemp).Length
+                                : (i == startIndex ? options.InitialCurrentFileOffset : 0);
+                            var preservedTotal = remoteSize > 0 ? remoteSize : (i == startIndex ? options.InitialCurrentFileTotalBytes : 0);
+                            EmitCheckpoint(i, preservedOffset, preservedTotal, preservedTemp, paused: true, destPath: finalDestPath);
+                            return new PhotoExportResult(done, skipped, failed, items.Count, IsPaused: true, LastError: lastError);
+                        }
                         failed++;
                         EmitCheckpoint(i + 1, 0, 0, null, paused: false);
                         continue;
@@ -582,7 +618,7 @@ public sealed class PhotoService
                                         {
                                             output.Flush();
                                             lastCheckpointBytes = totalWritten;
-                                            EmitCheckpoint(i, totalWritten, remoteSize, tempBasePath, paused: false);
+                                            EmitCheckpoint(i, totalWritten, remoteSize, tempBasePath, paused: false, destPath: finalDestPath);
                                         }
                                     }
                                 }
@@ -590,7 +626,7 @@ public sealed class PhotoService
 
                                 if (filePaused)
                                 {
-                                    EmitCheckpoint(i, totalWritten, remoteSize, tempBasePath, paused: true);
+                                    EmitCheckpoint(i, totalWritten, remoteSize, tempBasePath, paused: true, destPath: finalDestPath);
                                     return new PhotoExportResult(done, skipped, failed, items.Count, IsPaused: true, LastError: lastError);
                                 }
 
@@ -618,7 +654,7 @@ public sealed class PhotoService
                     {
                         // Leave .part file intact and persist offset so reconnect/reopen can resume cleanly.
                         var safeOffset = File.Exists(tempBasePath) ? new FileInfo(tempBasePath).Length : totalWritten;
-                        EmitCheckpoint(i, safeOffset, remoteSize, tempBasePath, paused: true);
+                        EmitCheckpoint(i, safeOffset, remoteSize, tempBasePath, paused: true, destPath: finalDestPath);
                         throw;
                     }
                     finally
@@ -628,15 +664,22 @@ public sealed class PhotoService
 
                     if (!fileComplete)
                     {
+                        if (IsTransportAfcError(lastReadErr))
+                        {
+                            // Connection dropped / timed out mid-file: preserve .part file and checkpoint
+                            // at this exact index so reconnect resumes instead of wiping the whole queue.
+                            var safeOffset = File.Exists(tempBasePath) ? new FileInfo(tempBasePath).Length : totalWritten;
+                            EmitCheckpoint(i, safeOffset, remoteSize, tempBasePath, paused: true, destPath: finalDestPath);
+                            return new PhotoExportResult(done, skipped, failed, items.Count, IsPaused: true, LastError: lastError);
+                        }
                         failed++;
-                        // Keep partial file on disk? Clean up invalid part on hard non-cancel failure so retries start clean.
                         TryDeleteFile(tempBasePath);
                         EmitCheckpoint(i + 1, 0, 0, null, paused: false);
                         continue;
                     }
 
-                    // If we resumed a temp file and finalDestPath already exists, check conflict now.
-                    if (resumeTempPath is not null && File.Exists(finalDestPath))
+                    // If we resumed a temp file without a previously saved finalDestPath and it already exists, check conflict now.
+                    if (!conflictAlreadyResolved && resumeTempPath is not null && File.Exists(finalDestPath))
                     {
                         if (applyToAllAction is { } remembered)
                         {
@@ -680,6 +723,7 @@ public sealed class PhotoService
                     // Finalize the file on disk (converting HEIC -> JPEG via disk temp file if requested).
                     try
                     {
+                        var writtenPath = finalDestPath;
                         if (convertDuring)
                         {
                             var convertedOk = MediaConverterService.ConvertImageToJpeg(
@@ -693,6 +737,7 @@ public sealed class PhotoService
                                 // Fallback: keep original HEIC if conversion fails.
                                 var fallbackHeic = MakeUniquePath(Path.Combine(destinationFolder, item.FileName));
                                 File.Move(tempBasePath, fallbackHeic, overwrite: true);
+                                writtenPath = fallbackHeic;
                                 AppLog.Warn($"photos: HEIC conversion failed for '{item.FileName}', saved original as '{Path.GetFileName(fallbackHeic)}'");
                             }
                         }
@@ -705,7 +750,7 @@ public sealed class PhotoService
 
                         if (remoteInfo.Modified is { } modUtc)
                         {
-                            try { File.SetLastWriteTimeUtc(finalDestPath, modUtc.UtcDateTime); } catch { /* best effort */ }
+                            try { File.SetLastWriteTimeUtc(writtenPath, modUtc.UtcDateTime); } catch { /* best effort */ }
                         }
 
                         done++;
@@ -2036,7 +2081,8 @@ public sealed record PhotoExportCheckpoint(
     long CurrentFileTotalBytes,
     string? CurrentFileTempPath,
     bool IsPaused,
-    IReadOnlyList<string> ExportedHeicPaths);
+    IReadOnlyList<string> ExportedHeicPaths,
+    string? CurrentFileDestPath = null);
 
 /// <summary>Configuration for a resumable, conflict-aware device photo export.</summary>
 public sealed class PhotoExportOptions
@@ -2053,6 +2099,7 @@ public sealed class PhotoExportOptions
     public long InitialCurrentFileOffset { get; init; }
     public long InitialCurrentFileTotalBytes { get; init; }
     public string? InitialCurrentFileTempPath { get; init; }
+    public string? InitialCurrentFileDestPath { get; init; }
     public IReadOnlyList<string>? InitialExportedHeicPaths { get; init; }
 
     public bool PromptOnDuplicate { get; init; }

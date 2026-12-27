@@ -1164,6 +1164,7 @@
 
                                 <!-- Pause / Resume Service button -->
                                 <Button Grid.Column="0" Height="26" Padding="6,0" FontSize="10.5"
+                                        ToolTipService.ShowOnDisabled="True"
                                         ToolTip="{Binding ServicePauseResumeToolTip}">
                                     <Button.Style>
                                         <Style TargetType="Button" BasedOn="{StaticResource Button.Secondary}">

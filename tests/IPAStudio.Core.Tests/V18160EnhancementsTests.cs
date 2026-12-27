@@ -17,6 +17,8 @@ public static class V18160EnhancementsTests
         TestQueueVerificationIncludesDirectAndSingleApps();
         TestConvertPostExportFilesScopedOnly();
         TestFirmwareLogEntryErrorIncludesStopIcon();
+        TestPhotoServiceIsTransportAfcError();
+        TestPhotoExportCheckpointPreservesDestPath();
         Console.WriteLine("All V18160EnhancementsTests passed.");
     }
 
@@ -55,6 +57,7 @@ public static class V18160EnhancementsTests
                 CurrentFileOffset = 524288,
                 CurrentFileTotalBytes = 2097152,
                 CurrentFileTempPath = Path.Combine(dir, "export", "IMG_0002.HEIC.part"),
+                CurrentFileDestPath = Path.Combine(dir, "export", "IMG_0002 (1).jpg"),
                 IsPaused = true,
                 Queue =
                 [
@@ -72,6 +75,7 @@ public static class V18160EnhancementsTests
             Assert(loaded.CurrentIndex == 1, "CurrentIndex mismatch.");
             Assert(loaded.CurrentFileOffset == 524288, "CurrentFileOffset mismatch.");
             Assert(loaded.CurrentFileTotalBytes == 2097152, "CurrentFileTotalBytes mismatch.");
+            Assert(loaded.CurrentFileDestPath == state.CurrentFileDestPath, "CurrentFileDestPath should round-trip.");
             Assert(loaded.IsPaused, "IsPaused should be preserved.");
             Assert(loaded.RemainingCount == 2, "RemainingCount should be 2.");
             Assert(loaded.Queue.Count == 3, "Queue count should be 3.");
@@ -303,5 +307,44 @@ public static class V18160EnhancementsTests
 
         var infoEntry = new FirmwareLogEntry { Icon = "🔄", Message = "Checked", Category = "All" };
         Assert(!infoEntry.IsError, "🔄 entry must not be classified as error.");
+    }
+
+    private static void TestPhotoServiceIsTransportAfcError()
+    {
+        // Disconnect / transport errors MUST preserve .part files & pause at current index.
+        Assert(PhotoService.IsTransportAfcError(iMobileDevice.Afc.AfcError.MuxError), "MuxError must be transport error.");
+        Assert(PhotoService.IsTransportAfcError(iMobileDevice.Afc.AfcError.ServiceNotConnected), "ServiceNotConnected must be transport error.");
+        Assert(PhotoService.IsTransportAfcError(iMobileDevice.Afc.AfcError.ServiceClientFailed), "ServiceClientFailed must be transport error.");
+        Assert(PhotoService.IsTransportAfcError(iMobileDevice.Afc.AfcError.OpTimeout), "OpTimeout must be transport error.");
+        Assert(PhotoService.IsTransportAfcError(iMobileDevice.Afc.AfcError.IoError), "IoError must be transport error.");
+        Assert(PhotoService.IsTransportAfcError(iMobileDevice.Afc.AfcError.OpInterrupted), "OpInterrupted must be transport error.");
+        Assert(PhotoService.IsTransportAfcError(iMobileDevice.Afc.AfcError.EmptyResponse), "EmptyResponse must be transport error.");
+        Assert(PhotoService.IsTransportAfcError(iMobileDevice.Afc.AfcError.IncompleteHeader), "IncompleteHeader must be transport error.");
+        Assert(PhotoService.IsTransportAfcError(iMobileDevice.Afc.AfcError.OpHeaderInvalid), "OpHeaderInvalid must be transport error.");
+
+        // Permanent per-file errors MUST NOT pause the entire queue.
+        Assert(!PhotoService.IsTransportAfcError(iMobileDevice.Afc.AfcError.Success), "Success must not be transport error.");
+        Assert(!PhotoService.IsTransportAfcError(iMobileDevice.Afc.AfcError.ObjectNotFound), "ObjectNotFound must not be transport error.");
+        Assert(!PhotoService.IsTransportAfcError(iMobileDevice.Afc.AfcError.PermDenied), "PermDenied must not be transport error.");
+        Assert(!PhotoService.IsTransportAfcError(iMobileDevice.Afc.AfcError.ObjectIsDir), "ObjectIsDir must not be transport error.");
+        Assert(!PhotoService.IsTransportAfcError(iMobileDevice.Afc.AfcError.InvalidArg), "InvalidArg must not be transport error.");
+        Assert(!PhotoService.IsTransportAfcError(iMobileDevice.Afc.AfcError.NoSpaceLeft), "NoSpaceLeft must not be transport error.");
+    }
+
+    private static void TestPhotoExportCheckpointPreservesDestPath()
+    {
+        var cp = new PhotoExportCheckpoint(
+            CurrentIndex: 2,
+            DoneCount: 2,
+            SkippedCount: 0,
+            FailedCount: 0,
+            CurrentFileOffset: 4096,
+            CurrentFileTotalBytes: 8192,
+            CurrentFileTempPath: @"C:\tmp\IMG_0003 (1).jpg.part",
+            IsPaused: true,
+            ExportedHeicPaths: [],
+            CurrentFileDestPath: @"C:\tmp\IMG_0003 (1).jpg");
+        Assert(cp.CurrentFileDestPath == @"C:\tmp\IMG_0003 (1).jpg", "Checkpoint must preserve chosen destination path.");
+        Assert(cp.IsPaused, "Checkpoint IsPaused must be true.");
     }
 }

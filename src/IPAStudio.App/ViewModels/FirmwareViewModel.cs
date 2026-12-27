@@ -1987,7 +1987,17 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
 
     public void ProcessNextQueuedJob()
     {
-        if (IsServicePaused) return;
+        if (IsServicePaused)
+        {
+            // Keep Single Download strictly independent: allow queued single downloads even when
+            // the global service is paused (e.g. outside schedule window), without unpausing it.
+            var nextSingleWhenPaused = Jobs.FirstOrDefault(j => j.IsSingleDownload && !j.IsUserPaused && !j.IsStopped && j.State == FirmwareJobState.Queued);
+            if (nextSingleWhenPaused is not null && (!IsSequentialDownload || !Jobs.Any(j => j.IsNetworkDownloading)))
+            {
+                _ = RunJobAsync(nextSingleWhenPaused);
+            }
+            return;
+        }
         if (IsBlockedBySchedule())
         {
             var scheduledText = string.Format(Loc.Get("L.Firmware.Job.Scheduled"), ScheduleStartHour, ScheduleEndHour);
@@ -2488,9 +2498,10 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
 
         AddActivityLog("⬇️", string.Format(Loc.Get("L.Firmware.Log.DownloadStarted"), job.Title));
 
+        var completing = false;
         var reporter = new Progress<FirmwareDownloadProgress>(p =>
         {
-            if (job.State != FirmwareJobState.Running) return;
+            if (completing || job.State != FirmwareJobState.Running) return;
             job.Downloaded = p.Downloaded;
             job.Total = p.Total;
             job.BytesPerSecond = p.BytesPerSecond;
@@ -2611,6 +2622,8 @@ public sealed partial class FirmwareViewModel : ObservableObject, IPageAware
 
             // Persist completion metadata & activity log BEFORE transitioning State to Done,
             // because State=Done synchronously triggers RecomputeAggregate() / SavePersistedJobs().
+            // Block any late queued IProgress<T> callbacks from overwriting final bytes/status.
+            completing = true;
             if (job.ExpectedTotal > 0)
                 job.Downloaded = job.ExpectedTotal;
             else if (job.Total > 0)

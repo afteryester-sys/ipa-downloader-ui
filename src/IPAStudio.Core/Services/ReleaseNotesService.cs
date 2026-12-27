@@ -56,6 +56,28 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.161",
+                    date: "28.12.2026",
+                    title: "Исправления по итогам повторного аудита фото, установки и прошивок",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "ФОТО",
+                            "Сохранение докачки при обрыве кабеля и защита конфликтов при паузе",
+                            "При транспортных ошибках AFC (отключение USB) экспорт ставится на паузу с сохранением .part и чекпойнта на текущем файле вместо сброса очереди. Выбранный путь конфликта (CurrentFileDestPath) сохраняется между паузами, исправлены обновление даты у fallback HEIC, утечка карточек операций, баннер восстановления после обрыва, deadlock FFmpeg при превью видео и клавиша Esc в диалоге конфликта."),
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "УСТАНОВКА",
+                            "Безопасная отмена очереди и обновление кэша _installdCaps",
+                            "QueueService.RunAsync теперь дожидается запущенных задач перед освобождением семафора, таймера и AFC-сессий при отмене. InstallService обновляет семафор _installdLocks в простое после истечения TTL _installdCaps."),
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "ПРОШИВКИ",
+                            "Подсказка на отключённой кнопке, Single Download и защита прогресса Done",
+                            "Добавлен ToolTipService.ShowOnDisabled на кнопку паузы/возобновления вне окна расписания. Одиночные загрузки (Single Download) теперь запускаются из очереди даже при глобальной паузе без её снятия, а поздние колбэки IProgress не перетирают финальный статус Done."),
+                    }),
+                new ReleaseNote(
                     version: "1.8.160",
                     date: "27.12.2026",
                     title: "Докачка фото с телефона, сравнение дубликатов, фиксы FastInstall и аудит «Прошивок»",
@@ -2080,6 +2102,28 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.161",
+                date: "12/28/2026",
+                title: "Follow-up audit fixes for Photos resume, FastInstall, and Firmware",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "PHOTOS",
+                        "Preserve .part on USB disconnect & persist conflict target path",
+                        "AFC transport errors now pause at the current file keeping .part and checkpoint state intact instead of draining the queue. Persisted CurrentFileDestPath across pause/resume, fixed fallback HEIC timestamps, eliminated leaked paused Operation cards, fixed post-disconnect recovery banner visibility, removed FFmpeg pipe deadlock/UI-thread stall in conflict previews, and aligned Esc with Keep Both."),
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "INSTALL",
+                        "Graceful queue cancel & idle _installdCaps semaphore refresh",
+                        "QueueService.RunAsync now awaits launched tasks before disposing fifoGate, stopwatch, cancellation tokens, or AFC sessions on cancel. InstallService refreshes cached _installdLocks semaphores when idle after the _installdCaps TTL expires."),
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "FIRMWARE",
+                        "Disabled Resume tooltip, Single Download independence & Done progress guard",
+                        "Enabled ToolTipService.ShowOnDisabled on the Pause/Resume service button outside schedule windows, allowed queued Single Downloads to run while globally paused without unpausing, and added a completing guard so late IProgress callbacks cannot overwrite Done state."),
+                }),
             new ReleaseNote(
                 version: "1.8.160",
                 date: "12/27/2026",
