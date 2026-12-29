@@ -1005,11 +1005,15 @@ public sealed partial class DirectDownloadViewModel : ObservableObject, IPageAwa
 
             if (result.Success && result.IpaPath is not null)
             {
+                var effectiveAppStoreId = item.App.AppStoreId > 0
+                    ? item.App.AppStoreId
+                    : (result.ResolvedAppStoreId ?? 0);
+
                 // Auto-enrich catalog and icons directly from the downloaded IPA archive
                 AppEntry? enriched = null;
                 try
                 {
-                    enriched = await _catalog.EnrichFromIpaAsync(result.IpaPath, item.App.AppStoreId, item.Cts!.Token).ConfigureAwait(false);
+                    enriched = await _catalog.EnrichFromIpaAsync(result.IpaPath, effectiveAppStoreId, item.Cts!.Token).ConfigureAwait(false);
                 }
                 catch (Exception ex)
                 {
@@ -1045,7 +1049,7 @@ public sealed partial class DirectDownloadViewModel : ObservableObject, IPageAwa
                 });
 
                 item.App.License = LicenseState.Owned;
-                _settings.MarkOwned(item.App.AppStoreId);
+                _settings.MarkOwned(effectiveAppStoreId);
                 AppLog.Info($"Direct download queue item OK: '{item.Name}' -> {result.IpaPath}");
                 operation.Finish(OperationState.Done, Path.GetFileName(result.IpaPath));
 
@@ -1680,17 +1684,88 @@ public sealed partial class DirectDownloadViewModel : ObservableObject, IPageAwa
         _purchaseSearchDebounceTimer.Start();
     }
 
+    private System.Windows.Threading.DispatcherTimer? _purchasesElapsedTimer;
+    private Stopwatch? _purchasesLoadStopwatch;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(PurchasesLoadingText))]
+    [NotifyPropertyChangedFor(nameof(PurchasesLoadingTitle))]
+    [NotifyPropertyChangedFor(nameof(PurchasesLoadingHintText))]
     private bool _isLoadingPurchases;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(PurchasesLoadingText))]
+    [NotifyPropertyChangedFor(nameof(PurchasesLoadingTitle))]
+    [NotifyPropertyChangedFor(nameof(PurchasesLoadingHintText))]
     private bool _isLoadingAllHistory;
 
-    public string PurchasesLoadingText => IsLoadingAllHistory
-        ? Loc.Get("L.Direct.Purchases.LoadingAll")
-        : Loc.Get("L.Direct.Purchases.Loading");
+    [ObservableProperty]
+    private double _purchasesLoadProgress;
+
+    [ObservableProperty]
+    private bool _isPurchasesLoadIndeterminate = true;
+
+    [ObservableProperty]
+    private string _purchasesLoadDetail = "";
+
+    [ObservableProperty]
+    private string _purchasesLoadElapsedText = "";
+
+    [ObservableProperty]
+    private string _purchasesLoadFoundText = "";
+
+    [ObservableProperty]
+    private string _purchasesLoadPercentText = "";
+
+    public string PurchasesLoadingTitle => IsLoadingAllHistory
+        ? Loc.Get("L.Direct.Purchases.LoadingAllTitle")
+        : Loc.Get("L.Direct.Purchases.LoadingTitle");
+
+    public string PurchasesLoadingHintText => IsLoadingAllHistory
+        ? Loc.Get("L.Direct.Purchases.LoadingHint")
+        : Loc.Get("L.Direct.Purchases.LoadingWindowHint");
+
+    public string PurchasesLoadingText => !string.IsNullOrWhiteSpace(PurchasesLoadDetail)
+        ? PurchasesLoadDetail
+        : IsLoadingAllHistory
+            ? Loc.Get("L.Direct.Purchases.LoadingAll")
+            : Loc.Get("L.Direct.Purchases.Loading");
+
+    private void StartPurchasesElapsedTimer()
+    {
+        _purchasesLoadStopwatch = Stopwatch.StartNew();
+        PurchasesLoadElapsedText = Loc.Format("L.Direct.Purchases.LoadingElapsed", "0:00");
+        RunOnUi(() =>
+        {
+            _purchasesElapsedTimer ??= new System.Windows.Threading.DispatcherTimer
+            {
+                Interval = TimeSpan.FromSeconds(1),
+            };
+            _purchasesElapsedTimer.Tick -= OnPurchasesElapsedTick;
+            _purchasesElapsedTimer.Tick += OnPurchasesElapsedTick;
+            _purchasesElapsedTimer.Start();
+        });
+    }
+
+    private void StopPurchasesElapsedTimer()
+    {
+        _purchasesLoadStopwatch?.Stop();
+        RunOnUi(() => _purchasesElapsedTimer?.Stop());
+    }
+
+    private void OnPurchasesElapsedTick(object? sender, EventArgs e)
+    {
+        if (!IsLoadingPurchases || _purchasesLoadStopwatch is null)
+        {
+            _purchasesElapsedTimer?.Stop();
+            return;
+        }
+        var elapsed = _purchasesLoadStopwatch.Elapsed;
+        var formatted = elapsed.TotalHours >= 1
+            ? $"{(int)elapsed.TotalHours}:{elapsed.Minutes:D2}:{elapsed.Seconds:D2}"
+            : $"{(int)elapsed.TotalMinutes}:{elapsed.Seconds:D2}";
+        PurchasesLoadElapsedText = Loc.Format("L.Direct.Purchases.LoadingElapsed", formatted);
+    }
 
     [ObservableProperty]
     private string? _purchasesError;
@@ -1726,6 +1801,7 @@ public sealed partial class DirectDownloadViewModel : ObservableObject, IPageAwa
         if (!_auth.IsAuthenticated || !string.Equals(_purchasesLoadedForEmail, currentEmail, StringComparison.OrdinalIgnoreCase))
         {
             _purchasesCts?.Cancel();
+            StopPurchasesElapsedTimer();
             _purchasesLoadedForEmail = null;
             _allPurchasesIncludesHistory = false;
             _allPurchasedApps.Clear();
@@ -1826,8 +1902,13 @@ public sealed partial class DirectDownloadViewModel : ObservableObject, IPageAwa
     {
         _purchasesCts?.Cancel();
         _purchasesCts = null;
+        StopPurchasesElapsedTimer();
         IsLoadingPurchases = false;
         IsLoadingAllHistory = false;
+        PurchasesLoadProgress = 0;
+        PurchasesLoadFoundText = "";
+        PurchasesLoadPercentText = "";
+        PurchasesLoadDetail = "";
 
         if (PurchasesFilter == PurchaseTimeFilter.All && !_allPurchasesIncludesHistory)
         {
@@ -1959,11 +2040,45 @@ public sealed partial class DirectDownloadViewModel : ObservableObject, IPageAwa
 
         IsLoadingPurchases = true;
         IsLoadingAllHistory = includeAllHistory;
+        PurchasesLoadProgress = 0;
+        IsPurchasesLoadIndeterminate = !includeAllHistory;
+        PurchasesLoadDetail = includeAllHistory
+            ? Loc.Get("L.Direct.Purchases.LoadingAll")
+            : Loc.Get("L.Direct.Purchases.Loading");
+        PurchasesLoadFoundText = "";
+        PurchasesLoadPercentText = "";
         PurchasesError = null;
         HasNoPurchases = false;
+        StartPurchasesElapsedTimer();
 
         try
         {
+            var progress = new Progress<PurchaseLoadProgress>(p => RunOnUi(() =>
+            {
+                if (!ReferenceEquals(_purchasesCts, cts)) return;
+                if (p.IsAllHistory && p.TotalYears > 1)
+                {
+                    var pct = Math.Clamp((double)p.CompletedYears / p.TotalYears * 100.0, 0, 100);
+                    IsPurchasesLoadIndeterminate = false;
+                    PurchasesLoadProgress = pct;
+                    PurchasesLoadPercentText = $"{Math.Round(pct):0}%";
+                    if (p.CurrentYear is { } yr)
+                    {
+                        var shownIdx = Math.Min(p.CompletedYears + 1, p.TotalYears);
+                        PurchasesLoadDetail = Loc.Format("L.Direct.Purchases.LoadingYear", yr, shownIdx, p.TotalYears);
+                    }
+                }
+                else
+                {
+                    IsPurchasesLoadIndeterminate = true;
+                    PurchasesLoadPercentText = "";
+                }
+
+                PurchasesLoadFoundText = p.LoadedCount > 0
+                    ? Loc.Format("L.Direct.Purchases.LoadingFound", p.LoadedCount)
+                    : "";
+            }));
+
             PurchasesResult result;
             if (includeAllHistory && !forceRefresh
                 && _download.TryGetCachedFullPurchases(out var cachedApps, out _))
@@ -1972,7 +2087,7 @@ public sealed partial class DirectDownloadViewModel : ObservableObject, IPageAwa
             }
             else
             {
-                result = await _download.ListPurchasesAsync(includeAllHistory, ct).ConfigureAwait(false);
+                result = await _download.ListPurchasesAsync(includeAllHistory, ct, progress).ConfigureAwait(false);
             }
             if (ct.IsCancellationRequested) return;
 
@@ -2080,6 +2195,7 @@ public sealed partial class DirectDownloadViewModel : ObservableObject, IPageAwa
         {
             if (ReferenceEquals(_purchasesCts, cts))
             {
+                StopPurchasesElapsedTimer();
                 RunOnUi(() =>
                 {
                     if (!ReferenceEquals(_purchasesCts, cts)) return;

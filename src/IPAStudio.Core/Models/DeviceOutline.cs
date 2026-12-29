@@ -54,6 +54,24 @@ public static class DeviceOutlines
     /// <summary>Geometry for the shape a device draws as.</summary>
     public static DeviceOutlineGeometry For(DeviceSilhouette s)
     {
+        if (s.Front is DeviceFront.Foldable)
+        {
+            // Book-style foldable (iPhone Duo): sized to sit cleanly inside the 64x88 box
+            // with a subtle vertical center hinge crease and outer Dynamic Island pill on the
+            // right pane so it is immediately distinguishable from a slab iPhone or an iPad.
+            const double fw = 56;
+            const double fh = 42;
+            const double fx = (BoxWidth - fw) / 2;
+            const double fy = (BoxHeight - fh) / 2;
+            const double fr = 5.5;
+            var fBody = RoundedRect(fx, fy, fw, fh, fr);
+            var crease = $"M {F(BoxWidth / 2)},{F(fy + 1.5)} V {F(fy + fh - 1.5)}";
+            const double pillW = 8.5;
+            const double pillH = 2.6;
+            var fIsland = RoundedRect(BoxWidth / 2 + (fw / 4) - (pillW / 2), fy + 3.2, pillW, pillH, pillH / 2);
+            return new DeviceOutlineGeometry(fBody, crease, fIsland, null, null);
+        }
+
         var scale = s.IsTablet ? TabletScale : PhoneScale;
         var w = s.WidthMm * scale;
         var h = s.HeightMm * scale;

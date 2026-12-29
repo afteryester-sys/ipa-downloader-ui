@@ -500,7 +500,10 @@ public sealed class CatalogService
     /// </summary>
     private AppEntry? ProvisionalEntry(AppQuery query)
     {
-        var known = FindInLocalCatalog(query);
+        var known = FindInLocalCatalog(query)
+                    ?? (query.Kind == AppQueryKind.BundleId
+                        ? ResolveLocalAppStoreEntry(query.BundleId, appName: null)
+                        : null);
 
         return query.Kind switch
         {
@@ -735,6 +738,100 @@ public sealed class CatalogService
     }
 
     /// <summary>
+    /// Returns the single catalog entry whose title contains every distinctive token extracted
+    /// from <paramref name="bundleId"/> (e.g. <c>com.birds.voices.app</c> ->
+    /// <c>Т-Банк (The Birds Voices)</c>), or null when no unique bundle-compatible match exists.
+    /// </summary>
+    public AppEntry? FindLocalUniqueByBundleTokens(string? bundleId)
+    {
+        var cleanBundle = bundleId?.Trim();
+        var tokens = CloudAppService.ExtractDistinctiveBundleTokens(cleanBundle);
+        if (tokens.Count < 2) return null;
+
+        try
+        {
+            var matches = LoadCatalog().Where(e =>
+                e.AppStoreId > 0
+                && IsBundleCompatible(e.BundleId, cleanBundle)
+                && CloudAppService.MatchesBundleTokens(e.Name, tokens));
+            return SingleById(matches);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Resolves a delisted/renamed app to a local catalog entry without hitting the network:
+    /// 1) exact <paramref name="bundleId"/> in user catalog,
+    /// 2) hard-coded <see cref="FindKnownAppStoreId"/> table,
+    /// 3) unique bundle-compatible normalized name match in bundled/user catalog,
+    /// 4) unique bundle-compatible distinctive BundleId token match in bundled/user catalog.
+    /// </summary>
+    public AppEntry? ResolveLocalAppStoreEntry(string? bundleId, string? appName)
+    {
+        var cleanBundle = bundleId?.Trim();
+
+        if (!string.IsNullOrWhiteSpace(cleanBundle))
+        {
+            try
+            {
+                var exactBundle = LoadCatalog().FirstOrDefault(e =>
+                    e.AppStoreId > 0
+                    && !string.IsNullOrWhiteSpace(e.BundleId)
+                    && string.Equals(e.BundleId.Trim(), cleanBundle, StringComparison.OrdinalIgnoreCase));
+                if (exactBundle is not null)
+                    return exactBundle;
+            }
+            catch { /* fall through */ }
+
+            if (FindKnownAppStoreId(cleanBundle) is { } knownId)
+            {
+                try
+                {
+                    var fromCatalog = LoadCatalog().FirstOrDefault(e => e.AppStoreId == knownId);
+                    if (fromCatalog is not null)
+                        return fromCatalog;
+                }
+                catch { /* fall through */ }
+
+                return new AppEntry
+                {
+                    Name = string.IsNullOrWhiteSpace(appName) ? cleanBundle : appName!.Trim(),
+                    AppStoreId = knownId,
+                    // Left unset on purpose so callers prefer "-i <id>" and never fall back
+                    // to the bundle id the store has already rejected.
+                    BundleId = null,
+                };
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(appName))
+        {
+            var byName = FindLocalUniqueByName(appName);
+            if (byName is not null && IsBundleCompatible(byName.BundleId, cleanBundle))
+                return byName;
+        }
+
+        return FindLocalUniqueByBundleTokens(cleanBundle);
+    }
+
+    /// <summary>
+    /// Resolves only the numeric App Store ID from the local catalog / known mapping table.
+    /// </summary>
+    public long? ResolveLocalAppStoreId(string? bundleId, string? appName)
+    {
+        var entry = ResolveLocalAppStoreEntry(bundleId, appName);
+        return entry is { AppStoreId: > 0 } ? entry.AppStoreId : null;
+    }
+
+    private static bool IsBundleCompatible(string? entryBundleId, string? requestedBundleId) =>
+        string.IsNullOrWhiteSpace(requestedBundleId)
+        || string.IsNullOrWhiteSpace(entryBundleId)
+        || string.Equals(entryBundleId.Trim(), requestedBundleId.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
     /// The single app among <paramref name="matches"/>, or null when there is none or when the
     /// matches are genuinely different apps. Entries repeating one id under different names are
     /// one app, and the catalog does ship those.
@@ -912,7 +1009,8 @@ public sealed class CatalogService
         IReadOnlyList<long> appStoreIds,
         IReadOnlyList<string> bundleIds,
         CancellationToken ct = default,
-        IReadOnlyList<string>? storefronts = null)
+        IReadOnlyList<string>? storefronts = null,
+        IProgress<(int Done, int Total)>? progress = null)
     {
         var activeStorefronts = storefronts is { Count: > 0 }
             ? storefronts
@@ -925,6 +1023,13 @@ public sealed class CatalogService
         var networkSucceeded = false;
 
         var distinctIds = appStoreIds.Where(id => id > 0).Distinct().ToList();
+        var distinctBundleCount = bundleIds
+            .Where(b => !string.IsNullOrWhiteSpace(b))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Count();
+        var totalEstimate = Math.Max(distinctIds.Count + distinctBundleCount, 1);
+        var checkedSoFar = 0;
+
         for (var offset = 0; offset < distinctIds.Count; offset += LookupBatchSize)
         {
             ct.ThrowIfCancellationRequested();
@@ -973,12 +1078,18 @@ public sealed class CatalogService
                 foreach (var unresolvedId in pending)
                     failedIds.Add(unresolvedId);
             }
+
+            checkedSoFar += batch.Count;
+            progress?.Report((Math.Min(checkedSoFar, totalEstimate), totalEstimate));
         }
 
         var missingBundles = bundleIds
             .Where(b => !string.IsNullOrWhiteSpace(b) && !foundByBundle.ContainsKey(b))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
+
+        var resolvedTotal = Math.Max(distinctIds.Count + missingBundles.Count, 1);
+        progress?.Report((Math.Min(checkedSoFar, resolvedTotal), resolvedTotal));
 
         if (missingBundles.Count > 0)
         {
@@ -991,6 +1102,7 @@ public sealed class CatalogService
                     var (entries, responded) = await LookupWithStatusAsync(
                         $"bundleId={Uri.EscapeDataString(bundleId)}", bundleId, activeStorefronts, token).ConfigureAwait(false);
 
+                    int doneNow;
                     lock (bundleGate)
                     {
                         if (responded) networkSucceeded = true;
@@ -1005,7 +1117,10 @@ public sealed class CatalogService
                         {
                             failedBundles.Add(bundleId);
                         }
+                        checkedSoFar++;
+                        doneNow = checkedSoFar;
                     }
+                    progress?.Report((Math.Min(doneNow, resolvedTotal), resolvedTotal));
                 }).ConfigureAwait(false);
         }
 

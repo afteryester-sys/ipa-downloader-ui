@@ -89,3 +89,28 @@ public sealed class CloudAppScanResult
     public int UnavailableCount => CloudApps.Count(a => a.IsUnavailableInAppStore);
     public int PurchasedMatchCount => CloudApps.Count(a => a.IsOwnedBySignedInAccount);
 }
+
+/// <summary>
+/// Live progress reported while scanning a device's purchase history (<c>list-purchases</c>).
+/// </summary>
+public sealed record PurchaseLoadProgress(
+    bool IsAllHistory,
+    int? CurrentYear,
+    int CompletedYears,
+    int TotalYears,
+    int LoadedCount,
+    TimeSpan Elapsed,
+    string Phase = "fetching");
+
+/// <summary>
+/// Live progress reported while scanning a connected device for offloaded / cloud apps
+/// and verifying their App Store availability.
+/// </summary>
+public sealed record CloudScanProgress(
+    string StageKey,
+    int Step,
+    int TotalSteps,
+    int? CheckedCount = null,
+    int? TotalToCheck = null,
+    int FoundAppsCount = 0,
+    bool IsIndeterminate = false);

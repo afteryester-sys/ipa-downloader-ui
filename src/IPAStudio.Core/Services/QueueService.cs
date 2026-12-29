@@ -749,9 +749,33 @@ public sealed class QueueService
             catch { /* best effort */ }
         }
 
+        // If the item lacks a numeric AppStoreId (common for delisted cloud/device apps),
+        // let DownloadService resolve it via its unified priority order (warm purchase cache
+        // -> local catalog -> global storefront -> cold purchase history). Only fall back to
+        // _catalog directly when the caller constructed DownloadService without wiring
+        // LocalCatalogIdResolver.
+        var downloadApp = item.App;
+        var effectiveAppStoreId = item.App.AppStoreId;
+        if (effectiveAppStoreId <= 0
+            && _download.LocalCatalogIdResolver is null
+            && _catalog.ResolveLocalAppStoreId(item.App.BundleId, item.App.Name) is { } localStoreId)
+        {
+            AppLog.Info(
+                $"Queue: resolved '{item.App.Name}' ({item.App.BundleId}) -> AppStoreId {localStoreId} " +
+                "from local catalog");
+            effectiveAppStoreId = localStoreId;
+            downloadApp = CloneWithAppStoreId(item.App, localStoreId);
+        }
+
         var result = await _download
-            .DownloadAsync(item.App, autoPurchase: true, progress, ct: ct)
+            .DownloadAsync(downloadApp, autoPurchase: true, progress, ct: ct)
             .ConfigureAwait(false);
+
+        if (result.ResolvedAppStoreId is > 0 && effectiveAppStoreId <= 0)
+        {
+            effectiveAppStoreId = result.ResolvedAppStoreId.Value;
+            downloadApp = CloneWithAppStoreId(downloadApp, effectiveAppStoreId);
+        }
 
         // The Apple ID does not own the app: ipatool's implicit --purchase was not
         // enough (paid app, or a store-side hiccup). Do the explicit purchase now —
@@ -761,8 +785,8 @@ public sealed class QueueService
             SetStage(item, QueueStage.Licensing, Loc.Get("L.Queue.Status.Licensing"));
             var (ok, licenseError, licenseSessionExpired) =
                 await _download.PurchaseAsync(
-                    item.App.AppStoreId,
-                    item.App.BundleId,
+                    effectiveAppStoreId,
+                    downloadApp.BundleId,
                     ct).ConfigureAwait(false);
             if (!ok)
             {
@@ -773,15 +797,19 @@ public sealed class QueueService
             }
 
             item.App.License = LicenseState.Owned;
-            _settings.MarkOwned(item.App.AppStoreId);
+            downloadApp.License = LicenseState.Owned;
+            _settings.MarkOwned(effectiveAppStoreId);
 
             SetStage(item, QueueStage.Downloading, Loc.Get("L.Queue.Status.Connecting"));
             item.IsConnecting = true;
             Notify(item);
 
             result = await _download
-                .DownloadAsync(item.App, autoPurchase: true, BuildDownloadProgress(item), ct: ct)
+                .DownloadAsync(downloadApp, autoPurchase: true, BuildDownloadProgress(item), ct: ct)
                 .ConfigureAwait(false);
+
+            if (result.ResolvedAppStoreId is > 0 && effectiveAppStoreId <= 0)
+                effectiveAppStoreId = result.ResolvedAppStoreId.Value;
         }
 
         item.IsConnecting = false;
@@ -804,10 +832,28 @@ public sealed class QueueService
         // A successful download proves the Apple ID owns the app. Persist it so the
         // next session shows the correct badge without any network round-trip.
         item.App.License = LicenseState.Owned;
-        _settings.MarkOwned(item.App.AppStoreId);
+        _settings.MarkOwned(effectiveAppStoreId);
 
         return true;
     }
+
+    private static AppEntry CloneWithAppStoreId(AppEntry source, long appStoreId) => new()
+    {
+        Name = source.Name,
+        AppStoreId = appStoreId,
+        BundleId = source.BundleId,
+        IconUrl = source.IconUrl,
+        IconUrlLarge = source.IconUrlLarge,
+        CachedIconPath = source.CachedIconPath,
+        Developer = source.Developer,
+        LatestVersion = source.LatestVersion,
+        Category = source.Category,
+        FileSizeBytes = source.FileSizeBytes,
+        MinimumOsVersion = source.MinimumOsVersion,
+        License = source.License,
+        IsProvisional = source.IsProvisional,
+        HasLocalMetadata = source.HasLocalMetadata,
+    };
 
     /// <summary>
     /// Builds the progress sink that turns <see cref="DownloadProgress"/> into the

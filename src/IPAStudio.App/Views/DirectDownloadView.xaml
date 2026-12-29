@@ -1066,19 +1066,108 @@
                                 Command="{Binding SignInCommand}" />
                     </StackPanel>
 
-                    <!-- Loading -->
-                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Stretch" Margin="16"
-                                Visibility="{Binding IsLoadingPurchases, Converter={StaticResource BoolToVis}}">
-                        <ProgressBar IsIndeterminate="True" Height="4" Margin="0,0,0,10" />
-                        <TextBlock Text="{Binding PurchasesLoadingText}"
-                                   Style="{StaticResource Text.Caption}" TextWrapping="Wrap"
-                                   TextAlignment="Center" />
-                        <Button Content="{DynamicResource L.Cancel}"
-                                Style="{StaticResource Button.Ghost}"
-                                HorizontalAlignment="Center"
-                                Padding="16,6" Margin="0,12,0,0"
-                                Command="{Binding CancelPurchasesLoadCommand}" />
-                    </StackPanel>
+                    <!-- Loading (themed card with real progress + elapsed timer) -->
+                    <Border VerticalAlignment="Center" HorizontalAlignment="Stretch" Margin="8"
+                            CornerRadius="14" Padding="18,20"
+                            Background="{DynamicResource Brush.Background}"
+                            BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1"
+                            Visibility="{Binding IsLoadingPurchases, Converter={StaticResource BoolToVis}}">
+                        <StackPanel>
+                            <!-- Pulsing accent icon badge -->
+                            <Grid Width="48" Height="48" HorizontalAlignment="Center" Margin="0,0,0,12">
+                                <Border x:Name="PurchasePulseRing" Width="48" Height="48" CornerRadius="24"
+                                        Background="{DynamicResource Brush.AccentSoft}"
+                                        RenderTransformOrigin="0.5,0.5">
+                                    <Border.RenderTransform>
+                                        <ScaleTransform x:Name="PurchasePulseScale" ScaleX="1" ScaleY="1" />
+                                    </Border.RenderTransform>
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsLoadingPurchases}" Value="True">
+                                                    <DataTrigger.EnterActions>
+                                                        <BeginStoryboard x:Name="PurchasePulseSb">
+                                                            <Storyboard RepeatBehavior="Forever">
+                                                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)"
+                                                                                 From="0.92" To="1.12" Duration="0:0:1.1" AutoReverse="True">
+                                                                    <DoubleAnimation.EasingFunction><SineEase EasingMode="EaseInOut" /></DoubleAnimation.EasingFunction>
+                                                                </DoubleAnimation>
+                                                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)"
+                                                                                 From="0.92" To="1.12" Duration="0:0:1.1" AutoReverse="True">
+                                                                    <DoubleAnimation.EasingFunction><SineEase EasingMode="EaseInOut" /></DoubleAnimation.EasingFunction>
+                                                                </DoubleAnimation>
+                                                                <DoubleAnimation Storyboard.TargetProperty="Opacity"
+                                                                                 From="0.55" To="1.0" Duration="0:0:1.1" AutoReverse="True" />
+                                                            </Storyboard>
+                                                        </BeginStoryboard>
+                                                    </DataTrigger.EnterActions>
+                                                    <DataTrigger.ExitActions>
+                                                        <StopStoryboard BeginStoryboardName="PurchasePulseSb" />
+                                                    </DataTrigger.ExitActions>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                </Border>
+                                <Border Width="36" Height="36" CornerRadius="18"
+                                        Background="{DynamicResource Brush.Surface}"
+                                        BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1"
+                                        HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <TextBlock Text="&#xE719;" FontFamily="Segoe MDL2 Assets" FontSize="15"
+                                               Foreground="{DynamicResource Brush.Accent}"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                            </Grid>
+
+                            <TextBlock Text="{Binding PurchasesLoadingTitle}"
+                                       Style="{StaticResource Text.Body}" FontSize="14" FontWeight="SemiBold"
+                                       HorizontalAlignment="Center" TextAlignment="Center" />
+
+                            <TextBlock Text="{Binding PurchasesLoadingText}"
+                                       Style="{StaticResource Text.Caption}" FontSize="12"
+                                       Foreground="{DynamicResource Brush.TextMuted}"
+                                       TextWrapping="Wrap" TextAlignment="Center" Margin="0,4,0,12" />
+
+                            <!-- Slim themed progress bar (determinate for full history, animated indeterminate for 90d) -->
+                            <ProgressBar Style="{StaticResource Progress.Slim}"
+                                         Height="6" Minimum="0" Maximum="100"
+                                         Value="{Binding PurchasesLoadProgress, Mode=OneWay}"
+                                         IsIndeterminate="{Binding IsPurchasesLoadIndeterminate}" />
+
+                            <!-- Live telemetry row: percentage & elapsed time, with found count on its own line so narrow sidebars never collide -->
+                            <Grid Margin="0,8,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="{Binding PurchasesLoadPercentText}"
+                                           FontSize="11.5" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource Brush.Accent}"
+                                           VerticalAlignment="Center"
+                                           Visibility="{Binding PurchasesLoadPercentText, Converter={StaticResource NullToCollapsed}}" />
+                                <TextBlock Grid.Column="1" Text="{Binding PurchasesLoadElapsedText}"
+                                           Style="{StaticResource Text.Caption}" FontSize="11.5"
+                                           VerticalAlignment="Center" />
+                            </Grid>
+
+                            <TextBlock Text="{Binding PurchasesLoadFoundText}"
+                                       Style="{StaticResource Text.Caption}" FontSize="11.5"
+                                       Foreground="{DynamicResource Brush.Text}"
+                                       HorizontalAlignment="Center" Margin="0,6,0,0"
+                                       Visibility="{Binding PurchasesLoadFoundText, Converter={StaticResource NullToCollapsed}}" />
+
+                            <TextBlock Text="{Binding PurchasesLoadingHintText}"
+                                       Style="{StaticResource Text.Caption}" FontSize="11"
+                                       Opacity="0.8" TextWrapping="Wrap" TextAlignment="Center"
+                                       Margin="0,6,0,0" />
+
+                            <Button Content="{DynamicResource L.Cancel}"
+                                    Style="{StaticResource Button.Secondary}"
+                                    HorizontalAlignment="Center"
+                                    Padding="18,6" FontSize="12" Margin="0,14,0,0"
+                                    Command="{Binding CancelPurchasesLoadCommand}" />
+                        </StackPanel>
+                    </Border>
 
                     <!-- Empty state -->
                     <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="16"

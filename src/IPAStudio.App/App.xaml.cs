@@ -275,6 +275,13 @@ public partial class App : Application
         // Read on demand rather than captured once, so switching the setting applies to
         // the next attempt instead of needing a restart.
         downloads.ResumeModeProvider = () => settings.ResumeMode;
+
+        // Wire local catalog ID resolution and purchase-history metadata hydration so
+        // delisted/renamed apps resolve their numeric App Store ID on every download path
+        // without adding a circular dependency into Core.
+        var catalog = Services.GetRequiredService<CatalogService>();
+        downloads.LocalCatalogIdResolver = catalog.ResolveLocalAppStoreId;
+        downloads.HydratePurchasesLocalAsync = catalog.HydratePurchaseBundleIdsLocalAsync;
     }
 
     /// <summary>

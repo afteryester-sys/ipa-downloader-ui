@@ -39,10 +39,12 @@ public sealed class CloudAppService
         string udid,
         string? deviceAppleId = null,
         IProgress<string>? stageProgress = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        IProgress<CloudScanProgress>? detailProgress = null)
     {
+        const int totalSteps = 7;
         stageProgress?.Report("L.OnDevice.Cloud.StageDevice");
-        var deviceScan = await _install.ScanCloudAppsAsync(udid, ct).ConfigureAwait(false);
+        var deviceScan = await _install.ScanCloudAppsAsync(udid, ct, detailProgress).ConfigureAwait(false);
 
         var ownerAppleId = deviceScan.DetectedOwnerAppleId;
         if (string.IsNullOrWhiteSpace(ownerAppleId) && IsEmail(deviceAppleId))
@@ -84,8 +86,29 @@ public sealed class CloudAppService
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
+        detailProgress?.Report(new CloudScanProgress(
+            "L.OnDevice.Cloud.StageStoreCheck",
+            6,
+            totalSteps,
+            CheckedCount: 0,
+            TotalToCheck: deviceScan.CloudApps.Count,
+            FoundAppsCount: deviceScan.CloudApps.Count));
+
+        var storeProg = detailProgress is null
+            ? null
+            : new Progress<(int Done, int Total)>(p =>
+            {
+                detailProgress.Report(new CloudScanProgress(
+                    "L.OnDevice.Cloud.StageStoreCheckCount",
+                    6,
+                    totalSteps,
+                    CheckedCount: p.Done,
+                    TotalToCheck: p.Total,
+                    FoundAppsCount: deviceScan.CloudApps.Count));
+            });
+
         var availability = await _catalog
-            .CheckStoreAvailabilityAsync(ids, bundles, ct)
+            .CheckStoreAvailabilityAsync(ids, bundles, ct, progress: storeProg)
             .ConfigureAwait(false);
 
         var scanResult = BuildScanResult(udid, deviceScan.CloudApps, ownerAppleId, availability, _catalog);
@@ -101,6 +124,14 @@ public sealed class CloudAppService
 
         if (unresolvedBundles.Count > 0)
         {
+            detailProgress?.Report(new CloudScanProgress(
+                "L.OnDevice.Cloud.StageGlobalLookup",
+                7,
+                totalSteps,
+                CheckedCount: 0,
+                TotalToCheck: unresolvedBundles.Count,
+                FoundAppsCount: scanResult.CloudApps.Count));
+
             try
             {
                 var globalLookup = await _catalog
@@ -265,56 +296,150 @@ public sealed class CloudAppService
             if (byBundle is not null) return byBundle;
         }
 
-        // Tier 3: normalized Name matching (strictly excluding purchases whose known BundleId conflicts)
-        var normAppName = NormalizeAppTitle(appName);
-        if (normAppName.Length < 2) return null;
-
+        // Tier 3/4 helper: strictly exclude purchases whose known BundleId conflicts
         bool BundleCompatible(PurchasedApp p) =>
             string.IsNullOrWhiteSpace(cleanBundle)
             || string.IsNullOrWhiteSpace(p.BundleId)
             || string.Equals(p.BundleId.Trim(), cleanBundle, StringComparison.OrdinalIgnoreCase);
 
-        // 3a: exact normalized title match (plus compact alphanumeric match for hyphen/space variants like "T-Birds" <-> "TBirds")
-        var exactMatches = purchases
-            .Where(p => BundleCompatible(p)
-                        && string.Equals(NormalizeAppTitle(p.Name), normAppName, StringComparison.OrdinalIgnoreCase))
-            .ToList();
-        if (exactMatches.Count == 1) return exactMatches[0];
-        if (exactMatches.Count > 1)
-            return exactMatches.OrderByDescending(p => p.PurchaseDate ?? DateTimeOffset.MinValue).First();
-
-        var compactAppName = CompactAlnum(normAppName);
-        if (compactAppName.Length >= 4)
+        // Tier 3: normalized Name matching (requires at least 2 characters)
+        var normAppName = NormalizeAppTitle(appName);
+        if (normAppName.Length >= 2)
         {
-            var compactMatches = purchases
+            // 3a: exact normalized title match (plus compact alphanumeric match for hyphen/space variants like "T-Birds" <-> "TBirds")
+            var exactMatches = purchases
                 .Where(p => BundleCompatible(p)
-                            && string.Equals(CompactAlnum(p.Name), compactAppName, StringComparison.OrdinalIgnoreCase))
+                            && string.Equals(NormalizeAppTitle(p.Name), normAppName, StringComparison.OrdinalIgnoreCase))
                 .ToList();
-            if (compactMatches.Count == 1) return compactMatches[0];
-        }
+            if (exactMatches.Count == 1) return exactMatches[0];
+            if (exactMatches.Count > 1)
+                return exactMatches.OrderByDescending(p => p.PurchaseDate ?? DateTimeOffset.MinValue).First();
 
-        // 3b: delimiter-bounded prefix match (e.g. "MAX: мессенджер" or "DJI Mimo — Editor" for "MAX" / "DJI Mimo")
-        var prefixMatches = purchases
-            .Where(p => BundleCompatible(p) && HasDelimitedTitlePrefix(NormalizeAppTitle(p.Name), normAppName))
-            .ToList();
-        if (prefixMatches.Count == 1) return prefixMatches[0];
-
-        // 3c: standalone token match inside title (e.g. "Авито (Аукцион Au.ru)" for "Au" / "org.reactjs.native.prod.AuReactNativeApp")
-        var tokenMatches = purchases
-            .Where(p => BundleCompatible(p) && ContainsStandaloneToken(p.Name, normAppName))
-            .ToList();
-        if (tokenMatches.Count == 1)
-        {
-            // For 2-char names (e.g. "Au", "VK", "OK"), require either exact prefix/suffix or BundleId corroboration
-            if (normAppName.Length >= 3 ||
-                (!string.IsNullOrWhiteSpace(cleanBundle) &&
-                 cleanBundle.Contains(normAppName, StringComparison.OrdinalIgnoreCase)))
+            var compactAppName = CompactAlnum(normAppName);
+            if (compactAppName.Length >= 4)
             {
-                return tokenMatches[0];
+                var compactMatches = purchases
+                    .Where(p => BundleCompatible(p)
+                                && string.Equals(CompactAlnum(p.Name), compactAppName, StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+                if (compactMatches.Count == 1) return compactMatches[0];
+            }
+
+            // 3b: delimiter-bounded prefix match (e.g. "MAX: мессенджер" or "DJI Mimo — Editor" for "MAX" / "DJI Mimo")
+            var prefixMatches = purchases
+                .Where(p => BundleCompatible(p) && HasDelimitedTitlePrefix(NormalizeAppTitle(p.Name), normAppName))
+                .ToList();
+            if (prefixMatches.Count == 1) return prefixMatches[0];
+
+            // 3c: standalone token match inside title (e.g. "Авито (Аукцион Au.ru)" for "Au" / "org.reactjs.native.prod.AuReactNativeApp")
+            var tokenMatches = purchases
+                .Where(p => BundleCompatible(p) && ContainsStandaloneToken(p.Name, normAppName))
+                .ToList();
+            if (tokenMatches.Count == 1)
+            {
+                // For 2-char names (e.g. "Au", "VK", "OK"), require either exact prefix/suffix or BundleId corroboration
+                if (normAppName.Length >= 3 ||
+                    (!string.IsNullOrWhiteSpace(cleanBundle) &&
+                     cleanBundle.Contains(normAppName, StringComparison.OrdinalIgnoreCase)))
+                {
+                    return tokenMatches[0];
+                }
             }
         }
 
+        // Tier 4: distinctive BundleId token match for renamed/disguised apps where the
+        // device home-screen name differs from the App Store title (e.g. "TBirds" /
+        // "com.birds.voices.app" <-> "The Birds Voices"). Requires >=2 non-generic bundle
+        // tokens totalling >=8 chars, ALL present as standalone words in the purchase title,
+        // and a single unambiguous match with no conflicting BundleId.
+        var bundleTokens = ExtractDistinctiveBundleTokens(cleanBundle);
+        if (bundleTokens.Count >= 2)
+        {
+            var bundleTokenMatches = purchases
+                .Where(p => BundleCompatible(p) && MatchesBundleTokens(p.Name, bundleTokens))
+                .ToList();
+            if (bundleTokenMatches.Count == 1)
+                return bundleTokenMatches[0];
+        }
+
         return null;
+    }
+
+    private static readonly char[] SubtitleDelimiters = { ':', '–', '—', '(', ',', '/', '|' };
+
+    private static readonly HashSet<string> GenericBundleTokens = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "com", "org", "net", "edu", "gov", "mil", "int",
+        "ru", "su", "rf", "io", "co", "me", "tv", "gg", "cc", "ai", "fm", "ly", "sh", "to",
+        "kz", "by", "ua", "uz", "am", "ge", "kg", "tj", "az", "md",
+        "de", "fr", "uk", "us", "eu", "cn", "jp", "kr", "in", "br", "ca", "au", "es", "it", "nl", "pl", "se", "ch",
+        "info", "biz", "xyz", "site", "web", "page", "link", "club", "life", "world", "zone",
+        "app", "apps", "ios", "iphone", "ipad", "macos", "watch", "mobile", "phone", "tablet",
+        "prod", "production", "dev", "devel", "develop", "stage", "staging", "test", "qa", "uat",
+        "release", "debug", "beta", "alpha", "nightly", "canary", "preview", "demo", "sandbox",
+        "lite", "pro", "plus", "free", "paid", "full", "mini", "max", "ultra", "prime", "premium", "vip",
+        "official", "original", "client", "customer", "user", "main", "core", "common", "base", "shared",
+        "api", "sdk", "lib", "www", "http", "https", "mail", "email", "auth", "login", "sync",
+        "store", "shop", "market", "online", "offline", "cloud", "home", "portal", "service", "services",
+        "bank", "banking", "finance", "fin", "pay", "wallet", "money", "cash", "card", "credit",
+        "inc", "llc", "ltd", "corp", "company", "group", "holding", "team", "soft", "software",
+        "digital", "tech", "technologies", "studio", "labs", "lab", "media", "global", "new",
+        "react", "native", "reactjs", "flutter", "swift", "kotlin", "unity", "cordova", "ionic",
+        "appstarter", "appstore", "application", "bundle", "project", "starter", "template",
+        "document", "documents", "list", "lists",
+    };
+
+    /// <summary>
+    /// Extracts distinctive lowercase alphanumeric tokens from a reverse-DNS bundle identifier,
+    /// discarding TLDs, platform words, build flavours and generic filler words.
+    /// </summary>
+    internal static IReadOnlyList<string> ExtractDistinctiveBundleTokens(string? bundleId)
+    {
+        if (string.IsNullOrWhiteSpace(bundleId)) return Array.Empty<string>();
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var result = new List<string>();
+        foreach (var raw in System.Text.RegularExpressions.Regex.Split(bundleId, @"[^a-zA-Z0-9]+"))
+        {
+            if (raw.Length < 3) continue;
+            if (raw.All(char.IsDigit)) continue;
+            if (GenericBundleTokens.Contains(raw)) continue;
+
+            var lower = raw.ToLowerInvariant();
+            if (seen.Add(lower))
+                result.Add(lower);
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Returns true when <paramref name="bundleTokens"/> holds at least 2 distinctive tokens
+    /// totalling at least 8 characters and every one appears as a standalone word inside
+    /// <paramref name="title"/>.
+    /// </summary>
+    internal static bool MatchesBundleTokens(string? title, IReadOnlyList<string> bundleTokens)
+    {
+        if (string.IsNullOrWhiteSpace(title) || bundleTokens.Count < 2) return false;
+
+        var totalChars = 0;
+        for (var i = 0; i < bundleTokens.Count; i++)
+            totalChars += bundleTokens[i].Length;
+        if (totalChars < 8) return false;
+
+        var titleTokens = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var token in System.Text.RegularExpressions.Regex.Split(title, @"[^\p{L}\p{Nd}]+"))
+        {
+            if (token.Length > 0) titleTokens.Add(token);
+        }
+
+        for (var i = 0; i < bundleTokens.Count; i++)
+        {
+            if (!titleTokens.Contains(bundleTokens[i]))
+                return false;
+        }
+
+        return true;
     }
 
     private static string NormalizeAppTitle(string? title)
@@ -346,18 +471,39 @@ public sealed class CloudAppService
     private static bool HasDelimitedTitlePrefix(string candidateNorm, string needleNorm)
     {
         if (candidateNorm.Length <= needleNorm.Length) return false;
-        if (!candidateNorm.StartsWith(needleNorm, StringComparison.OrdinalIgnoreCase)) return false;
-
-        var rest = candidateNorm.AsSpan(needleNorm.Length);
-        var first = rest[0];
-        if (first is ':' or '-' or '–' or '—' or '(' or ',' or '.' or '/' or '|')
-            return true;
-
-        if (first == ' ')
+        if (candidateNorm.StartsWith(needleNorm, StringComparison.OrdinalIgnoreCase))
         {
-            var trimmed = rest.TrimStart();
-            if (trimmed.Length > 0 && trimmed[0] is ':' or '-' or '–' or '—' or '(' or '|' or '/')
+            var rest = candidateNorm.AsSpan(needleNorm.Length);
+            var first = rest[0];
+            if (first is ':' or '-' or '–' or '—' or '(' or ',' or '.' or '/' or '|')
                 return true;
+
+            if (first == ' ')
+            {
+                var trimmed = rest.TrimStart();
+                if (trimmed.Length > 0 && trimmed[0] is ':' or '-' or '–' or '—' or '(' or '|' or '/')
+                    return true;
+            }
+            return false;
+        }
+
+        // Also match compact alphanumeric prefixes before a subtitle delimiter
+        // (e.g. "TBirds" <-> "T-Birds: Voices" or "T-Birds - Voices"), without
+        // splitting on internal hyphens like the one inside "T-Birds".
+        var compactNeedle = CompactAlnum(needleNorm);
+        if (compactNeedle.Length >= 4)
+        {
+            var splitIdx = candidateNorm.IndexOfAny(SubtitleDelimiters);
+            var dashIdx = candidateNorm.IndexOf(" - ", StringComparison.Ordinal);
+            if (dashIdx > 0 && (splitIdx < 0 || dashIdx < splitIdx))
+                splitIdx = dashIdx;
+
+            if (splitIdx > 0)
+            {
+                var prefix = candidateNorm[..splitIdx].Trim();
+                if (string.Equals(CompactAlnum(prefix), compactNeedle, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
         }
         return false;
     }
@@ -420,7 +566,7 @@ public sealed class CloudAppService
                 DeviceApp = app,
                 Availability = status,
                 StoreEntry = storeEntry,
-                KnownCatalogStoreId = catalog.FindKnownAppStoreId(app.BundleId),
+                KnownCatalogStoreId = catalog.ResolveLocalAppStoreId(app.BundleId, app.Name),
             });
         }
 

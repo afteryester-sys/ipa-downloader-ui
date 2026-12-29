@@ -210,9 +210,25 @@ public partial class MainWindow : Window
     /// </summary>
     private void RollbackPasswordBox_PasswordChanged(object sender, RoutedEventArgs e)
     {
-        if (DataContext is not ShellViewModel shell) return;
         if (sender is System.Windows.Controls.PasswordBox box)
-            shell.Updater.RollbackPasswordInput = box.Password;
+        {
+            RollbackPasswordPlaceholder.Visibility = box.Password.Length == 0
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+            if (DataContext is ShellViewModel shell)
+                shell.Updater.RollbackPasswordInput = box.Password;
+        }
+    }
+
+    private void RollbackPasswordBox_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key != System.Windows.Input.Key.Enter) return;
+        if (DataContext is not ShellViewModel shell) return;
+        if (shell.Updater.UnlockRollbackCommand.CanExecute(null))
+        {
+            shell.Updater.UnlockRollbackCommand.Execute(null);
+            e.Handled = true;
+        }
     }
 
     /// <summary>

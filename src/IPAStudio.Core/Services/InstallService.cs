@@ -1552,9 +1552,15 @@ public sealed partial class InstallService
 
                         using (client)
                         {
+                            var deadline = System.Diagnostics.Stopwatch.StartNew();
                             foreach (var bundleId in missing)
                             {
                                 ct.ThrowIfCancellationRequested();
+                                if (deadline.Elapsed > TimeSpan.FromSeconds(25))
+                                {
+                                    AppLog.Warn($"icons: stopped after 25s ({fetched} fetched, {missing.Count - fetched} remaining)");
+                                    break;
+                                }
 
                                 var data = IntPtr.Zero;
                                 ulong size = 0;
@@ -1770,9 +1776,45 @@ public sealed partial class InstallService
     ///   3. SpringBoard Home Screen icon layout (<c>sbservices_get_icon_state</c>) cross-checked
     ///      against installed user and system bundles to catch stubborn restore placeholders.
     /// </summary>
-    public async Task<CloudScanDeviceResult> ScanCloudAppsAsync(
-        string udid, CancellationToken ct = default)
+    private static readonly TimeSpan CloudCliTimeout = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan CloudNativePassTimeout = TimeSpan.FromSeconds(25);
+    private static readonly TimeSpan CloudSpringBoardTimeout = TimeSpan.FromSeconds(15);
+
+    private static async Task<(bool Completed, T Value)> TryRunNativeWithTimeoutAsync<T>(
+        Func<T> work,
+        TimeSpan timeout,
+        string label,
+        CancellationToken ct,
+        Action<Task<T>>? onAbandoned = null)
     {
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeoutCts.CancelAfter(timeout);
+
+        var task = Task.Run(work, CancellationToken.None);
+        try
+        {
+            var value = await task.WaitAsync(timeoutCts.Token).ConfigureAwait(false);
+            return (true, value);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            onAbandoned?.Invoke(task);
+            AppLog.Warn($"Cloud scan: {label} timed out after {timeout.TotalSeconds:0}s; skipping.");
+            return (false, default!);
+        }
+        catch (OperationCanceledException)
+        {
+            onAbandoned?.Invoke(task);
+            throw;
+        }
+    }
+
+    public async Task<CloudScanDeviceResult> ScanCloudAppsAsync(
+        string udid,
+        CancellationToken ct = default,
+        IProgress<CloudScanProgress>? progress = null)
+    {
+        const int totalSteps = 7;
         var allByBundle = new Dictionary<string, InstalledApp>(StringComparer.OrdinalIgnoreCase);
 
         var hasUserListing = false;
@@ -1783,41 +1825,66 @@ public sealed partial class InstallService
         var sbAddedCount = 0;
 
         // 1. Standard ideviceinstaller XML listing (has full iTunesMetadata blobs).
-        var cliResult = await BrowseAsync(udid, ct).ConfigureAwait(false);
-        var cliXml = ExtractPlist(cliResult.StdOut);
-        if (cliXml is not null)
+        progress?.Report(new CloudScanProgress("L.OnDevice.Cloud.StageCli", 1, totalSteps, FoundAppsCount: 0));
+        ProcessResult? cliResult = null;
+        try
         {
-            try
+            using var cliCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            cliCts.CancelAfter(CloudCliTimeout);
+            cliResult = await BrowseAsync(udid, cliCts.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            AppLog.Warn($"Cloud scan: ideviceinstaller timed out after {CloudCliTimeout.TotalSeconds:0}s; continuing with native instproxy.");
+        }
+
+        if (cliResult is not null)
+        {
+            var cliXml = ExtractPlist(cliResult.StdOut);
+            if (cliXml is not null)
             {
-                var parsed = ParseListing(cliXml);
+                try
+                {
+                    var parsed = ParseListing(cliXml);
+                    cliCount = parsed.Count;
+                    foreach (var app in parsed)
+                        MergeScannedApp(allByBundle, app);
+                    hasUserListing = true;
+                }
+                catch (Exception ex)
+                {
+                    AppLog.Warn($"Cloud scan: failed parsing ideviceinstaller XML ({ex.Message})");
+                }
+            }
+            else
+            {
+                string plain = cliResult.StdOut;
+                if (plain.Length == 0)
+                {
+                    try
+                    {
+                        using var plainCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                        plainCts.CancelAfter(TimeSpan.FromSeconds(15));
+                        plain = await PlainListAsync(udid, plainCts.Token).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                    {
+                        AppLog.Warn("Cloud scan: plain app listing timed out; continuing with native instproxy.");
+                    }
+                }
+                var parsed = ParsePlainListing(plain);
                 cliCount = parsed.Count;
                 foreach (var app in parsed)
                     MergeScannedApp(allByBundle, app);
-                hasUserListing = true;
+                if (cliResult.Success || allByBundle.Count > 0)
+                    hasUserListing = true;
             }
-            catch (Exception ex)
-            {
-                AppLog.Warn($"Cloud scan: failed parsing ideviceinstaller XML ({ex.Message})");
-            }
-        }
-        else
-        {
-            var plain = cliResult.StdOut.Length > 0
-                ? cliResult.StdOut
-                : await PlainListAsync(udid, ct).ConfigureAwait(false);
-            var parsed = ParsePlainListing(plain);
-            cliCount = parsed.Count;
-            foreach (var app in parsed)
-                MergeScannedApp(allByBundle, app);
-            if (cliResult.Success || allByBundle.Count > 0)
-                hasUserListing = true;
         }
 
         // 2. Native installation_proxy session: query User + Any with ShowPlaceholders=true
         // and ShowDemotedApps=true via both instproxy_lookup and instproxy_browse.
-        // Modern iOS (16-26+) requires ShowPlaceholders=true (and often Lookup) to surface
-        // offloaded/demoted apps — especially those residing only in the App Library.
-        var nativeListings = await QueryNativeCloudListingsAsync(udid, ct).ConfigureAwait(false);
+        // Each pass is individually time-bounded so a wedged iOS service never freezes the tab.
+        var nativeListings = await QueryNativeCloudListingsAsync(udid, progress, totalSteps, () => allByBundle.Count, ct).ConfigureAwait(false);
 
         if (nativeListings.LookupUserXml is not null)
         {
@@ -1882,6 +1949,7 @@ public sealed partial class InstallService
         // 3. SpringBoard Home Screen icon layout fallback for restore placeholders that
         // installation_proxy does not expose at all on some iOS versions. Only run when at
         // least one user-app listing succeeded, otherwise installed apps would be misclassified.
+        progress?.Report(new CloudScanProgress("L.OnDevice.Cloud.StageSpringBoard", 5, totalSteps, FoundAppsCount: allByBundle.Count));
         var sbXml = await TryReadSpringBoardIconStateXmlAsync(udid, ct).ConfigureAwait(false);
         if (sbXml is not null)
         {
@@ -1968,100 +2036,204 @@ public sealed partial class InstallService
         string? LookupAnyXml,
         HashSet<string> SystemBundles);
 
-    private Task<NativeCloudListings> QueryNativeCloudListingsAsync(string udid, CancellationToken ct)
-        => Task.Run(() =>
+    private async Task<NativeCloudListings> QueryNativeCloudListingsAsync(
+        string udid,
+        IProgress<CloudScanProgress>? progress,
+        int totalSteps,
+        Func<int> getFoundCount,
+        CancellationToken ct)
+    {
+        var systemBundles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        string? lookupUserXml = null;
+        string? browseUserXml = null;
+        string? lookupAnyXml = null;
+
+        try
         {
-            var systemBundles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            string? lookupUserXml = null;
-            string? browseUserXml = null;
-            string? lookupAnyXml = null;
+            NativeDevice.EnsureLoaded();
+            var api = LibiMobileDevice.Instance;
 
-            try
+            // Open lockdown + installation_proxy in a timed helper so USB hangs abort cleanly.
+            var (opened, session) = await TryRunNativeWithTimeoutAsync<(iDeviceHandle Device, LockdownServiceDescriptorHandle Service, InstallationProxyClientHandle Client)?>(() =>
             {
-                NativeDevice.EnsureLoaded();
-                var api = LibiMobileDevice.Instance;
-
                 var openErr = NativeDevice.Open(udid, out var device);
                 if (openErr != iDeviceError.Success)
                 {
                     AppLog.Warn($"Cloud scan: NativeDevice.Open failed ({openErr})");
-                    return new NativeCloudListings(null, null, null, systemBundles);
+                    return null;
                 }
 
-                using (device)
+                var lockErr = api.Lockdown.lockdownd_client_new_with_handshake(device, out var lockdown, "IPAStudio");
+                if (lockErr != LockdownError.Success)
                 {
-                    var lockErr = api.Lockdown.lockdownd_client_new_with_handshake(device, out var lockdown, "IPAStudio");
-                    if (lockErr != LockdownError.Success)
-                    {
-                        AppLog.Warn($"Cloud scan: lockdownd handshake failed ({lockErr})");
-                        return new NativeCloudListings(null, null, null, systemBundles);
-                    }
+                    device.Dispose();
+                    AppLog.Warn($"Cloud scan: lockdownd handshake failed ({lockErr})");
+                    return null;
+                }
 
-                    LockdownServiceDescriptorHandle service;
-                    using (lockdown)
+                LockdownServiceDescriptorHandle service;
+                using (lockdown)
+                {
+                    var svcErr = api.Lockdown.lockdownd_start_service(
+                        lockdown, "com.apple.mobile.installation_proxy", out service);
+                    if (svcErr != LockdownError.Success)
                     {
-                        var svcErr = api.Lockdown.lockdownd_start_service(
-                            lockdown, "com.apple.mobile.installation_proxy", out service);
-                        if (svcErr != LockdownError.Success)
+                        device.Dispose();
+                        AppLog.Warn($"Cloud scan: installation_proxy service start failed ({svcErr})");
+                        return null;
+                    }
+                }
+
+                var clientErr = api.InstallationProxy.instproxy_client_new(device, service, out var client);
+                if (clientErr != InstallationProxyError.Success)
+                {
+                    service.Dispose();
+                    device.Dispose();
+                    AppLog.Warn($"Cloud scan: instproxy_client_new failed ({clientErr})");
+                    return null;
+                }
+
+                return (device, service, client);
+            }, CloudNativePassTimeout, "installation_proxy connect", ct, onAbandoned: t =>
+            {
+                _ = t.ContinueWith(done =>
+                {
+                    if (done.IsFaulted || done.IsCanceled || done.Result is not { } orphanedSession) return;
+                    try { orphanedSession.Client.Dispose(); } catch { }
+                    try { orphanedSession.Service.Dispose(); } catch { }
+                    try { orphanedSession.Device.Dispose(); } catch { }
+                }, TaskScheduler.Default);
+            }).ConfigureAwait(false);
+
+            if (!opened || session is null)
+                return new NativeCloudListings(null, null, null, systemBundles);
+
+            var (devHandle, svcHandle, clientHandle) = session.Value;
+            var timedOut = false;
+            var abandoned = false;
+
+            void DeferHandleDisposal(Task abandonedTask)
+            {
+                abandoned = true;
+                _ = abandonedTask.ContinueWith(_ =>
+                {
+                    try { clientHandle.Dispose(); } catch { }
+                    try { svcHandle.Dispose(); } catch { }
+                    try { devHandle.Dispose(); } catch { }
+                }, TaskScheduler.Default);
+            }
+
+            try
+            {
+                ct.ThrowIfCancellationRequested();
+
+                // Pass A: Lookup User + ShowPlaceholders + ShowDemotedApps
+                progress?.Report(new CloudScanProgress("L.OnDevice.Cloud.StageNativeLookupUser", 2, totalSteps, FoundAppsCount: getFoundCount()));
+                var (okA, resA) = await TryRunNativeWithTimeoutAsync(
+                    () => TryInstproxyLookup(api, clientHandle, "User", showDemoted: true, showPlaceholders: true, CancellationToken.None),
+                    CloudNativePassTimeout, "instproxy_lookup(User)", ct, DeferHandleDisposal).ConfigureAwait(false);
+                if (!okA) { timedOut = true; }
+                else
+                {
+                    lookupUserXml = resA;
+                    if (lookupUserXml is null)
+                    {
+                        var (okA2, resA2) = await TryRunNativeWithTimeoutAsync(
+                            () => TryInstproxyLookup(api, clientHandle, "User", showDemoted: false, showPlaceholders: true, CancellationToken.None),
+                            CloudNativePassTimeout, "instproxy_lookup(User fallback)", ct, DeferHandleDisposal).ConfigureAwait(false);
+                        if (!okA2) timedOut = true;
+                        else lookupUserXml = resA2;
+                    }
+                }
+
+                if (!timedOut)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    // Pass B: Browse User + ShowPlaceholders + ShowDemotedApps
+                    progress?.Report(new CloudScanProgress("L.OnDevice.Cloud.StageNativeBrowseUser", 3, totalSteps, FoundAppsCount: getFoundCount()));
+                    var (okB, resB) = await TryRunNativeWithTimeoutAsync(
+                        () => TryInstproxyBrowse(api, clientHandle, "User", showDemoted: true, showPlaceholders: true, CancellationToken.None),
+                        CloudNativePassTimeout, "instproxy_browse(User)", ct, DeferHandleDisposal).ConfigureAwait(false);
+                    if (!okB) { timedOut = true; }
+                    else
+                    {
+                        browseUserXml = resB;
+                        if (browseUserXml is null)
                         {
-                            AppLog.Warn($"Cloud scan: installation_proxy service start failed ({svcErr})");
-                            return new NativeCloudListings(null, null, null, systemBundles);
+                            var (okB2, resB2) = await TryRunNativeWithTimeoutAsync(
+                                () => TryInstproxyBrowse(api, clientHandle, "User", showDemoted: true, showPlaceholders: false, CancellationToken.None),
+                                CloudNativePassTimeout, "instproxy_browse(User fallback)", ct, DeferHandleDisposal).ConfigureAwait(false);
+                            if (!okB2) timedOut = true;
+                            else browseUserXml = resB2;
                         }
                     }
+                }
 
-                    using (service)
+                if (!timedOut)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    // Pass C: Lookup Any + ShowPlaceholders (catches placeholders whose ApplicationType != "User")
+                    progress?.Report(new CloudScanProgress("L.OnDevice.Cloud.StageNativeLookupAny", 4, totalSteps, FoundAppsCount: getFoundCount()));
+                    var (okC, resC) = await TryRunNativeWithTimeoutAsync(
+                        () => TryInstproxyLookup(api, clientHandle, "Any", showDemoted: true, showPlaceholders: true, CancellationToken.None),
+                        CloudNativePassTimeout, "instproxy_lookup(Any)", ct, DeferHandleDisposal).ConfigureAwait(false);
+                    if (!okC) { timedOut = true; }
+                    else
                     {
-                        var clientErr = api.InstallationProxy.instproxy_client_new(device, service, out var client);
-                        if (clientErr != InstallationProxyError.Success)
+                        lookupAnyXml = resC;
+                        if (lookupAnyXml is null)
                         {
-                            AppLog.Warn($"Cloud scan: instproxy_client_new failed ({clientErr})");
-                            return new NativeCloudListings(null, null, null, systemBundles);
+                            var (okC2, resC2) = await TryRunNativeWithTimeoutAsync(
+                                () => TryInstproxyLookup(api, clientHandle, "Any", showDemoted: false, showPlaceholders: true, CancellationToken.None),
+                                CloudNativePassTimeout, "instproxy_lookup(Any fallback)", ct, DeferHandleDisposal).ConfigureAwait(false);
+                            if (!okC2) timedOut = true;
+                            else lookupAnyXml = resC2;
                         }
+                    }
+                }
 
-                        using (client)
+                if (!timedOut)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    var (okSys, sysXml) = await TryRunNativeWithTimeoutAsync(
+                        () => TryInstproxyBrowse(api, clientHandle, "System", showDemoted: false, showPlaceholders: false, CancellationToken.None),
+                        CloudNativePassTimeout, "instproxy_browse(System)", ct, DeferHandleDisposal).ConfigureAwait(false);
+                    if (okSys && sysXml is not null)
+                    {
+                        try
                         {
-                            ct.ThrowIfCancellationRequested();
-
-                            // Pass A: Lookup User + ShowPlaceholders + ShowDemotedApps
-                            lookupUserXml = TryInstproxyLookup(api, client, "User", showDemoted: true, showPlaceholders: true, ct)
-                                ?? TryInstproxyLookup(api, client, "User", showDemoted: false, showPlaceholders: true, ct);
-
-                            // Pass B: Browse User + ShowPlaceholders + ShowDemotedApps
-                            browseUserXml = TryInstproxyBrowse(api, client, "User", showDemoted: true, showPlaceholders: true, ct)
-                                ?? TryInstproxyBrowse(api, client, "User", showDemoted: true, showPlaceholders: false, ct);
-
-                            // Pass C: Lookup Any + ShowPlaceholders (catches placeholders whose ApplicationType != "User")
-                            lookupAnyXml = TryInstproxyLookup(api, client, "Any", showDemoted: true, showPlaceholders: true, ct)
-                                ?? TryInstproxyLookup(api, client, "Any", showDemoted: false, showPlaceholders: true, ct);
-
-                            // System bundles (reuses the same instproxy session)
-                            var sysXml = TryInstproxyBrowse(api, client, "System", showDemoted: false, showPlaceholders: false, ct);
-                            if (sysXml is not null)
+                            var doc = XDocument.Parse(sysXml);
+                            foreach (var (dict, fallbackId) in ExtractListingAppDicts(doc))
                             {
-                                try
-                                {
-                                    var doc = XDocument.Parse(sysXml);
-                                    foreach (var (dict, fallbackId) in ExtractListingAppDicts(doc))
-                                    {
-                                        var bundleId = PlistString(dict, "CFBundleIdentifier") ?? fallbackId;
-                                        if (!string.IsNullOrWhiteSpace(bundleId))
-                                            systemBundles.Add(bundleId);
-                                    }
-                                }
-                                catch { /* ignore */ }
+                                var bundleId = PlistString(dict, "CFBundleIdentifier") ?? fallbackId;
+                                if (!string.IsNullOrWhiteSpace(bundleId))
+                                    systemBundles.Add(bundleId);
                             }
                         }
+                        catch { /* ignore */ }
                     }
                 }
             }
-            catch (OperationCanceledException) { throw; }
-            catch (Exception ex)
+            finally
             {
-                AppLog.Warn($"Cloud scan: native installation_proxy query failed ({ex.Message})");
+                // Avoid disposing native handles that might still be referenced by a timed-out or cancelled call.
+                // DeferHandleDisposal disposes them safely once the background native call actually returns.
+                if (!timedOut && !abandoned)
+                {
+                    try { clientHandle.Dispose(); } catch { }
+                    try { svcHandle.Dispose(); } catch { }
+                    try { devHandle.Dispose(); } catch { }
+                }
             }
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex)
+        {
+            AppLog.Warn($"Cloud scan: native installation_proxy query failed ({ex.Message})");
+        }
 
-            return new NativeCloudListings(lookupUserXml, browseUserXml, lookupAnyXml, systemBundles);
-        }, ct);
+        return new NativeCloudListings(lookupUserXml, browseUserXml, lookupAnyXml, systemBundles);
+    }
 
     private static string BuildInstproxyOptionsXml(string applicationType, bool showDemoted, bool showPlaceholders)
     {
@@ -2140,8 +2312,9 @@ public sealed partial class InstallService
         }
     }
 
-    private Task<string?> TryReadSpringBoardIconStateXmlAsync(string udid, CancellationToken ct)
-        => Task.Run(() =>
+    private async Task<string?> TryReadSpringBoardIconStateXmlAsync(string udid, CancellationToken ct)
+    {
+        var (ok, xml) = await TryRunNativeWithTimeoutAsync(() =>
         {
             try
             {
@@ -2159,7 +2332,6 @@ public sealed partial class InstallService
 
                     using (client)
                     {
-                        ct.ThrowIfCancellationRequested();
                         if (api.SpringBoardServices.sbservices_get_icon_state(client, out var state, "2")
                             != SpringBoardServicesError.Success || state.IsInvalid)
                             return null;
@@ -2171,13 +2343,15 @@ public sealed partial class InstallService
                     }
                 }
             }
-            catch (OperationCanceledException) { throw; }
             catch (Exception ex)
             {
                 AppLog.Debug(() => $"SpringBoard icon state skipped: {ex.Message}");
                 return null;
             }
-        }, ct);
+        }, CloudSpringBoardTimeout, "SpringBoard icon state", ct).ConfigureAwait(false);
+
+        return ok ? xml : null;
+    }
 
     private static string? PlistHandleToUtf8Xml(PlistHandle handle)
     {

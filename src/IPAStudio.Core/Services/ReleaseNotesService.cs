@@ -56,6 +56,38 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.163",
+                    date: "30.12.2026",
+                    title: "Поддержка iPhone 18 / Duo, прогресс покупок, новый откат и фиксы облачных приложений",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "УСТРОЙСТВА",
+                            "Точное определение iPhone 18 Pro, 18 Pro Max, iPhone Duo и иконки",
+                            "Исправлены идентификаторы Apple (iPhone19,1/19,2 → 18 Pro, 19,3/19,7 → 18 Pro Max, 19,4/19,5/19,6 → iPhone Duo) и силуэты актуальных iPhone/iPad (включая 16e, 17e, Air, iPad Pro M5). Для iPhone Duo добавлена складная иконка-книжка с шарниром."),
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "СКАЧАТЬ IPA",
+                            "Информативный загрузчик истории покупок с реальным прогрессом",
+                            "Для длинных выборок («Все») история загружается по годам (--range YEAR-all) с показом процентов, таймера, найденных приложений и защитой кэша при частичном сбое, HTTP 429 или потере сети. Дефолтный зелёный индикатор заменён на карточку в стиле приложения."),
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "ИНТЕРФЕЙС",
+                            "Переработан блок «Откат к предыдущей версии» и окно пароля",
+                            "Выпадающий список версий, поля ввода пароля и кнопки оформлены по токенам Light/Dark тем вместо стандартных элементов Windows. Исправлено выравнивание раскрывающегося списка и дрожание текста при фокусе."),
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "НА УСТРОЙСТВЕ",
+                            "Прогресс сканирования и устранение зависаний/крашей",
+                            "Добавлен прогресс сканирования облачных приложений с этапом и таймером. Устранён use-after-free при отмене активного instproxy-вызова, иконки подгружаются в фоне с безопасной отменой."),
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "ОЧЕРЕДЬ",
+                            "Исправлено скачивание снятых приложений вроде TBirds из очереди",
+                            "Приведён к единому приоритету поиск AppStoreId (сначала тёплая история покупок, затем каталог, глобальный App Store и холодная история покупок с откатом при app not found). Tier 4 по токенам bundle ID теперь работает и при коротком/пустом имени."),
+                    }),
+                new ReleaseNote(
                     version: "1.8.162",
                     date: "28.12.2026",
                     title: "Симметричные отступы рабочей зоны на всех экранах",
@@ -2114,6 +2146,38 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.163",
+                date: "12/30/2026",
+                title: "iPhone 18 / Duo support, purchase loader progress, modern Rollback UI & TBirds fix",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "DEVICES",
+                        "Accurate iPhone 18 Pro, 18 Pro Max, iPhone Duo detection & outlines",
+                        "Fixed Apple ProductType mappings (iPhone19,1/19,2 → 18 Pro, 19,3/19,7 → 18 Pro Max, 19,4/19,5/19,6 → iPhone Duo) and refined recent iPhone/iPad silhouettes (including 16e, 17e, Air, and iPad Pro M5). Added a book-style foldable outline with center hinge for iPhone Duo."),
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "DIRECT DOWNLOAD",
+                        "Themed purchase history loader with yearly progress & early abort",
+                        "Full history loads year by year (--range YEAR-all) showing percentage, elapsed timer, and found count, with early abort on HTTP 429/network loss and no poisoning of the 15-minute cache on partial failures. Replaced the default green progress bar with a themed card."),
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "UI",
+                        "Redesigned Rollback block & PasswordPromptWindow",
+                        "Styled the version dropdown, password inputs, and buttons using Light/Dark theme tokens, fixed dropdown popup offset alignment, and eliminated 0.5 px text jitter on password focus."),
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "ON DEVICE",
+                        "Cloud scan progress & cancel safety",
+                        "Added step, timer, and counter progress for cloud-app scanning, deferred native handle disposal to prevent use-after-free on cancel during instproxy calls, and made background icon loading cancel-safe."),
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "QUEUE",
+                        "Fixed downloading delisted apps like TBirds from the queue",
+                        "Unified AppStoreId resolution priority (warm purchase history first, then local catalog, global storefront, and cold purchase-history rescue on app not found). Tier 4 bundle-token matching now runs even for empty/1-char app names, with tighter generic-token filtering."),
+                }),
             new ReleaseNote(
                 version: "1.8.162",
                 date: "12/28/2026",

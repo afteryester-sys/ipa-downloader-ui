@@ -66,6 +66,27 @@ public sealed class DownloadResult
     /// <summary>True when the failure was "the Apple ID does not own this app".</summary>
     public bool LicenseRequired { get; init; }
 
+    /// <summary>
+    /// Numeric App Store ID resolved automatically during download when the caller supplied
+    /// <see cref="AppEntry.AppStoreId"/> &lt;= 0. Callers can persist ownership or retry
+    /// explicit licensing against this ID instead of <c>0</c>.
+    /// </summary>
+    public long? ResolvedAppStoreId { get; init; }
+
+    public DownloadResult WithResolvedAppStoreId(long? resolvedId) =>
+        resolvedId is > 0 && ResolvedAppStoreId is null
+            ? new DownloadResult
+            {
+                Success = Success,
+                IpaPath = IpaPath,
+                Error = Error,
+                Detail = Detail,
+                SessionExpired = SessionExpired,
+                LicenseRequired = LicenseRequired,
+                ResolvedAppStoreId = resolvedId,
+            }
+            : this;
+
     public static DownloadResult Ok(string path) => new() { Success = true, IpaPath = path };
 
     public static DownloadResult Fail(string error, string? detail = null) =>
@@ -249,6 +270,22 @@ public sealed partial class DownloadService
     /// behaviour — so any caller that does not wire this up is unaffected.
     /// </summary>
     public Func<ResumeMode>? ResumeModeProvider { get; set; }
+
+    /// <summary>
+    /// Optional local catalog resolver returning a known numeric App Store ID for
+    /// <c>(bundleId, appName)</c> without hitting the network. Wired at startup to
+    /// <see cref="CatalogService.ResolveLocalAppStoreId"/> so direct callers of
+    /// <see cref="DownloadAsync"/> resolve delisted/renamed apps in &lt;1 ms before falling
+    /// back to purchase history or global storefronts.
+    /// </summary>
+    public Func<string?, string?, long?>? LocalCatalogIdResolver { get; set; }
+
+    /// <summary>
+    /// Optional local-only purchase metadata hydrator wired to
+    /// <see cref="CatalogService.HydratePurchaseBundleIdsLocalAsync"/> so cached purchase
+    /// records receive known <see cref="PurchasedApp.BundleId"/> values before matching.
+    /// </summary>
+    public Func<IReadOnlyList<PurchasedApp>, CancellationToken, Task>? HydratePurchasesLocalAsync { get; set; }
 
     private ResumeMode CurrentResumeMode
     {
@@ -614,10 +651,31 @@ public sealed partial class DownloadService
     /// </param>
     public async Task<PurchasesResult> ListPurchasesAsync(
         bool includeAllHistory = false,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        IProgress<PurchaseLoadProgress>? progress = null)
     {
         if (!File.Exists(_tools.IpatoolPath))
             return PurchasesResult.Fail(Loc.Get("L.Error.ToolFailure"), $"Missing {_tools.IpatoolPath}");
+
+        var requestEmail = _auth.CurrentAccount?.Email?.Trim();
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+
+        if (includeAllHistory)
+        {
+            var rangeResult = await ListPurchasesByYearAsync(requestEmail, sw, progress, ct).ConfigureAwait(false);
+            if (rangeResult is not null)
+                return rangeResult;
+            // null signals that --range is unsupported by the active backend; fall back to --all.
+        }
+
+        progress?.Report(new PurchaseLoadProgress(
+            IsAllHistory: includeAllHistory,
+            CurrentYear: null,
+            CompletedYears: 0,
+            TotalYears: 1,
+            LoadedCount: 0,
+            Elapsed: sw.Elapsed,
+            Phase: "fetching"));
 
         var args = new List<string> { "list-purchases" };
         if (includeAllHistory)
@@ -628,7 +686,6 @@ public sealed partial class DownloadService
             "--format", "json",
         });
 
-        var requestEmail = _auth.CurrentAccount?.Email?.Trim();
         var sessionRenewed = false;
 
         for (var attempt = 0; attempt < 2; attempt++)
@@ -683,21 +740,17 @@ public sealed partial class DownloadService
             try
             {
                 var apps = ParsePurchasesJson(output);
+                progress?.Report(new PurchaseLoadProgress(
+                    IsAllHistory: includeAllHistory,
+                    CurrentYear: null,
+                    CompletedYears: 1,
+                    TotalYears: 1,
+                    LoadedCount: apps.Count,
+                    Elapsed: sw.Elapsed,
+                    Phase: "done"));
                 AppLog.Info($"list-purchases{(includeAllHistory ? " (--all)" : "")}: loaded {apps.Count} app(s)");
                 if (includeAllHistory)
-                {
-                    var activeEmail = _auth.CurrentAccount?.Email?.Trim();
-                    if (!string.IsNullOrWhiteSpace(requestEmail)
-                        && string.Equals(activeEmail, requestEmail, StringComparison.OrdinalIgnoreCase))
-                    {
-                        lock (_purchasesCacheLock)
-                        {
-                            _cachedPurchasesEmail = activeEmail;
-                            _cachedPurchases = apps;
-                            _cachedPurchasesAtUtc = DateTimeOffset.UtcNow;
-                        }
-                    }
-                }
+                    CacheFullPurchasesIfActiveAccount(requestEmail, apps);
                 return PurchasesResult.Ok(apps);
             }
             catch (JsonException ex)
@@ -708,6 +761,236 @@ public sealed partial class DownloadService
         }
 
         return PurchasesResult.Fail(Loc.Get("L.Direct.Purchases.LoadFailed"));
+    }
+
+    private void CacheFullPurchasesIfActiveAccount(string? requestEmail, IReadOnlyList<PurchasedApp> apps)
+    {
+        var activeEmail = _auth.CurrentAccount?.Email?.Trim();
+        if (!string.IsNullOrWhiteSpace(requestEmail)
+            && string.Equals(activeEmail, requestEmail, StringComparison.OrdinalIgnoreCase))
+        {
+            lock (_purchasesCacheLock)
+            {
+                _cachedPurchasesEmail = activeEmail;
+                _cachedPurchases = apps;
+                _cachedPurchasesAtUtc = DateTimeOffset.UtcNow;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Queries full purchase history one calendar year at a time (<c>--range YEAR-all</c>)
+    /// from the current year down to 2008 so the UI gets real year-by-year progress and
+    /// live item counts instead of waiting silently for a 5–10 minute <c>--all</c> run.
+    /// Returns <c>null</c> only if the backend does not support <c>--range</c>.
+    /// </summary>
+    private async Task<PurchasesResult?> ListPurchasesByYearAsync(
+        string? requestEmail,
+        System.Diagnostics.Stopwatch sw,
+        IProgress<PurchaseLoadProgress>? progress,
+        CancellationToken ct)
+    {
+        const int firstYear = 2008;
+        var currentYear = Math.Max(firstYear, DateTime.UtcNow.Year);
+        var totalYears = currentYear - firstYear + 1;
+        var merged = new Dictionary<long, PurchasedApp>();
+        var anyYearSucceeded = false;
+        var failedYears = 0;
+        var consecutiveNetworkFailures = 0;
+        var abortedEarly = false;
+        var sessionRenewed = false;
+        PurchasesResult? lastFailure = null;
+
+        for (var i = 0; i < totalYears; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            var year = currentYear - i;
+
+            progress?.Report(new PurchaseLoadProgress(
+                IsAllHistory: true,
+                CurrentYear: year,
+                CompletedYears: i,
+                TotalYears: totalYears,
+                LoadedCount: merged.Count,
+                Elapsed: sw.Elapsed,
+                Phase: "year"));
+
+            var args = new List<string>
+            {
+                "list-purchases",
+                "--range", $"{year}-all",
+                "--keychain-passphrase", _auth.ActiveKeychainPassphrase,
+                "--format", "json",
+            };
+
+            var yearDone = false;
+            var yearRateLimited = false;
+            var yearHardNetworkFailure = false;
+            var yearUnsupported = false;
+            for (var attempt = 0; attempt < 2 && !yearDone; attempt++)
+            {
+                IpatoolProfile.RepairCookieJar(_tools, force: attempt > 0);
+
+                var result = await _runner.RunAsync(
+                    _tools.IpatoolPath,
+                    args,
+                    closeStdin: true,
+                    workingDirectory: _tools.IpatoolWorkingDirectory,
+                    environment: _tools.IpatoolEnvironment,
+                    quiet: true,
+                    ct: ct).ConfigureAwait(false);
+
+                var output = result.CombinedOutput;
+
+                if (!result.Success && IpatoolProfile.IsCookieJarFailure(output) && attempt == 0)
+                    continue;
+
+                if (!result.Success && IsUnsupportedPurchasesCommand(output))
+                {
+                    if (!anyYearSucceeded && i == 0)
+                    {
+                        AppLog.Info("list-purchases --range is unsupported by active backend; falling back to --all.");
+                        return null;
+                    }
+                    lastFailure = PurchasesResult.Fail(Loc.Get("L.Direct.Purchases.UnsupportedBackend"), output);
+                    yearUnsupported = true;
+                    break;
+                }
+
+                if (IsPurchasesSessionExpired(output))
+                {
+                    if (!sessionRenewed && _auth.CanReauthenticate)
+                    {
+                        sessionRenewed = true;
+                        if (await _auth.TryReauthenticateAsync(ct).ConfigureAwait(false))
+                        {
+                            attempt--;
+                            continue;
+                        }
+                    }
+
+                    AppLog.Warn($"list-purchases ({year}): {SessionExpiredDetail} ({ExtractError(output)})");
+                    return PurchasesResult.Expired(output);
+                }
+
+                if (!result.Success)
+                {
+                    var raw = ExtractError(output);
+                    if (IsRateLimitFailure(output))
+                    {
+                        AppLog.Warn($"list-purchases ({year}) rate-limited: {raw}");
+                        lastFailure = PurchasesResult.Fail(DescribeStoreFailure(output), output);
+                        yearRateLimited = true;
+                        break;
+                    }
+
+                    if (attempt == 0 && IpatoolProfile.IsTransientAuthFailure(output))
+                        continue;
+
+                    yearHardNetworkFailure = IsHardNetworkFailure(output);
+                    AppLog.Warn($"list-purchases ({year}) failed: {raw}");
+                    var msg = DescribeStoreFailure(output);
+                    if (msg == Loc.Get("L.Error.DownloadFailed"))
+                        msg = Loc.Get("L.Direct.Purchases.LoadFailed");
+                    lastFailure = PurchasesResult.Fail(msg, output);
+                    break;
+                }
+
+                try
+                {
+                    var yearApps = ParsePurchasesJson(output);
+                    foreach (var app in yearApps)
+                    {
+                        if (!merged.TryGetValue(app.AppStoreId, out var existing)
+                            || (app.PurchaseDate ?? DateTimeOffset.MinValue) >= (existing.PurchaseDate ?? DateTimeOffset.MinValue))
+                        {
+                            merged[app.AppStoreId] = app;
+                        }
+                    }
+                    anyYearSucceeded = true;
+                    yearDone = true;
+                }
+                catch (JsonException ex)
+                {
+                    AppLog.Warn($"list-purchases ({year}) JSON parse failed: {ex.Message}");
+                    lastFailure = PurchasesResult.Fail(Loc.Get("L.Direct.Purchases.LoadFailed"), output);
+                    break;
+                }
+            }
+
+            if (yearDone)
+            {
+                consecutiveNetworkFailures = 0;
+            }
+            else
+            {
+                failedYears++;
+                if (yearUnsupported || yearRateLimited)
+                {
+                    abortedEarly = true;
+                    break;
+                }
+                if (yearHardNetworkFailure)
+                {
+                    consecutiveNetworkFailures++;
+                    if (consecutiveNetworkFailures >= 2)
+                    {
+                        AppLog.Warn("list-purchases: aborting yearly scan after consecutive network failures.");
+                        abortedEarly = true;
+                        break;
+                    }
+                }
+                else
+                {
+                    consecutiveNetworkFailures = 0;
+                }
+            }
+
+            progress?.Report(new PurchaseLoadProgress(
+                IsAllHistory: true,
+                CurrentYear: year,
+                CompletedYears: i + 1,
+                TotalYears: totalYears,
+                LoadedCount: merged.Count,
+                Elapsed: sw.Elapsed,
+                Phase: "year"));
+        }
+
+        if (!anyYearSucceeded)
+            return lastFailure ?? PurchasesResult.Fail(Loc.Get("L.Direct.Purchases.LoadFailed"));
+
+        var finalApps = merged.Values
+            .OrderByDescending(a => a.PurchaseDate ?? DateTimeOffset.MinValue)
+            .ThenBy(a => a.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        AppLog.Info($"list-purchases (--all via yearly ranges): loaded {finalApps.Count} app(s) in {sw.Elapsed.TotalSeconds:0.1}s (failedYears={failedYears}, abortedEarly={abortedEarly})");
+        // Only cache as full history when every year succeeded, so a transient error on one
+        // year never poisons the 15-minute cache or cloud-app ownership matching.
+        if (failedYears == 0 && !abortedEarly)
+            CacheFullPurchasesIfActiveAccount(requestEmail, finalApps);
+        return PurchasesResult.Ok(finalApps);
+    }
+
+    private static bool IsRateLimitFailure(string? output)
+    {
+        if (string.IsNullOrWhiteSpace(output)) return false;
+        var lower = output.ToLowerInvariant();
+        return lower.Contains("http 429")
+            || lower.Contains("status 429")
+            || lower.Contains("too many requests")
+            || lower.Contains("rate limit");
+    }
+
+    private static bool IsHardNetworkFailure(string? output)
+    {
+        if (string.IsNullOrWhiteSpace(output)) return false;
+        var lower = output.ToLowerInvariant();
+        return lower.Contains("no such host")
+            || lower.Contains("could not resolve host")
+            || lower.Contains("connection refused")
+            || lower.Contains("network is unreachable")
+            || lower.Contains("ssl connect error");
     }
 
     private static bool IsUnsupportedPurchasesCommand(string? output)
@@ -1111,14 +1394,22 @@ public sealed partial class DownloadService
 
         // When an app arrives without a numeric AppStoreId (common on modern iOS where
         // installation_proxy omits iTunesMetadata, and for delisted apps absent from the
-        // regional App Store), resolve the numeric ID from the signed-in Apple ID's full
-        // purchase history (or global storefront) BEFORE building the output path or calling
-        // ipatool. Calling `ipatool download -i <AppStoreId>` works for delisted apps the
-        // exact same way the Purchases tab does, whereas `-b <bundleId>` fails with
-        // "app not found".
+        // regional App Store), resolve the numeric ID from the warm purchase history cache,
+        // the local catalog, global storefronts, or cold purchase history BEFORE building
+        // the output path or calling ipatool. Calling `ipatool download -i <AppStoreId>`
+        // works for delisted apps the exact same way Direct Download does, whereas
+        // `-b <bundleId>` fails with "app not found".
+        long? resolvedAppStoreId = null;
+        var resolvedSource = ResolvedIdSource.None;
         if (app.AppStoreId <= 0 && (!string.IsNullOrWhiteSpace(app.BundleId) || !string.IsNullOrWhiteSpace(app.Name)))
         {
-            app = await TryResolveMissingAppStoreIdAsync(app, ct).ConfigureAwait(false);
+            var (resolved, source) = await TryResolveMissingAppStoreIdAsync(app, ct).ConfigureAwait(false);
+            if (resolved.AppStoreId > 0)
+            {
+                resolvedAppStoreId = resolved.AppStoreId;
+                resolvedSource = source;
+                app = resolved;
+            }
         }
 
         var outputPath = BuildOutputPath(app, targetFolder, fileNameOverride);
@@ -1141,7 +1432,7 @@ public sealed partial class DownloadService
         {
             progress?.Report(new DownloadProgress(
                 100, reused.Length, reused.Length, 0, DownloadPhase.Transferring, TimeSpan.Zero, 1));
-            return DownloadResult.Ok(reused.FullName);
+            return DownloadResult.Ok(reused.FullName).WithResolvedAppStoreId(resolvedAppStoreId);
         }
 
         string? replaceTarget = null;
@@ -1256,6 +1547,9 @@ public sealed partial class DownloadService
         // Guards the bundle-id fallback below so it is attempted once, not on every retry.
         var triedBundleId = false;
 
+        // Guards the cold purchase-history fallback when a heuristic local/global ID failed.
+        var triedPurchaseFallback = false;
+
         // Guards the silent re-login below, likewise once per download.
         var sessionRenewed = false;
 
@@ -1267,9 +1561,44 @@ public sealed partial class DownloadService
                 app, outputPath, stagingDir, autoPurchase, sizeHint, progress, attempt, ct).ConfigureAwait(false);
 
             // The swap happens only now, with a complete file in hand.
-            if (result.Success) return FinishReplace(result, replaceTarget);
+            if (result.Success) return FinishReplace(result, replaceTarget).WithResolvedAppStoreId(resolvedAppStoreId);
 
             lastError = result.Error;
+
+            // If a heuristic ID (from the local catalog or global storefront) failed with
+            // "app not found" and the purchase cache wasn't warm yet, consult the signed-in
+            // Apple ID's full purchase history once before falling back to `-b <bundleId>`.
+            if (!triedPurchaseFallback
+                && resolvedSource is ResolvedIdSource.LocalCatalog or ResolvedIdSource.GlobalStorefront
+                && !result.SessionExpired
+                && !result.LicenseRequired
+                && IsNotInStoreOutput(result.Detail)
+                && _auth.IsAuthenticated
+                && !TryGetCachedFullPurchases(out _, out _))
+            {
+                triedPurchaseFallback = true;
+                var purchased = await TryResolveFromColdPurchasesAsync(app, ct).ConfigureAwait(false);
+                if (purchased is not null && purchased.AppStoreId > 0 && purchased.AppStoreId != app.AppStoreId)
+                {
+                    AppLog.Info(
+                        $"download: heuristic id {app.AppStoreId} was refused; retrying with " +
+                        $"purchased id {purchased.AppStoreId} for '{app.Name}'");
+                    app = purchased;
+                    resolvedAppStoreId = purchased.AppStoreId;
+                    resolvedSource = ResolvedIdSource.PurchaseHistory;
+
+                    var (purchaseRetry, purchaseTransient) = await DownloadOnceAsync(
+                        app, outputPath, stagingDir, autoPurchase, sizeHint, progress, attempt, ct)
+                        .ConfigureAwait(false);
+
+                    if (purchaseRetry.Success)
+                        return FinishReplace(purchaseRetry, replaceTarget).WithResolvedAppStoreId(resolvedAppStoreId);
+
+                    result = purchaseRetry;
+                    transient = purchaseTransient;
+                    lastError = result.Error;
+                }
+            }
 
             // The store refused the numeric id, but the app has a bundle identifier we have
             // not tried yet. Worth one last go, though only as a long shot: resolving a
@@ -1295,12 +1624,16 @@ public sealed partial class DownloadService
                     byBundle, outputPath, stagingDir, autoPurchase, sizeHint, progress, attempt, ct)
                     .ConfigureAwait(false);
 
+                // Do NOT attach the rejected resolvedAppStoreId when the bundle-id retry
+                // succeeded: that ID was just refused by Apple and must not be marked owned.
                 if (retry.Success) return FinishReplace(retry, replaceTarget);
 
                 // Keep the numeric-id error: that request named the exact app, so its
                 // verdict says why the download failed. The bundle-id attempt can only ever
                 // add "not found", which would bury the real reason.
-                return result;
+                return resolvedSource == ResolvedIdSource.PurchaseHistory || result.LicenseRequired
+                    ? result.WithResolvedAppStoreId(resolvedAppStoreId)
+                    : result;
             }
 
             // Apple expired the token mid-session. When the credentials from this session's
@@ -1324,7 +1657,7 @@ public sealed partial class DownloadService
             }
 
             // Auth, license, disk and "app not available" errors will not fix themselves.
-            if (!transient || attempt == attempts) return result;
+            if (!transient || attempt == attempts) return result.WithResolvedAppStoreId(resolvedAppStoreId);
 
             // Back off briefly, then start over. Show the user that we are retrying
             // instead of leaving the bar frozen at wherever it died.
@@ -1340,7 +1673,8 @@ public sealed partial class DownloadService
             }
         }
 
-        return DownloadResult.Fail(lastError ?? Loc.Get("L.Error.DownloadFailed"));
+        return DownloadResult.Fail(lastError ?? Loc.Get("L.Error.DownloadFailed"))
+            .WithResolvedAppStoreId(resolvedAppStoreId);
     }
 
     /// <summary>
@@ -1361,98 +1695,181 @@ public sealed partial class DownloadService
            && !result.LicenseRequired
            && IsNotInStoreOutput(result.Detail);
 
-    /// <summary>
-    /// Resolves a missing numeric <see cref="AppEntry.AppStoreId"/> so delisted cloud/device
-    /// apps download via <c>ipatool download -i &lt;id&gt;</c> (identical to the Purchases tab)
-    /// instead of failing with <c>-b &lt;bundleId&gt; -> app not found</c>.
-    /// </summary>
-    private async Task<AppEntry> TryResolveMissingAppStoreIdAsync(AppEntry app, CancellationToken ct)
+    private enum ResolvedIdSource
     {
-        static AppEntry WithResolvedId(AppEntry source, long id, LicenseState? license = null) => new()
-        {
-            Name = source.Name,
-            AppStoreId = id,
-            BundleId = source.BundleId,
-            IconUrl = source.IconUrl,
-            IconUrlLarge = source.IconUrlLarge,
-            CachedIconPath = source.CachedIconPath,
-            Developer = source.Developer,
-            LatestVersion = source.LatestVersion,
-            Category = source.Category,
-            FileSizeBytes = source.FileSizeBytes,
-            MinimumOsVersion = source.MinimumOsVersion,
-            License = license ?? source.License,
-            IsProvisional = source.IsProvisional,
-            HasLocalMetadata = source.HasLocalMetadata,
-        };
+        None = 0,
+        PurchaseHistory = 1,
+        LocalCatalog = 2,
+        GlobalStorefront = 3,
+    }
 
+    private static AppEntry CloneWithResolvedId(AppEntry source, long id, LicenseState? license = null) => new()
+    {
+        Name = source.Name,
+        AppStoreId = id,
+        BundleId = source.BundleId,
+        IconUrl = source.IconUrl,
+        IconUrlLarge = source.IconUrlLarge,
+        CachedIconPath = source.CachedIconPath,
+        Developer = source.Developer,
+        LatestVersion = source.LatestVersion,
+        Category = source.Category,
+        FileSizeBytes = source.FileSizeBytes,
+        MinimumOsVersion = source.MinimumOsVersion,
+        License = license ?? source.License,
+        IsProvisional = source.IsProvisional,
+        HasLocalMetadata = source.HasLocalMetadata,
+    };
+
+    private async Task<AppEntry?> TryResolveFromColdPurchasesAsync(AppEntry app, CancellationToken ct)
+    {
         try
         {
-            // 1. Check the signed-in Apple ID's purchase history (authoritative even for
-            //    apps completely deleted from every App Store worldwide).
-            if (_auth.IsAuthenticated)
+            var (purchases, email, ok) = await GetCachedFullPurchasesAsync(forceRefresh: false, ct)
+                .ConfigureAwait(false);
+            if (!ok || purchases.Count == 0)
+                return null;
+
+            if (HydratePurchasesLocalAsync is not null)
             {
-                var (purchases, email, ok) = await GetCachedFullPurchasesAsync(forceRefresh: false, ct)
-                    .ConfigureAwait(false);
-                if (ok && purchases.Count > 0)
+                try { await HydratePurchasesLocalAsync(purchases, ct).ConfigureAwait(false); }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception ex)
                 {
-                    var match = CloudAppService.MatchPurchase(app.BundleId, app.Name, app.AppStoreId, purchases);
-                    if (match is not null && match.AppStoreId > 0)
-                    {
-                        AppLog.Info(
-                            $"download: resolved '{app.Name}' ({app.BundleId}) -> AppStoreId {match.AppStoreId} " +
-                            $"from purchase history ({email})");
-                        return WithResolvedId(app, match.AppStoreId, LicenseState.Owned);
-                    }
+                    AppLog.Debug(() => $"download: local purchase hydration skipped: {ex.Message}");
                 }
             }
 
-            // 2. Fallback: look up BundleId across all global storefronts (e.g. US) for apps
-            //    removed only from the regional storefront (like DJI Mimo in RU).
-            if (!string.IsNullOrWhiteSpace(app.BundleId))
+            var match = CloudAppService.MatchPurchase(app.BundleId, app.Name, app.AppStoreId, purchases);
+            if (match is not null && match.AppStoreId > 0)
             {
-                foreach (var storefront in ItunesStorefront.Candidates)
-                {
-                    ct.ThrowIfCancellationRequested();
-                    try
-                    {
-                        var url = $"https://itunes.apple.com/lookup?bundleId={Uri.EscapeDataString(app.BundleId!)}"
-                                  + ItunesStorefront.CountryParam(storefront);
-                        using var response = await _http.GetAsync(url, ct).ConfigureAwait(false);
-                        if (!response.IsSuccessStatusCode) continue;
-
-                        await using var body = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-                        using var doc = await JsonDocument.ParseAsync(body, cancellationToken: ct).ConfigureAwait(false);
-                        if (!doc.RootElement.TryGetProperty("results", out var arr) || arr.ValueKind != JsonValueKind.Array)
-                            continue;
-
-                        foreach (var item in arr.EnumerateArray())
-                        {
-                            if (item.TryGetProperty("trackId", out var tid) && tid.ValueKind == JsonValueKind.Number)
-                            {
-                                var id = tid.GetInt64();
-                                if (id > 0)
-                                {
-                                    AppLog.Info(
-                                        $"download: resolved '{app.Name}' ({app.BundleId}) -> AppStoreId {id} " +
-                                        $"via global storefront '{(string.IsNullOrEmpty(storefront) ? "us" : storefront)}'");
-                                    return WithResolvedId(app, id);
-                                }
-                            }
-                        }
-                    }
-                    catch (OperationCanceledException) { throw; }
-                    catch { /* try next storefront */ }
-                }
+                AppLog.Info(
+                    $"download: resolved '{app.Name}' ({app.BundleId}) -> AppStoreId {match.AppStoreId} " +
+                    $"from purchase history ({email})");
+                return CloneWithResolvedId(app, match.AppStoreId, LicenseState.Owned);
             }
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex)
         {
-            AppLog.Debug(() => $"download: purchase/global ID resolution skipped for '{app.Name}': {ex.Message}");
+            AppLog.Debug(() => $"download: cold purchase ID resolution skipped for '{app.Name}': {ex.Message}");
         }
 
-        return app;
+        return null;
+    }
+
+    /// <summary>
+    /// Resolves a missing numeric <see cref="AppEntry.AppStoreId"/> so delisted cloud/device
+    /// apps download via <c>ipatool download -i &lt;id&gt;</c> (identical to Direct Download)
+    /// instead of failing with <c>-b &lt;bundleId&gt; -> app not found</c>.
+    /// </summary>
+    private async Task<(AppEntry Entry, ResolvedIdSource Source)> TryResolveMissingAppStoreIdAsync(
+        AppEntry app,
+        CancellationToken ct)
+    {
+        // 1. Fast zero-wait check against an already-warm purchase history cache (authoritative
+        //    for the signed-in Apple ID, so it takes precedence over static catalog heuristics).
+        if (_auth.IsAuthenticated
+            && TryGetCachedFullPurchases(out var cachedPurchases, out var cachedEmail)
+            && cachedPurchases.Count > 0)
+        {
+            if (HydratePurchasesLocalAsync is not null)
+            {
+                try { await HydratePurchasesLocalAsync(cachedPurchases, ct).ConfigureAwait(false); }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception ex)
+                {
+                    AppLog.Debug(() => $"download: local purchase hydration skipped: {ex.Message}");
+                }
+            }
+
+            try
+            {
+                var cachedMatch = CloudAppService.MatchPurchase(app.BundleId, app.Name, app.AppStoreId, cachedPurchases);
+                if (cachedMatch is not null && cachedMatch.AppStoreId > 0)
+                {
+                    AppLog.Info(
+                        $"download: resolved '{app.Name}' ({app.BundleId}) -> AppStoreId {cachedMatch.AppStoreId} " +
+                        $"from cached purchase history ({cachedEmail})");
+                    return (CloneWithResolvedId(app, cachedMatch.AppStoreId, LicenseState.Owned),
+                        ResolvedIdSource.PurchaseHistory);
+                }
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex)
+            {
+                AppLog.Debug(() => $"download: cached purchase match skipped for '{app.Name}': {ex.Message}");
+            }
+        }
+
+        // 2. Check the local catalog / known bundle->ID table / unique name / distinctive
+        //    bundle-ID tokens (0 ms, no network calls or Apple rate limits).
+        try
+        {
+            if (LocalCatalogIdResolver?.Invoke(app.BundleId, app.Name) is { } localId && localId > 0)
+            {
+                AppLog.Info(
+                    $"download: resolved '{app.Name}' ({app.BundleId}) -> AppStoreId {localId} " +
+                    "from local catalog");
+                return (CloneWithResolvedId(app, localId), ResolvedIdSource.LocalCatalog);
+            }
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex)
+        {
+            AppLog.Debug(() => $"download: local catalog ID resolution skipped for '{app.Name}': {ex.Message}");
+        }
+
+        // 3. Fallback: look up BundleId across all global storefronts (e.g. US) for apps
+        //    removed only from the regional storefront (like DJI Mimo in RU) without
+        //    blocking on a full multi-year list-purchases scan.
+        if (!string.IsNullOrWhiteSpace(app.BundleId))
+        {
+            foreach (var storefront in ItunesStorefront.Candidates)
+            {
+                ct.ThrowIfCancellationRequested();
+                try
+                {
+                    var url = $"https://itunes.apple.com/lookup?bundleId={Uri.EscapeDataString(app.BundleId!)}"
+                              + ItunesStorefront.CountryParam(storefront);
+                    using var response = await _http.GetAsync(url, ct).ConfigureAwait(false);
+                    if (!response.IsSuccessStatusCode) continue;
+
+                    await using var body = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+                    using var doc = await JsonDocument.ParseAsync(body, cancellationToken: ct).ConfigureAwait(false);
+                    if (!doc.RootElement.TryGetProperty("results", out var arr) || arr.ValueKind != JsonValueKind.Array)
+                        continue;
+
+                    foreach (var item in arr.EnumerateArray())
+                    {
+                        if (item.TryGetProperty("trackId", out var tid) && tid.ValueKind == JsonValueKind.Number)
+                        {
+                            var id = tid.GetInt64();
+                            if (id > 0)
+                            {
+                                AppLog.Info(
+                                    $"download: resolved '{app.Name}' ({app.BundleId}) -> AppStoreId {id} " +
+                                    $"via global storefront '{(string.IsNullOrEmpty(storefront) ? "us" : storefront)}'");
+                                return (CloneWithResolvedId(app, id), ResolvedIdSource.GlobalStorefront);
+                            }
+                        }
+                    }
+                }
+                catch (OperationCanceledException) { throw; }
+                catch { /* try next storefront */ }
+            }
+        }
+
+        // 4. Last resort: fetch the signed-in Apple ID's full purchase history (authoritative
+        //    even for apps completely deleted from every App Store worldwide).
+        if (_auth.IsAuthenticated && !TryGetCachedFullPurchases(out _, out _))
+        {
+            var purchased = await TryResolveFromColdPurchasesAsync(app, ct).ConfigureAwait(false);
+            if (purchased is not null && purchased.AppStoreId > 0)
+                return (purchased, ResolvedIdSource.PurchaseHistory);
+        }
+
+        return (app, ResolvedIdSource.None);
     }
 
     /// <summary>One ipatool download invocation. Returns the result plus whether the
@@ -2518,35 +2935,42 @@ public sealed partial class DownloadService
     // size changes with every release, and a figure left over from an older build made the
     // bar run past its own total. JSON object keys are strings anyway, so tables written by
     // earlier versions (which were keyed by the numeric id) still load unchanged.
-    private static Dictionary<string, long>? _learnedSizes;
+    // Keyed by LearnedSizesFile path so separate DataFolderOverride instances (e.g. tests)
+    // never read or poison another profile's learned sizes.
+    private static readonly Dictionary<string, Dictionary<string, long>> LearnedSizesByPath =
+        new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Loads the learned-size table, or an empty one if absent/unreadable.</summary>
     private Dictionary<string, long> LoadLearnedSizes()
     {
         lock (LearnedSizesLock)
         {
-            if (_learnedSizes is not null) return _learnedSizes;
+            var path = _tools.LearnedSizesFile;
+            if (LearnedSizesByPath.TryGetValue(path, out var existing))
+                return existing;
 
+            Dictionary<string, long> table;
             try
             {
-                if (File.Exists(_tools.LearnedSizesFile))
+                if (File.Exists(path))
                 {
-                    var json = File.ReadAllText(_tools.LearnedSizesFile);
-                    _learnedSizes = JsonSerializer.Deserialize<Dictionary<string, long>>(json)
-                                    ?? new Dictionary<string, long>();
+                    var json = File.ReadAllText(path);
+                    table = JsonSerializer.Deserialize<Dictionary<string, long>>(json)
+                            ?? new Dictionary<string, long>();
                 }
                 else
                 {
-                    _learnedSizes = new Dictionary<string, long>();
+                    table = new Dictionary<string, long>();
                 }
             }
             catch
             {
                 // A corrupt file must not break downloading; start over with an empty table.
-                _learnedSizes = new Dictionary<string, long>();
+                table = new Dictionary<string, long>();
             }
 
-            return _learnedSizes;
+            LearnedSizesByPath[path] = table;
+            return table;
         }
     }
 

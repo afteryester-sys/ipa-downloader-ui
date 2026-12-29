@@ -20,6 +20,9 @@ public enum DeviceFront
 
     /// <summary>Tablet with even bezels and no home button. iPad Pro 11" onwards, Air 4+, mini 6+.</summary>
     TabletFlat,
+
+    /// <summary>Book-style foldable phone (iPhone Duo) with a center hinge line.</summary>
+    Foldable,
 }
 
 /// <summary>
@@ -129,11 +132,12 @@ public static class DeviceModels
 
         // ───────────────── iPhone 18 Series & Duo ──
         ["iPhone19,1"] = "iPhone 18 Pro",
-        ["iPhone19,2"] = "iPhone 18 Pro Max",
-        ["iPhone19,3"] = "iPhone 18",
-        ["iPhone19,4"] = "iPhone 18 Plus",
+        ["iPhone19,2"] = "iPhone 18 Pro",
+        ["iPhone19,3"] = "iPhone 18 Pro Max",
+        ["iPhone19,4"] = "iPhone Duo",
         ["iPhone19,5"] = "iPhone Duo",
         ["iPhone19,6"] = "iPhone Duo",
+        ["iPhone19,7"] = "iPhone 18 Pro Max",
 
         // ───────────────── iPad ─────────────────
         ["iPad1,1"] = "iPad",
@@ -233,6 +237,14 @@ public static class DeviceModels
         ["iPad16,4"] = "iPad Pro (11\", M4)",
         ["iPad16,5"] = "iPad Pro (13\", M4)",
         ["iPad16,6"] = "iPad Pro (13\", M4)",
+        ["iPad16,8"] = "iPad Air (11\", M4)",
+        ["iPad16,9"] = "iPad Air (11\", M4)",
+        ["iPad16,10"] = "iPad Air (13\", M4)",
+        ["iPad16,11"] = "iPad Air (13\", M4)",
+        ["iPad17,1"] = "iPad Pro (11\", M5)",
+        ["iPad17,2"] = "iPad Pro (11\", M5)",
+        ["iPad17,3"] = "iPad Pro (13\", M5)",
+        ["iPad17,4"] = "iPad Pro (13\", M5)",
 
         // ───────────────── iPod touch ─────────────────
         ["iPod1,1"] = "iPod touch",
@@ -261,12 +273,10 @@ public static class DeviceModels
             {
                 return minor switch
                 {
-                    1 => "iPhone 18 Pro",
-                    2 => "iPhone 18 Pro Max",
-                    3 => "iPhone 18",
-                    4 => "iPhone 18 Plus",
-                    5 or 6 => "iPhone Duo",
-                    _ => "iPhone 18"
+                    1 or 2 => "iPhone 18 Pro",
+                    3 or 7 => "iPhone 18 Pro Max",
+                    4 or 5 or 6 => "iPhone Duo",
+                    _ => "iPhone"
                 };
             }
             return "iPhone";
@@ -288,8 +298,12 @@ public static class DeviceModels
     private static readonly DeviceSilhouette PhoneNotchMini = new(131.5, 64.2, 15.0, DeviceFront.Notch);
     private static readonly DeviceSilhouette PhoneNotchMax = new(160.8, 78.1, 17.0, DeviceFront.Notch);
     private static readonly DeviceSilhouette PhoneIsland = new(147.6, 71.6, 16.0, DeviceFront.DynamicIsland);
-    private static readonly DeviceSilhouette PhoneIslandMax = new(163.0, 78.1, 17.0, DeviceFront.DynamicIsland);
-    private static readonly DeviceSilhouette PhoneDuo = new(155.0, 78.0, 16.0, DeviceFront.DynamicIsland);
+    private static readonly DeviceSilhouette PhoneIslandAir = new(156.2, 74.7, 16.0, DeviceFront.DynamicIsland);
+    private static readonly DeviceSilhouette PhoneIslandPro17_18 = new(150.0, 71.9, 16.0, DeviceFront.DynamicIsland);
+    private static readonly DeviceSilhouette PhoneIslandMax = new(163.4, 78.0, 17.0, DeviceFront.DynamicIsland);
+    private static readonly DeviceSilhouette PhoneNotchBudget = new(146.7, 71.5, 16.0, DeviceFront.Notch);
+    // Unfolded book-style proportions for iPhone Duo (117.8 x 164.6 mm) rendered with a center hinge.
+    private static readonly DeviceSilhouette PhoneDuo = new(117.8, 164.6, 14.0, DeviceFront.Foldable);
     private static readonly DeviceSilhouette PadClassic = new(240.0, 169.5, 12.0, DeviceFront.TabletHomeButton);
     private static readonly DeviceSilhouette PadClassicMini = new(203.2, 134.8, 10.0, DeviceFront.TabletHomeButton);
     private static readonly DeviceSilhouette PadClassicBig = new(305.7, 220.6, 14.0, DeviceFront.TabletHomeButton);
@@ -351,14 +365,22 @@ public static class DeviceModels
         (14, _) => PhoneNotch,
 
         // 14 Pro onwards: the pill. Maxes and Pluses share the larger body.
+        // 16e and 17e keep the iPhone 14-style notch chassis.
         (15, 3) or (15, 5) => PhoneIslandMax,
         (16, 2) => PhoneIslandMax,
         (17, 2) or (17, 4) => PhoneIslandMax,
+        (17, 5) => PhoneNotchBudget,
+
+        // iPhone 17 lineup:
+        (18, 1) => PhoneIslandPro17_18,
         (18, 2) => PhoneIslandMax,
+        (18, 4) => PhoneIslandAir,
+        (18, 5) => PhoneNotchBudget,
 
         // iPhone 18 series & Duo:
-        (19, 2) or (19, 4) => PhoneIslandMax,
-        (19, 5) or (19, 6) => PhoneDuo,
+        (19, 1) or (19, 2) => PhoneIslandPro17_18,
+        (19, 3) or (19, 7) => PhoneIslandMax,
+        (19, 4) or (19, 5) or (19, 6) => PhoneDuo,
         (19, _) => PhoneIsland,
 
         _ => PhoneIsland,
@@ -391,7 +413,8 @@ public static class DeviceModels
         (15, 5) or (15, 6) => PadFlatBig,
         (15, _) => PadFlat,
         (16, 1) or (16, 2) => PadFlatMini,
-        (16, 5) or (16, 6) => PadFlatBig,
+        (16, 5) or (16, 6) or (16, 10) or (16, 11) => PadFlatBig,
+        (16, _) => PadFlat,
         (17, 3) or (17, 4) => PadFlatBig,
         _ => PadFlat,
     };

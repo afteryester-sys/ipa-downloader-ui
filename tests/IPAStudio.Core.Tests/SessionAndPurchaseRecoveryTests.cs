@@ -174,6 +174,11 @@ public static class SessionAndPurchaseRecoveryTests
             TestDownloadListVersions403BubblesSessionExpired();
             TestPurchasesCacheInvalidatedOnAccountChangeAndLogout();
             TestPurchasesCacheDoesNotWriteUnderSwitchedAccount();
+            TestListPurchasesAllUsesYearlyRangesAndReportsProgress();
+            TestListPurchasesAllFallsBackWhenRangeUnsupported();
+            TestListPurchasesAllSurvivesSingleYearFailure();
+            TestListPurchasesAllAbortsEarlyOnRateLimit();
+            TestListPurchasesAllAbortsEarlyOnHardNetworkFailure();
         }
         finally
         {
@@ -876,6 +881,144 @@ public static class SessionAndPurchaseRecoveryTests
         var loaded = h.Download.ListPurchasesAsync(includeAllHistory: true).GetAwaiter().GetResult();
         AssertEqual(loaded.Success, true, "In-flight list-purchases still returned data");
         AssertEqual(h.Download.TryGetCachedFullPurchases(out _, out _), false, "First account purchases must NOT be cached under second account");
+    }
+
+    private static void TestListPurchasesAllUsesYearlyRangesAndReportsProgress()
+    {
+        var currentYear = Math.Max(2008, DateTime.UtcNow.Year);
+        var expectedYears = currentYear - 2008 + 1;
+        var reported = new List<PurchaseLoadProgress>();
+        var syncProgress = new ImmediateProgress<PurchaseLoadProgress>(p => reported.Add(p));
+
+        using var h = new TestHarness(call =>
+        {
+            if (call.Arguments.Contains("auth") && call.Arguments.Contains("login"))
+                return new ProcessResult { ExitCode = 0, StdOut = "{\"email\":\"range@example.com\"}" };
+
+            if (call.Arguments.Contains("list-purchases"))
+            {
+                var rangeIdx = call.Arguments.ToList().IndexOf("--range");
+                if (rangeIdx >= 0 && rangeIdx + 1 < call.Arguments.Count)
+                {
+                    var range = call.Arguments[rangeIdx + 1];
+                    if (range == "2024-all")
+                        return new ProcessResult { ExitCode = 0, StdOut = "{\"apps\":[{\"id\":1,\"name\":\"OldApp\",\"bundleId\":\"com.test.one\",\"purchaseDate\":\"2024-05-01T00:00:00Z\"},{\"id\":2,\"name\":\"App2024\",\"bundleId\":\"com.test.two\",\"purchaseDate\":\"2024-03-01T00:00:00Z\"}]}" };
+                    if (range == "2025-all")
+                        return new ProcessResult { ExitCode = 0, StdOut = "{\"apps\":[{\"id\":1,\"name\":\"NewerApp\",\"bundleId\":\"com.test.one\",\"purchaseDate\":\"2025-07-10T00:00:00Z\"}]}" };
+                    return new ProcessResult { ExitCode = 0, StdOut = "{\"apps\":[]}" };
+                }
+            }
+            return new ProcessResult { ExitCode = 0, StdOut = "{}" };
+        });
+
+        h.Auth.LoginAsync("range@example.com", "pw").GetAwaiter().GetResult();
+        var res = h.Download.ListPurchasesAsync(includeAllHistory: true, progress: syncProgress).GetAwaiter().GetResult();
+        AssertEqual(res.Success, true, "Yearly range list-purchases succeeded");
+        AssertEqual(res.Apps.Count, 2, "Deduplicated across years");
+        AssertEqual(res.Apps.First(a => a.AppStoreId == 1).Name, "NewerApp", "Kept newer purchase date entry");
+        AssertEqual(reported.Any(p => p.TotalYears == expectedYears && p.CompletedYears == expectedYears && p.LoadedCount == 2), true, "Progress reached totalYears with accurate count");
+        AssertEqual(reported.Any(p => p.CurrentYear == 2024), true, "Progress reported year 2024");
+        AssertEqual(h.Runner.Calls.Count(c => c.Arguments.Contains("--range")), expectedYears, "Called --range once per year");
+        AssertEqual(h.Download.TryGetCachedFullPurchases(out var cached, out _), true, "Clean full yearly scan populates cache");
+        AssertEqual(cached.Count, 2, "Cached count matches full yearly scan");
+    }
+
+    private static void TestListPurchasesAllFallsBackWhenRangeUnsupported()
+    {
+        using var h = new TestHarness(call =>
+        {
+            if (call.Arguments.Contains("auth") && call.Arguments.Contains("login"))
+                return new ProcessResult { ExitCode = 0, StdOut = "{\"email\":\"fallback@example.com\"}" };
+
+            if (call.Arguments.Contains("list-purchases"))
+            {
+                if (call.Arguments.Contains("--range"))
+                    return new ProcessResult { ExitCode = 1, StdErr = "Error: unknown flag: --range" };
+                if (call.Arguments.Contains("--all"))
+                    return new ProcessResult { ExitCode = 0, StdOut = "{\"apps\":[{\"id\":77,\"name\":\"FallbackApp\",\"bundleId\":\"com.test.fb\"}]}" };
+            }
+            return new ProcessResult { ExitCode = 0, StdOut = "{}" };
+        });
+
+        h.Auth.LoginAsync("fallback@example.com", "pw").GetAwaiter().GetResult();
+        var res = h.Download.ListPurchasesAsync(includeAllHistory: true).GetAwaiter().GetResult();
+        AssertEqual(res.Success, true, "Fallback to --all succeeded");
+        AssertEqual(res.Apps.Count, 1, "Fallback returned app from --all");
+        AssertEqual(h.Runner.Calls.Any(c => c.Arguments.Contains("--all")), true, "Executed --all fallback");
+    }
+
+    private static void TestListPurchasesAllSurvivesSingleYearFailure()
+    {
+        using var h = new TestHarness(call =>
+        {
+            if (call.Arguments.Contains("auth") && call.Arguments.Contains("login"))
+                return new ProcessResult { ExitCode = 0, StdOut = "{\"email\":\"partial@example.com\"}" };
+
+            if (call.Arguments.Contains("list-purchases"))
+            {
+                var rangeIdx = call.Arguments.ToList().IndexOf("--range");
+                if (rangeIdx >= 0 && rangeIdx + 1 < call.Arguments.Count)
+                {
+                    var range = call.Arguments[rangeIdx + 1];
+                    if (range == "2020-all")
+                        return new ProcessResult { ExitCode = 1, StdErr = "HTTP 500 internal server error" };
+                    if (range == "2023-all")
+                        return new ProcessResult { ExitCode = 0, StdOut = "{\"apps\":[{\"id\":42,\"name\":\"KeptApp\",\"bundleId\":\"com.test.kept\"}]}" };
+                    return new ProcessResult { ExitCode = 0, StdOut = "{\"apps\":[]}" };
+                }
+            }
+            return new ProcessResult { ExitCode = 0, StdOut = "{}" };
+        });
+
+        h.Auth.LoginAsync("partial@example.com", "pw").GetAwaiter().GetResult();
+        var res = h.Download.ListPurchasesAsync(includeAllHistory: true).GetAwaiter().GetResult();
+        AssertEqual(res.Success, true, "Survived single failed year");
+        AssertEqual(res.Apps.Count, 1, "Preserved successful year app");
+        AssertEqual(res.Apps[0].AppStoreId, 42L, "Returned KeptApp");
+        AssertEqual(h.Download.TryGetCachedFullPurchases(out _, out _), false, "Partial yearly scan must NOT poison full-purchases cache");
+    }
+
+    private static void TestListPurchasesAllAbortsEarlyOnRateLimit()
+    {
+        using var h = new TestHarness(call =>
+        {
+            if (call.Arguments.Contains("auth") && call.Arguments.Contains("login"))
+                return new ProcessResult { ExitCode = 0, StdOut = "{\"email\":\"ratelimit@example.com\"}" };
+
+            if (call.Arguments.Contains("list-purchases"))
+                return new ProcessResult { ExitCode = 1, StdErr = "list-purchases failed for 2026-all: HTTP 429 Too Many Requests" };
+
+            return new ProcessResult { ExitCode = 0, StdOut = "{}" };
+        });
+
+        h.Auth.LoginAsync("ratelimit@example.com", "pw").GetAwaiter().GetResult();
+        var res = h.Download.ListPurchasesAsync(includeAllHistory: true).GetAwaiter().GetResult();
+        AssertEqual(res.Success, false, "Rate limit fails yearly scan");
+        AssertEqual(h.Runner.Calls.Count(c => c.Arguments.Contains("--range")), 1, "Aborts immediately after HTTP 429 instead of hitting 19 years");
+    }
+
+    private static void TestListPurchasesAllAbortsEarlyOnHardNetworkFailure()
+    {
+        using var h = new TestHarness(call =>
+        {
+            if (call.Arguments.Contains("auth") && call.Arguments.Contains("login"))
+                return new ProcessResult { ExitCode = 0, StdOut = "{\"email\":\"offline@example.com\"}" };
+
+            if (call.Arguments.Contains("list-purchases"))
+                return new ProcessResult { ExitCode = 1, StdErr = "Could not resolve host: buy.itunes.apple.com" };
+
+            return new ProcessResult { ExitCode = 0, StdOut = "{}" };
+        });
+
+        h.Auth.LoginAsync("offline@example.com", "pw").GetAwaiter().GetResult();
+        var res = h.Download.ListPurchasesAsync(includeAllHistory: true).GetAwaiter().GetResult();
+        AssertEqual(res.Success, false, "Offline hard network failure fails yearly scan");
+        AssertEqual(h.Runner.Calls.Count(c => c.Arguments.Contains("--range")), 2, "Aborts after 2 consecutive hard network failures instead of hitting 19 years");
+    }
+
+    private sealed class ImmediateProgress<T>(Action<T> handler) : IProgress<T>
+    {
+        public void Report(T value) => handler(value);
     }
 
     private static void AssertEqual<T>(T actual, T expected, string message)

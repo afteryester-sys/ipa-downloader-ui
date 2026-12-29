@@ -864,8 +864,9 @@
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <Border Grid.Column="0" Width="24" Height="24" CornerRadius="6" Margin="0,0,10,0">
-                                            <TextBlock Text="&#xE72E;" FontFamily="Segoe MDL2 Assets" FontSize="13"
+                                        <Border Grid.Column="0" Width="24" Height="24" CornerRadius="6" Margin="0,0,10,0"
+                                                Background="{DynamicResource Brush.SurfaceHover}">
+                                            <TextBlock Text="&#xE72E;" FontFamily="Segoe MDL2 Assets" FontSize="12"
                                                        Foreground="{DynamicResource Brush.TextMuted}"
                                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
                                         </Border>
@@ -875,22 +876,52 @@
                                                    VerticalAlignment="Center" />
                                         <TextBlock Grid.Column="2" Text="&#xE76C;" FontFamily="Segoe MDL2 Assets" FontSize="10"
                                                    Foreground="{DynamicResource Brush.TextMuted}" Opacity="0.7"
-                                                   VerticalAlignment="Center" Margin="6,0,2,0" />
+                                                   VerticalAlignment="Center" Margin="6,0,2,0"
+                                                   RenderTransformOrigin="0.5,0.5">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="RenderTransform">
+                                                        <Setter.Value><RotateTransform Angle="0" /></Setter.Value>
+                                                    </Setter>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsRollbackExpanded}" Value="True">
+                                                            <Setter Property="RenderTransform">
+                                                                <Setter.Value><RotateTransform Angle="90" /></Setter.Value>
+                                                            </Setter>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
                                     </Grid>
                                 </Button>
 
-                                <StackPanel Margin="12,4,12,12"
+                                <StackPanel Margin="12,6,12,12"
                                             Visibility="{Binding IsRollbackExpanded, Converter={StaticResource BoolToVis}}">
+                                    <Border Height="1" Background="{DynamicResource Brush.Border}" Opacity="0.5" Margin="0,0,0,10" />
+
                                     <StackPanel Visibility="{Binding RollbackUnlocked, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
                                         <TextBlock Text="{DynamicResource L.Rollback.PasswordHint}"
                                                    Style="{StaticResource Text.Caption}" TextWrapping="Wrap" Margin="0,0,0,8" />
-                                        <PasswordBox x:Name="RollbackPasswordBox" Margin="0,0,0,8"
-                                                     PasswordChanged="RollbackPasswordBox_PasswordChanged" />
+                                        <Grid Margin="0,0,0,8">
+                                            <PasswordBox x:Name="RollbackPasswordBox"
+                                                         Style="{StaticResource Input.PasswordBox.Compact}"
+                                                         PasswordChanged="RollbackPasswordBox_PasswordChanged"
+                                                         KeyDown="RollbackPasswordBox_KeyDown" />
+                                            <TextBlock x:Name="RollbackPasswordPlaceholder"
+                                                       Text="{DynamicResource L.Rollback.PasswordPlaceholder}"
+                                                       Foreground="{DynamicResource Brush.TextMuted}"
+                                                       FontSize="12.5"
+                                                       Margin="11,0,10,0"
+                                                       VerticalAlignment="Center"
+                                                       IsHitTestVisible="False" />
+                                        </Grid>
                                         <TextBlock Text="{Binding RollbackPasswordError}" Style="{StaticResource Text.Caption}"
                                                    Foreground="{DynamicResource Brush.Danger}" TextWrapping="Wrap" Margin="0,0,0,8"
                                                    Visibility="{Binding RollbackPasswordError, Converter={StaticResource NullToCollapsed}}" />
-                                        <Button Content="{DynamicResource L.Rollback.Unlock}" Style="{StaticResource MenuCompactSoft}"
-                                                HorizontalAlignment="Stretch" Command="{Binding UnlockRollbackCommand}" />
+                                        <Button Content="{DynamicResource L.Rollback.Unlock}" Style="{StaticResource Button.Primary}"
+                                                HorizontalAlignment="Stretch" Padding="12,7" FontSize="12.5"
+                                                Command="{Binding UnlockRollbackCommand}" />
                                     </StackPanel>
 
                                     <StackPanel Visibility="{Binding RollbackUnlocked, Converter={StaticResource BoolToVis}}">
@@ -900,23 +931,25 @@
 
                                         <ProgressBar Style="{StaticResource Progress.Slim}" Minimum="0" Maximum="1"
                                                      IsIndeterminate="{Binding IsLoadingReleases}"
-                                                     Value="{Binding Progress}" Margin="0,0,0,8"
-                                                     Visibility="{Binding IsRollingBack, Converter={StaticResource BoolToVis}}" />
+                                                     Value="{Binding Progress, Mode=OneWay}" Margin="0,0,0,10"
+                                                     Visibility="{Binding IsRollbackBusy, Converter={StaticResource BoolToVis}}" />
 
                                         <TextBlock Text="{DynamicResource L.Rollback.PickVersion}"
                                                    Style="{StaticResource Text.Caption}" Margin="0,0,0,6"
                                                    Visibility="{Binding HasRollbackReleases, Converter={StaticResource BoolToVis}}" />
-                                        <ComboBox ItemsSource="{Binding RollbackReleases}"
+                                        <ComboBox Style="{StaticResource Input.ComboBox.Compact}"
+                                                  ItemsSource="{Binding RollbackReleases}"
                                                   SelectedItem="{Binding SelectedRollbackRelease}"
                                                   DisplayMemberPath="DisplayVersion"
-                                                  Margin="0,0,0,8"
+                                                  Tag="{DynamicResource L.Rollback.Placeholder}"
+                                                  Margin="0,0,0,10"
                                                   IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}"
                                                   Visibility="{Binding HasRollbackReleases, Converter={StaticResource BoolToVis}}" />
 
                                         <Button Content="{DynamicResource L.Rollback.Button}" Style="{StaticResource Button.Primary}"
                                                 HorizontalAlignment="Stretch" Padding="12,8" FontSize="12.5"
                                                 Command="{Binding RollbackCommand}"
-                                                IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}"
+                                                IsEnabled="{Binding CanApplyRollback}"
                                                 Margin="0,0,0,8"
                                                 Visibility="{Binding HasRollbackReleases, Converter={StaticResource BoolToVis}}" />
 

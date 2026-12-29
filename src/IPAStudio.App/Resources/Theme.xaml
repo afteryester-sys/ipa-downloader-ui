@@ -311,22 +311,45 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="PasswordBox">
-                    <Border x:Name="Bg" Background="{TemplateBinding Background}"
-                            BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="{StaticResource Radius.Control}">
-                        <!-- Stretched for the same reason as Input.TextBox above. -->
-                        <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"
-                                      Focusable="False" />
-                    </Border>
+                    <Grid>
+                        <Border x:Name="Bg" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="{StaticResource Radius.Control}"
+                                SnapsToDevicePixels="True">
+                            <!-- Stretched for the same reason as Input.TextBox above. -->
+                            <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"
+                                          Focusable="False" VerticalAlignment="Center" />
+                        </Border>
+                        <!-- Non-layout-shifting focus ring so content never jitters by 0.5px on focus. -->
+                        <Border x:Name="FocusRing"
+                                BorderBrush="{DynamicResource Brush.Accent}"
+                                BorderThickness="1.5"
+                                CornerRadius="{StaticResource Radius.Control}"
+                                IsHitTestVisible="False"
+                                Opacity="0"
+                                SnapsToDevicePixels="True" />
+                    </Grid>
                     <ControlTemplate.Triggers>
-                        <Trigger Property="IsKeyboardFocused" Value="True">
+                        <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Bg" Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="FocusRing" Property="Opacity" Value="1" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Bg" Property="Opacity" Value="0.55" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+    </Style>
+
+    <Style x:Key="Input.PasswordBox.Compact" TargetType="PasswordBox" BasedOn="{StaticResource Input.PasswordBox}">
+        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="Padding" Value="10,0" />
+        <Setter Property="Height" Value="34" />
     </Style>
 
     <!-- ============ ComboBox ============ -->
@@ -336,11 +359,13 @@
         <Setter Property="Padding" Value="12,8" />
         <Setter Property="FontFamily" Value="{StaticResource Font.Body}" />
         <Setter Property="FontSize" Value="14" />
+        <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ComboBoxItem">
                     <Border x:Name="Bg" Background="{TemplateBinding Background}"
-                            CornerRadius="6" Margin="4,1" Padding="{TemplateBinding Padding}">
+                            CornerRadius="7" Margin="4,1" Padding="{TemplateBinding Padding}"
+                            SnapsToDevicePixels="True">
                         <ContentPresenter VerticalAlignment="Center" />
                     </Border>
                     <ControlTemplate.Triggers>
@@ -350,6 +375,7 @@
                         <Trigger Property="IsSelected" Value="True">
                             <Setter TargetName="Bg" Property="Background" Value="{DynamicResource Brush.AccentSoft}" />
                             <Setter Property="Foreground" Value="{DynamicResource Brush.Accent}" />
+                            <Setter Property="FontWeight" Value="SemiBold" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -357,8 +383,14 @@
         </Setter>
     </Style>
 
+    <Style x:Key="ComboBoxItem.Compact" TargetType="ComboBoxItem" BasedOn="{StaticResource ComboBoxItem.Base}">
+        <Setter Property="Padding" Value="10,7" />
+        <Setter Property="FontSize" Value="12.5" />
+    </Style>
+
     <Style x:Key="Input.ComboBox" TargetType="ComboBox" BasedOn="{StaticResource Input.Base}">
         <Setter Property="ItemContainerStyle" Value="{StaticResource ComboBoxItem.Base}" />
+        <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ComboBox">
@@ -369,28 +401,60 @@
                                 <ControlTemplate TargetType="ToggleButton">
                                     <Border x:Name="Bg" Background="{DynamicResource Brush.Surface}"
                                             BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1"
-                                            CornerRadius="{StaticResource Radius.Control}">
+                                            CornerRadius="{StaticResource Radius.Control}"
+                                            SnapsToDevicePixels="True">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
-                                            <ContentPresenter Grid.Column="0" Margin="12,10"
+                                            <ContentPresenter x:Name="ValuePresenter" Grid.Column="0"
+                                                              Margin="{Binding Padding, RelativeSource={RelativeSource AncestorType=ComboBox}}"
                                                               Content="{Binding SelectionBoxItem, RelativeSource={RelativeSource AncestorType=ComboBox}}"
                                                               ContentTemplate="{Binding SelectionBoxItemTemplate, RelativeSource={RelativeSource AncestorType=ComboBox}}"
                                                               ContentStringFormat="{Binding SelectionBoxItemStringFormat, RelativeSource={RelativeSource AncestorType=ComboBox}}"
+                                                              TextElement.Foreground="{DynamicResource Brush.Text}"
                                                               VerticalAlignment="Center" />
-                                            <Path Grid.Column="1" Margin="0,0,12,0" VerticalAlignment="Center"
-                                                  Data="M0,0 L8,8 L16,0" Stroke="{DynamicResource Brush.TextMuted}"
-                                                  StrokeThickness="1.6" StrokeEndLineCap="Round" StrokeStartLineCap="Round" />
+                                            <TextBlock x:Name="Placeholder" Grid.Column="0"
+                                                       Margin="{Binding Padding, RelativeSource={RelativeSource AncestorType=ComboBox}}"
+                                                       Text="{Binding Tag, RelativeSource={RelativeSource AncestorType=ComboBox}}"
+                                                       Foreground="{DynamicResource Brush.TextMuted}"
+                                                       VerticalAlignment="Center"
+                                                       IsHitTestVisible="False"
+                                                       Visibility="Collapsed" />
+                                            <Path x:Name="Chevron" Grid.Column="1" Margin="4,0,12,0"
+                                                  VerticalAlignment="Center" HorizontalAlignment="Center"
+                                                  Data="M0,0 L4.5,4.5 L9,0"
+                                                  Stroke="{DynamicResource Brush.TextMuted}"
+                                                  StrokeThickness="1.5"
+                                                  StrokeLineJoin="Round"
+                                                  StrokeEndLineCap="Round" StrokeStartLineCap="Round"
+                                                  RenderTransformOrigin="0.5,0.5">
+                                                <Path.RenderTransform>
+                                                    <RotateTransform Angle="0" />
+                                                </Path.RenderTransform>
+                                            </Path>
                                         </Grid>
                                     </Border>
                                     <ControlTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding SelectedItem, RelativeSource={RelativeSource AncestorType=ComboBox}}" Value="{x:Null}">
+                                            <Setter TargetName="Placeholder" Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
                                         <Trigger Property="IsChecked" Value="True">
                                             <Setter TargetName="Bg" Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+                                            <Setter TargetName="Chevron" Property="Stroke" Value="{DynamicResource Brush.Accent}" />
+                                            <Setter TargetName="Chevron" Property="RenderTransform">
+                                                <Setter.Value>
+                                                    <RotateTransform Angle="180" />
+                                                </Setter.Value>
+                                            </Setter>
                                         </Trigger>
                                         <Trigger Property="IsMouseOver" Value="True">
                                             <Setter TargetName="Bg" Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+                                            <Setter TargetName="Bg" Property="Background" Value="{DynamicResource Brush.SurfaceHover}" />
+                                        </Trigger>
+                                        <Trigger Property="IsEnabled" Value="False">
+                                            <Setter TargetName="Bg" Property="Opacity" Value="0.55" />
                                         </Trigger>
                                     </ControlTemplate.Triggers>
                                 </ControlTemplate>
@@ -399,12 +463,18 @@
 
                         <Popup x:Name="PART_Popup" Placement="Bottom" AllowsTransparency="True"
                                IsOpen="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}}"
-                               Focusable="False" PopupAnimation="Fade">
+                               Focusable="False" PopupAnimation="Fade"
+                               HorizontalOffset="-6"
+                               VerticalOffset="4">
                             <Border Background="{DynamicResource Brush.Surface}"
                                     BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1"
                                     CornerRadius="{StaticResource Radius.Control}"
                                     MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
-                                    MaxHeight="320" Margin="0,4,0,0">
+                                    MaxHeight="280" Margin="6,2,6,10">
+                                <Border.Effect>
+                                    <DropShadowEffect BlurRadius="16" ShadowDepth="4" Direction="270"
+                                                      Opacity="0.22" Color="{DynamicResource Color.Shadow}" />
+                                </Border.Effect>
                                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                                     <ItemsPresenter Margin="0,4" />
                                 </ScrollViewer>
@@ -414,6 +484,13 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+    </Style>
+
+    <Style x:Key="Input.ComboBox.Compact" TargetType="ComboBox" BasedOn="{StaticResource Input.ComboBox}">
+        <Setter Property="ItemContainerStyle" Value="{StaticResource ComboBoxItem.Compact}" />
+        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="Padding" Value="10,0" />
+        <Setter Property="Height" Value="34" />
     </Style>
 
     <!-- ============ Toggle button ============

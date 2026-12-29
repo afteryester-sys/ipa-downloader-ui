@@ -1267,13 +1267,113 @@
             <!-- Cloud Apps List Card -->
             <Border Grid.Row="2" Style="{StaticResource Card}" Padding="4">
                 <Grid>
-                    <!-- Scanning indicator -->
-                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center"
-                                Visibility="{Binding IsScanningCloud, Converter={StaticResource BoolToVis}}">
-                        <ProgressBar Style="{StaticResource Progress.Slim}" IsIndeterminate="True" Width="200" />
-                        <TextBlock Text="{Binding CloudScanStatusText}" Style="{StaticResource Text.Caption}"
-                                   HorizontalAlignment="Center" Margin="0,10,0,0" />
-                    </StackPanel>
+                    <!-- Scanning indicator (themed card with real step progress + found count + elapsed time + cancel) -->
+                    <Border VerticalAlignment="Center" HorizontalAlignment="Center"
+                            Width="400" MaxWidth="440" Margin="20"
+                            CornerRadius="16" Padding="24,22"
+                            Background="{DynamicResource Brush.Background}"
+                            BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1"
+                            Visibility="{Binding IsScanningCloud, Converter={StaticResource BoolToVis}}">
+                        <StackPanel>
+                            <!-- Pulsing cloud icon badge -->
+                            <Grid Width="52" Height="52" HorizontalAlignment="Center" Margin="0,0,0,14">
+                                <Border Width="52" Height="52" CornerRadius="26"
+                                        Background="{DynamicResource Brush.AccentSoft}"
+                                        RenderTransformOrigin="0.5,0.5">
+                                    <Border.RenderTransform>
+                                        <ScaleTransform ScaleX="1" ScaleY="1" />
+                                    </Border.RenderTransform>
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsScanningCloud}" Value="True">
+                                                    <DataTrigger.EnterActions>
+                                                        <BeginStoryboard x:Name="CloudScanPulseSb">
+                                                            <Storyboard RepeatBehavior="Forever">
+                                                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)"
+                                                                                 From="0.92" To="1.12" Duration="0:0:1.1" AutoReverse="True">
+                                                                    <DoubleAnimation.EasingFunction><SineEase EasingMode="EaseInOut" /></DoubleAnimation.EasingFunction>
+                                                                </DoubleAnimation>
+                                                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)"
+                                                                                 From="0.92" To="1.12" Duration="0:0:1.1" AutoReverse="True">
+                                                                    <DoubleAnimation.EasingFunction><SineEase EasingMode="EaseInOut" /></DoubleAnimation.EasingFunction>
+                                                                </DoubleAnimation>
+                                                                <DoubleAnimation Storyboard.TargetProperty="Opacity"
+                                                                                 From="0.55" To="1.0" Duration="0:0:1.1" AutoReverse="True" />
+                                                            </Storyboard>
+                                                        </BeginStoryboard>
+                                                    </DataTrigger.EnterActions>
+                                                    <DataTrigger.ExitActions>
+                                                        <StopStoryboard BeginStoryboardName="CloudScanPulseSb" />
+                                                    </DataTrigger.ExitActions>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                </Border>
+                                <Border Width="38" Height="38" CornerRadius="19"
+                                        Background="{DynamicResource Brush.Surface}"
+                                        BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1"
+                                        HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <TextBlock Text="&#xE753;" FontFamily="Segoe MDL2 Assets" FontSize="17"
+                                               Foreground="{DynamicResource Brush.Accent}"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                            </Grid>
+
+                            <TextBlock Text="{DynamicResource L.OnDevice.Cloud.ScanTitle}"
+                                       Style="{StaticResource Text.Body}" FontSize="15" FontWeight="SemiBold"
+                                       HorizontalAlignment="Center" TextAlignment="Center" />
+
+                            <TextBlock Text="{Binding CloudScanStatusText}"
+                                       Style="{StaticResource Text.Caption}" FontSize="12.5"
+                                       HorizontalAlignment="Center" TextAlignment="Center"
+                                       TextWrapping="Wrap" Margin="0,4,0,14" />
+
+                            <ProgressBar Style="{StaticResource Progress.Slim}"
+                                         Height="6" Minimum="0" Maximum="100"
+                                         Value="{Binding CloudScanProgress, Mode=OneWay}"
+                                         IsIndeterminate="{Binding IsCloudScanIndeterminate}" />
+
+                            <!-- Telemetry row: percent, step, apps found, elapsed -->
+                            <Grid Margin="0,9,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding CloudScanPercentText}"
+                                               FontSize="11.5" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource Brush.Accent}"
+                                               Margin="0,0,8,0"
+                                               Visibility="{Binding CloudScanPercentText, Converter={StaticResource NullToCollapsed}}" />
+                                    <TextBlock Text="{Binding CloudScanStepText}"
+                                               Style="{StaticResource Text.Caption}" FontSize="11.5"
+                                               Visibility="{Binding CloudScanStepText, Converter={StaticResource NullToCollapsed}}" />
+                                </StackPanel>
+                                <TextBlock Grid.Column="1" Text="{Binding CloudScanElapsedText}"
+                                           Style="{StaticResource Text.Caption}" FontSize="11.5"
+                                           VerticalAlignment="Center" />
+                            </Grid>
+
+                            <TextBlock Text="{Binding CloudScanFoundText}"
+                                       Style="{StaticResource Text.Caption}" FontSize="11.5"
+                                       Foreground="{DynamicResource Brush.Text}"
+                                       HorizontalAlignment="Center" Margin="0,8,0,0"
+                                       Visibility="{Binding CloudScanFoundText, Converter={StaticResource NullToCollapsed}}" />
+
+                            <TextBlock Text="{DynamicResource L.OnDevice.Cloud.ScanHint}"
+                                       Style="{StaticResource Text.Caption}" FontSize="11"
+                                       Opacity="0.8" TextWrapping="Wrap" TextAlignment="Center"
+                                       Margin="0,6,0,0" />
+
+                            <Button Content="{DynamicResource L.Cancel}"
+                                    Style="{StaticResource Button.Secondary}"
+                                    HorizontalAlignment="Center"
+                                    Padding="20,7" FontSize="12.5" Margin="0,14,0,0"
+                                    Command="{Binding CancelCloudScanCommand}" />
+                        </StackPanel>
+                    </Border>
 
                     <!-- Error state -->
                     <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="420"

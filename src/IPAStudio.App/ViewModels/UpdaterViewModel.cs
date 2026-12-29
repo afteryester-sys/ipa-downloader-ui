@@ -126,21 +126,28 @@ public sealed partial class UpdaterViewModel : ObservableObject
     private string _rollbackPasswordError = "";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsRollbackBusy))]
+    [NotifyPropertyChangedFor(nameof(CanApplyRollback))]
     private bool _isLoadingReleases;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsBusy))]
+    [NotifyPropertyChangedFor(nameof(IsRollbackBusy))]
+    [NotifyPropertyChangedFor(nameof(CanApplyRollback))]
     private bool _isRollingBack;
 
     [ObservableProperty]
     private string _rollbackStatusText = "";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanApplyRollback))]
     private ReleaseSummary? _selectedRollbackRelease;
 
     public ObservableCollection<ReleaseSummary> RollbackReleases { get; } = new();
 
     public bool HasRollbackReleases => RollbackReleases.Count > 0;
+    public bool IsRollbackBusy => IsLoadingReleases || IsRollingBack;
+    public bool CanApplyRollback => HasRollbackReleases && SelectedRollbackRelease is not null && !IsBusy;
 
     public UpdaterViewModel(UpdateService updates, SettingsService settings,
                             OperationService operations, CleanupService cleanup,
@@ -179,7 +186,11 @@ public sealed partial class UpdaterViewModel : ObservableObject
             }
         };
 
-        RollbackReleases.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasRollbackReleases));
+        RollbackReleases.CollectionChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(HasRollbackReleases));
+            OnPropertyChanged(nameof(CanApplyRollback));
+        };
         CacheGroups.CollectionChanged += (_, _) =>
         {
             OnPropertyChanged(nameof(HasCacheGroups));
@@ -1066,6 +1077,8 @@ public sealed partial class UpdaterViewModel : ObservableObject
             // whatever remains is strictly older or, for a pre-release channel, unreleased.
             foreach (var r in releases.Where(r => r.Version is null || r.Version != _updates.CurrentVersion))
                 RollbackReleases.Add(r);
+
+            SelectedRollbackRelease = RollbackReleases.FirstOrDefault();
 
             RollbackStatusText = RollbackReleases.Count > 0
                 ? "" : Str("L.Rollback.NoReleases");

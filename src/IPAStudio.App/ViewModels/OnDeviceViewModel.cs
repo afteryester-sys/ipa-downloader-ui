@@ -1648,8 +1648,10 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
             item.Progress = 100;
             item.StatusText = Path.GetFileName(finalPath);
 
-            // Ownership is keyed by store id, so a bundle-id download has nothing to record.
-            if (entry.AppStoreId > 0) _settings.MarkOwned(entry.AppStoreId);
+            // Ownership is keyed by store id, so record whichever numeric ID succeeded
+            // (including one resolved automatically during download).
+            var ownedId = entry.AppStoreId > 0 ? entry.AppStoreId : (result.ResolvedAppStoreId ?? 0);
+            if (ownedId > 0) _settings.MarkOwned(ownedId);
             AppLog.Info($"On-device download OK: {finalPath}");
         }
         catch (OperationCanceledException)
@@ -2153,6 +2155,9 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
     private CancellationTokenSource? _cloudPurchasesCts;
     private Operation? _lastCloudRestoreOperation;
     private string? _lastCloudRestoreDeviceUdid;
+    private bool _suppressCloudSelectionRefresh;
+    private System.Windows.Threading.DispatcherTimer? _cloudScanElapsedTimer;
+    private System.Diagnostics.Stopwatch? _cloudScanStopwatch;
     private readonly List<CloudAppViewModel> _dismissedCloudItems = new();
 
     public ObservableCollection<CloudAppViewModel> CloudApps { get; } = new();
@@ -2174,7 +2179,58 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
     [NotifyPropertyChangedFor(nameof(CloudNonBusyStatusText))]
     private string _cloudScanStatusText = "";
 
+    [ObservableProperty]
+    private double _cloudScanProgress;
+
+    [ObservableProperty]
+    private bool _isCloudScanIndeterminate = true;
+
+    [ObservableProperty]
+    private string _cloudScanStepText = "";
+
+    [ObservableProperty]
+    private string _cloudScanFoundText = "";
+
+    [ObservableProperty]
+    private string _cloudScanPercentText = "";
+
+    [ObservableProperty]
+    private string _cloudScanElapsedText = "";
+
     public string? CloudNonBusyStatusText => IsScanningCloud ? null : CloudScanStatusText;
+
+    private void StartCloudScanElapsedTimer()
+    {
+        _cloudScanStopwatch = System.Diagnostics.Stopwatch.StartNew();
+        CloudScanElapsedText = Loc.Format("L.OnDevice.Cloud.ScanElapsed", "0:00");
+        _cloudScanElapsedTimer ??= new System.Windows.Threading.DispatcherTimer
+        {
+            Interval = TimeSpan.FromSeconds(1),
+        };
+        _cloudScanElapsedTimer.Tick -= OnCloudScanElapsedTick;
+        _cloudScanElapsedTimer.Tick += OnCloudScanElapsedTick;
+        _cloudScanElapsedTimer.Start();
+    }
+
+    private void StopCloudScanElapsedTimer()
+    {
+        _cloudScanStopwatch?.Stop();
+        _cloudScanElapsedTimer?.Stop();
+    }
+
+    private void OnCloudScanElapsedTick(object? sender, EventArgs e)
+    {
+        if (!IsScanningCloud || _cloudScanStopwatch is null)
+        {
+            _cloudScanElapsedTimer?.Stop();
+            return;
+        }
+        var elapsed = _cloudScanStopwatch.Elapsed;
+        var formatted = elapsed.TotalHours >= 1
+            ? $"{(int)elapsed.TotalHours}:{elapsed.Minutes:D2}:{elapsed.Seconds:D2}"
+            : $"{(int)elapsed.TotalMinutes}:{elapsed.Seconds:D2}";
+        CloudScanElapsedText = Loc.Format("L.OnDevice.Cloud.ScanElapsed", formatted);
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsCloudEmpty))]
@@ -2203,10 +2259,18 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
     {
         if (!value)
         {
-            foreach (var row in CloudApps)
+            _suppressCloudSelectionRefresh = true;
+            try
             {
-                if (row.IsAvailableInAppStore)
-                    row.IsSelected = false;
+                foreach (var row in CloudApps)
+                {
+                    if (row.IsAvailableInAppStore)
+                        row.IsSelected = false;
+                }
+            }
+            finally
+            {
+                _suppressCloudSelectionRefresh = false;
             }
         }
         ApplyCloudFilter();
@@ -2283,6 +2347,7 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
 
     private void ResetCloudState()
     {
+        StopCloudScanElapsedTimer();
         _cloudScanCts?.Cancel();
         _cloudScanCts?.Dispose();
         _cloudScanCts = null;
@@ -2300,6 +2365,11 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
         DetectedOwnerAppleId = null;
         CloudErrorText = null;
         CloudScanStatusText = "";
+        CloudScanProgress = 0;
+        CloudScanStepText = "";
+        CloudScanFoundText = "";
+        CloudScanPercentText = "";
+        CloudScanElapsedText = "";
         CloudSearchText = "";
         RefreshCloudStateProperties();
     }
@@ -2340,6 +2410,21 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
     }
 
     [RelayCommand]
+    private void CancelCloudScan()
+    {
+        _cloudScanCts?.Cancel();
+        _cloudScanCts = null;
+        StopCloudScanElapsedTimer();
+        IsScanningCloud = false;
+        CloudScanStatusText = "";
+        CloudScanProgress = 0;
+        CloudScanStepText = "";
+        CloudScanFoundText = "";
+        CloudScanPercentText = "";
+        RefreshCloudStateProperties();
+    }
+
+    [RelayCommand]
     private async Task ScanCloudAppsAsync()
     {
         if (TargetDevice is null) return;
@@ -2352,7 +2437,13 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
 
         IsScanningCloud = true;
         CloudErrorText = null;
-        CloudScanStatusText = Loc.Get("L.OnDevice.Cloud.StageDevice");
+        CloudScanStatusText = Loc.Get("L.OnDevice.Cloud.StageCli");
+        CloudScanProgress = 0;
+        IsCloudScanIndeterminate = false;
+        CloudScanStepText = Loc.Format("L.OnDevice.Cloud.ScanStep", 1, 7);
+        CloudScanFoundText = "";
+        CloudScanPercentText = "0%";
+        StartCloudScanElapsedTimer();
         _dismissedCloudItems.Clear();
 
         foreach (var stale in CloudApps) stale.PropertyChanged -= OnCloudRowPropertyChanged;
@@ -2368,11 +2459,40 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
             var stageProgress = new Progress<string>(key =>
             {
                 if (!ReferenceEquals(_cloudScanCts, cts)) return;
-                CloudScanStatusText = string.IsNullOrWhiteSpace(key) ? "" : Loc.Get(key);
+                if (!string.IsNullOrWhiteSpace(key) && string.IsNullOrWhiteSpace(CloudScanStepText))
+                    CloudScanStatusText = Loc.Get(key);
+            });
+
+            var detailProgress = new Progress<CloudScanProgress>(p =>
+            {
+                if (!ReferenceEquals(_cloudScanCts, cts)) return;
+                var total = Math.Max(1, p.TotalSteps);
+                double pct;
+                if (p.TotalToCheck is > 0 && p.CheckedCount is { } done)
+                {
+                    var frac = Math.Clamp((double)done / p.TotalToCheck.Value, 0, 1);
+                    pct = ((p.Step - 1) + frac) / total * 100.0;
+                    CloudScanStatusText = p.StageKey == "L.OnDevice.Cloud.StageStoreCheckCount"
+                        ? Loc.Format(p.StageKey, done, p.TotalToCheck.Value)
+                        : Loc.Format(p.StageKey, p.TotalToCheck.Value);
+                }
+                else
+                {
+                    pct = Math.Clamp((double)(p.Step - 0.5) / total * 100.0, 0, 99);
+                    CloudScanStatusText = Loc.Get(p.StageKey);
+                }
+
+                IsCloudScanIndeterminate = p.IsIndeterminate;
+                CloudScanProgress = pct;
+                CloudScanPercentText = $"{Math.Round(pct):0}%";
+                CloudScanStepText = Loc.Format("L.OnDevice.Cloud.ScanStep", Math.Clamp(p.Step, 1, total), total);
+                CloudScanFoundText = p.FoundAppsCount > 0
+                    ? Loc.Format("L.OnDevice.Cloud.ScanFoundApps", p.FoundAppsCount)
+                    : "";
             });
 
             var result = await _cloudAppsService
-                .ScanAsync(udid, deviceAppleId, stageProgress, ct)
+                .ScanAsync(udid, deviceAppleId, stageProgress, ct, detailProgress)
                 .ConfigureAwait(true);
 
             if (ct.IsCancellationRequested || !ReferenceEquals(_cloudScanCts, cts)) return;
@@ -2384,14 +2504,25 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
             if (!string.IsNullOrWhiteSpace(result.DetectedOwnerAppleId))
                 _devices.RememberAppleId(udid, result.DetectedOwnerAppleId!);
 
-            foreach (var item in result.CloudApps)
+            _suppressCloudSelectionRefresh = true;
+            try
             {
-                var row = new CloudAppViewModel(item);
-                row.PropertyChanged += OnCloudRowPropertyChanged;
-                CloudApps.Add(row);
+                foreach (var item in result.CloudApps)
+                {
+                    var row = new CloudAppViewModel(item);
+                    row.PropertyChanged += OnCloudRowPropertyChanged;
+                    CloudApps.Add(row);
+                }
+            }
+            finally
+            {
+                _suppressCloudSelectionRefresh = false;
             }
 
             ApplyCloudFilter();
+
+            CloudScanProgress = 100;
+            CloudScanPercentText = "100%";
 
             if (!result.StoreCheckSucceeded && result.TotalCloudCount > 0)
             {
@@ -2402,6 +2533,12 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
                 CloudScanStatusText = "";
             }
 
+            // Show detected cloud apps immediately! Never hold the full-screen spinner
+            // hostage while icons or purchase history load in the background.
+            StopCloudScanElapsedTimer();
+            IsScanningCloud = false;
+            RefreshCloudStateProperties();
+
             // Kick off purchase history ownership check in parallel right away so the user sees
             // the detected cloud apps immediately with a smooth loading pill in place of the badge.
             if (_auth.IsAuthenticated && CloudApps.Count > 0 && result.PurchasesCheckedForAccount is null)
@@ -2409,7 +2546,7 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
                 _ = RefreshCloudPurchaseOwnershipAsync();
             }
 
-            await LoadCloudIconsAsync(udid, ct).ConfigureAwait(true);
+            _ = LoadCloudIconsAsync(udid, ct);
         }
         catch (OperationCanceledException)
         {
@@ -2428,6 +2565,7 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
         {
             if (ReferenceEquals(_cloudScanCts, cts))
             {
+                StopCloudScanElapsedTimer();
                 IsScanningCloud = false;
                 RefreshCloudStateProperties();
             }
@@ -2488,6 +2626,7 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
 
     private void OnCloudRowPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
+        if (_suppressCloudSelectionRefresh) return;
         if (e.PropertyName != nameof(CloudAppViewModel.IsSelected)) return;
         RefreshCloudStateProperties();
     }
@@ -2517,8 +2656,16 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
     private void ToggleSelectAllCloud()
     {
         var select = !AreAllCloudSelected;
-        foreach (var app in VisibleCloudApps.ToList())
-            app.IsSelected = select;
+        _suppressCloudSelectionRefresh = true;
+        try
+        {
+            foreach (var app in VisibleCloudApps.ToList())
+                app.IsSelected = select;
+        }
+        finally
+        {
+            _suppressCloudSelectionRefresh = false;
+        }
 
         RefreshCloudStateProperties();
     }
@@ -2652,6 +2799,7 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
         var entries = BuildCloudRestoreEntries();
         if (entries.Count == 0) return;
 
+        CancelBackgroundCloudWork();
         _navigator?.GoToLoginForCloudRestore(
             new CloudRestoreRequest(TargetDevice, DetectedOwnerAppleId, entries));
     }
@@ -2681,6 +2829,10 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
     public void StartCloudRestoreOperation(Device device, IReadOnlyList<AppEntry> entries)
     {
         if (entries.Count == 0) return;
+
+        // Stop any background cloud scan or full purchase-history scan before starting
+        // downloads so ipatool list-purchases cannot compete for Apple API rate limits or cookies.
+        CancelBackgroundCloudWork();
 
         AppLog.Info($"Cloud restore: queuing {entries.Count} app(s) for {device.Name}");
 
@@ -2737,7 +2889,7 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
                 .GetAppIconsAsync(udid, rows.Select(r => r.BundleId).ToList(), ct)
                 .ConfigureAwait(true);
         }
-        catch (OperationCanceledException) { throw; }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
         catch { return; }
 
         foreach (var row in rows)
@@ -2774,9 +2926,22 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
     /// With multitasking off there is no corner circle, so a download left running would be
     /// invisible and unstoppable, and cancelling is still the honest thing to do.
     /// </summary>
+    private void CancelBackgroundCloudWork()
+    {
+        try { _cloudScanCts?.Cancel(); } catch (ObjectDisposedException) { }
+        try { _cloudPurchasesCts?.Cancel(); } catch (ObjectDisposedException) { }
+        StopCloudScanElapsedTimer();
+        if (IsScanningCloud)
+        {
+            IsScanningCloud = false;
+            RefreshCloudStateProperties();
+        }
+    }
+
     private void LeavePage()
     {
         SaveViewPreferences();
+        CancelBackgroundCloudWork();
 
         if (_operations.MultitaskingEnabled && _operation is { IsRunning: true })
         {
@@ -2995,11 +3160,17 @@ public sealed partial class OnDeviceViewModel : ObservableObject, IPageAware
         // In particular, an installed app called "Онлайн" must select the catalog entry named
         // "Онлайн" instead of retrying its now-unlisted bundle id. Falling back only to a unique
         // fuzzy match missed that case whenever several unrelated entries also contained the word.
-        var candidates = _catalog.FindLocalCandidatesByName(app.Name);
+        var candidates = _catalog.FindLocalCandidatesByName(app.Name)
+            .Where(c => string.IsNullOrWhiteSpace(c.BundleId)
+                        || string.IsNullOrWhiteSpace(app.BundleId)
+                        || string.Equals(c.BundleId.Trim(), app.BundleId.Trim(), StringComparison.OrdinalIgnoreCase))
+            .ToList();
         var exact = candidates.FirstOrDefault(candidate =>
             string.Equals(NormalizeAppName(candidate.Name), NormalizeAppName(app.Name),
                 StringComparison.OrdinalIgnoreCase));
-        var resolved = exact ?? (candidates.Count == 1 ? candidates[0] : null);
+        var resolved = exact
+                       ?? (candidates.Count == 1 ? candidates[0] : null)
+                       ?? _catalog.FindLocalUniqueByBundleTokens(app.BundleId);
         if (resolved is not null)
         {
             AppLog.Info(

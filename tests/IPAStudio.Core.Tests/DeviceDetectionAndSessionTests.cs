@@ -23,18 +23,44 @@ public static class DeviceDetectionAndSessionTests
     {
         AssertEqual(DeviceModels.MarketingName("iPhone17,1"), "iPhone 16 Pro", "iPhone17,1 -> iPhone 16 Pro");
         AssertEqual(DeviceModels.MarketingName("iPhone17,2"), "iPhone 16 Pro Max", "iPhone17,2 -> iPhone 16 Pro Max");
+        AssertEqual(DeviceModels.MarketingName("iPhone17,5"), "iPhone 16e", "iPhone17,5 -> iPhone 16e");
         AssertEqual(DeviceModels.MarketingName("iPhone18,1"), "iPhone 17 Pro", "iPhone18,1 -> iPhone 17 Pro");
         AssertEqual(DeviceModels.MarketingName("iPhone18,2"), "iPhone 17 Pro Max", "iPhone18,2 -> iPhone 17 Pro Max");
+        AssertEqual(DeviceModels.MarketingName("iPhone18,3"), "iPhone 17", "iPhone18,3 -> iPhone 17");
+        AssertEqual(DeviceModels.MarketingName("iPhone18,4"), "iPhone Air", "iPhone18,4 -> iPhone Air");
+        AssertEqual(DeviceModels.MarketingName("iPhone18,5"), "iPhone 17e", "iPhone18,5 -> iPhone 17e");
         AssertEqual(DeviceModels.MarketingName("iPhone19,1"), "iPhone 18 Pro", "iPhone19,1 -> iPhone 18 Pro");
-        AssertEqual(DeviceModels.MarketingName("iPhone19,2"), "iPhone 18 Pro Max", "iPhone19,2 -> iPhone 18 Pro Max");
-        AssertEqual(DeviceModels.MarketingName("iPhone19,3"), "iPhone 18", "iPhone19,3 -> iPhone 18");
-        AssertEqual(DeviceModels.MarketingName("iPhone19,4"), "iPhone 18 Plus", "iPhone19,4 -> iPhone 18 Plus");
+        AssertEqual(DeviceModels.MarketingName("iPhone19,2"), "iPhone 18 Pro", "iPhone19,2 -> iPhone 18 Pro");
+        AssertEqual(DeviceModels.MarketingName("iPhone19,3"), "iPhone 18 Pro Max", "iPhone19,3 -> iPhone 18 Pro Max");
+        AssertEqual(DeviceModels.MarketingName("iPhone19,7"), "iPhone 18 Pro Max", "iPhone19,7 -> iPhone 18 Pro Max");
+        AssertEqual(DeviceModels.MarketingName("iPhone19,4"), "iPhone Duo", "iPhone19,4 -> iPhone Duo");
+        AssertEqual(DeviceModels.MarketingName("iPhone19,5"), "iPhone Duo", "iPhone19,5 -> iPhone Duo");
+        AssertEqual(DeviceModels.MarketingName("iPhone19,6"), "iPhone Duo", "iPhone19,6 -> iPhone Duo");
+        AssertEqual(DeviceModels.MarketingName("iPhone19,99"), "iPhone", "Unknown iPhone19,x falls back safely to iPhone");
+        AssertEqual(DeviceModels.MarketingName("iPad16,8"), "iPad Air (11\", M4)", "iPad16,8 -> iPad Air (11\", M4)");
+        AssertEqual(DeviceModels.MarketingName("iPad16,10"), "iPad Air (13\", M4)", "iPad16,10 -> iPad Air (13\", M4)");
+        AssertEqual(DeviceModels.MarketingName("iPad17,1"), "iPad Pro (11\", M5)", "iPad17,1 -> iPad Pro (11\", M5)");
+        AssertEqual(DeviceModels.MarketingName("iPad17,3"), "iPad Pro (13\", M5)", "iPad17,3 -> iPad Pro (13\", M5)");
 
-        var proShape = DeviceModels.Silhouette("iPhone19,1");
-        var proMaxShape = DeviceModels.Silhouette("iPhone19,2");
+        var proShape = DeviceModels.Silhouette("iPhone19,2");
+        var proMaxShape = DeviceModels.Silhouette("iPhone19,3");
+        var duoShape = DeviceModels.Silhouette("iPhone19,4");
+        var e16Shape = DeviceModels.Silhouette("iPhone17,5");
+        var e17Shape = DeviceModels.Silhouette("iPhone18,5");
+        var airShape = DeviceModels.Silhouette("iPhone18,4");
         AssertEqual(proMaxShape.HeightMm > proShape.HeightMm, true, "iPhone 18 Pro Max silhouette taller than 18 Pro");
+        AssertEqual(airShape.HeightMm > proShape.HeightMm && airShape.HeightMm < proMaxShape.HeightMm, true, "iPhone Air silhouette sits between Pro and Pro Max");
         AssertEqual(proShape.Front, DeviceFront.DynamicIsland, "iPhone 18 Pro uses DynamicIsland");
         AssertEqual(proMaxShape.Front, DeviceFront.DynamicIsland, "iPhone 18 Pro Max uses DynamicIsland");
+        AssertEqual(duoShape.Front, DeviceFront.Foldable, "iPhone Duo uses Foldable front");
+        AssertEqual(duoShape.WidthMm > duoShape.HeightMm, true, "iPhone Duo unfolded silhouette is landscape book shape");
+        AssertEqual(e16Shape.Front, DeviceFront.Notch, "iPhone 16e uses Notch");
+        AssertEqual(e17Shape.Front, DeviceFront.Notch, "iPhone 17e uses Notch");
+
+        var duoOutline = DeviceOutlines.For(duoShape);
+        AssertEqual(!string.IsNullOrWhiteSpace(duoOutline.Body), true, "iPhone Duo outline has body");
+        AssertEqual(!string.IsNullOrWhiteSpace(duoOutline.Screen), true, "iPhone Duo outline has center hinge crease");
+        AssertEqual(!string.IsNullOrWhiteSpace(duoOutline.Island), true, "iPhone Duo outline has Dynamic Island pill");
     }
 
     private static void TestICloudSessionStoreClientIdAndCookies()

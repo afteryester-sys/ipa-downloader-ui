@@ -44,6 +44,10 @@ public static class CloudAppRecoveryTests
         TestParseListingHandlesDemotedInstallTypeAndHiddenAppTags();
         TestStoreAvailabilityScopedToRegionalStorefront();
         TestCloudPurchaseMatchingAndOwnershipEnrichment();
+        TestBundleTokenMatchingAndLocalCatalogResolution();
+        TestDirectBundleLookupAndBuildScanResultResolveTBirds();
+        TestDownloadServiceAndQueueResolveMissingNumericId();
+        TestPurchasePriorityFallbacksAndResolvedIdEdgeCases();
     }
 
     private static void TestParseListingDetectsCloudPlaceholdersAndIgnoresAppClipsAndSystem()
@@ -295,7 +299,7 @@ public static class CloudAppRecoveryTests
             });
 
             using var http = new HttpClient(handler);
-            var tools = new ToolLocator(tempRoot);
+            var tools = new ToolLocator(tempRoot) { DataFolderOverride = tempRoot };
             var runner = new ProcessRunner();
             var auth = new AuthService(tools, runner, new AuthSecretStore(tools));
             var catalog = new CatalogService(tools, http, auth);
@@ -341,7 +345,7 @@ public static class CloudAppRecoveryTests
         {
             var handler = new FakeHttpHandler(_ => throw new HttpRequestException("No internet"));
             using var http = new HttpClient(handler);
-            var tools = new ToolLocator(tempRoot);
+            var tools = new ToolLocator(tempRoot) { DataFolderOverride = tempRoot };
             var runner = new ProcessRunner();
             var auth = new AuthService(tools, runner, new AuthSecretStore(tools));
             var catalog = new CatalogService(tools, http, auth);
@@ -388,7 +392,7 @@ public static class CloudAppRecoveryTests
             });
 
             using var http = new HttpClient(handler);
-            var tools = new ToolLocator(tempRoot);
+            var tools = new ToolLocator(tempRoot) { DataFolderOverride = tempRoot };
             var runner = new ProcessRunner();
             var auth = new AuthService(tools, runner, new AuthSecretStore(tools));
             var catalog = new CatalogService(tools, http, auth);
@@ -533,7 +537,7 @@ public static class CloudAppRecoveryTests
         string? devFolder = null;
         try
         {
-            var tools = new ToolLocator(tempRoot);
+            var tools = new ToolLocator(tempRoot) { DataFolderOverride = tempRoot };
             var runner = new ProcessRunner();
             var install = new InstallService(tools, runner);
 
@@ -717,7 +721,7 @@ public static class CloudAppRecoveryTests
                 };
             });
 
-            var tools = new ToolLocator(tempRoot);
+            var tools = new ToolLocator(tempRoot) { DataFolderOverride = tempRoot };
             var runner = new ProcessRunner();
             var auth = new AuthService(tools, runner, new AuthSecretStore(tools));
             using var http = new HttpClient(handler);
@@ -805,6 +809,540 @@ public static class CloudAppRecoveryTests
         };
         var tbirdsMatch = CloudAppService.MatchPurchase("com.birds.voices.app", "TBirds", null, hyphenPurchases);
         AssertEqual(tbirdsMatch?.AppStoreId, 6475807912L, "Compact alphanumeric match resolves TBirds <-> T-Birds");
+    }
+
+    private static void TestBundleTokenMatchingAndLocalCatalogResolution()
+    {
+        // Token extraction filters TLDs, generic words, digits and short tokens
+        var tokens = CloudAppService.ExtractDistinctiveBundleTokens("com.birds.voices.app");
+        AssertEqual(tokens.Count, 2, "com.birds.voices.app yields 2 distinctive tokens");
+        AssertEqual(tokens[0], "birds", "First distinctive token is 'birds'");
+        AssertEqual(tokens[1], "voices", "Second distinctive token is 'voices'");
+
+        AssertEqual(CloudAppService.ExtractDistinctiveBundleTokens("com.apple.mobile.app").Count, 1, "Generic words stripped leaving 1 token");
+        AssertEqual(CloudAppService.MatchesBundleTokens("The Birds Voices", tokens), true, "Matches 'The Birds Voices'");
+        AssertEqual(CloudAppService.MatchesBundleTokens("Т-Банк (The Birds Voices)", tokens), true, "Matches catalog form 'Т-Банк (The Birds Voices)'");
+        AssertEqual(CloudAppService.MatchesBundleTokens("Other Voices App", tokens), false, "Rejects title missing 'birds'");
+        AssertEqual(CloudAppService.MatchesBundleTokens("Foo Bar", new[] { "foo", "bar" }), false, "Rejects short token pairs (<8 chars)");
+
+        // Tier 4 purchase matching resolves TBirds (com.birds.voices.app) against "The Birds Voices"
+        var realWorldPurchases = new List<PurchasedApp>
+        {
+            new() { AppStoreId = 6753805477, Name = "The Birds Voices", BundleId = null },
+            new() { AppStoreId = 999000111, Name = "Other App", BundleId = "com.other.app" },
+        };
+        var resolved = CloudAppService.MatchPurchase("com.birds.voices.app", "TBirds", null, realWorldPurchases);
+        AssertEqual(resolved?.AppStoreId, 6753805477L, "Tier 4 matches TBirds (com.birds.voices.app) -> 'The Birds Voices'");
+
+        // Conflicting BundleId must never match via Tier 4
+        var conflictingPurchases = new List<PurchasedApp>
+        {
+            new() { AppStoreId = 6753805477, Name = "The Birds Voices", BundleId = "com.someone.else" },
+        };
+        var conflictMatch = CloudAppService.MatchPurchase("com.birds.voices.app", "TBirds", null, conflictingPurchases);
+        AssertEqual(conflictMatch, null, "Conflicting BundleId blocks Tier 4 match");
+
+        // Ambiguous multiple matches must return null instead of guessing
+        var ambiguousPurchases = new List<PurchasedApp>
+        {
+            new() { AppStoreId = 1001, Name = "The Birds Voices", BundleId = null },
+            new() { AppStoreId = 1002, Name = "The Birds Voices Lite", BundleId = null },
+        };
+        var ambiguousMatch = CloudAppService.MatchPurchase("com.birds.voices.app", "TBirds", null, ambiguousPurchases);
+        AssertEqual(ambiguousMatch, null, "Ambiguous Tier 4 matches return null");
+
+        // Compact delimited prefix matches "TBirds" <-> "T-Birds: Voices" and "T-Birds - Voices"
+        var colonPrefix = new List<PurchasedApp>
+        {
+            new() { AppStoreId = 6753805477, Name = "T-Birds: Voices", BundleId = null },
+        };
+        AssertEqual(CloudAppService.MatchPurchase("com.birds.voices.app", "TBirds", null, colonPrefix)?.AppStoreId,
+            6753805477L, "Compact delimited prefix matches 'T-Birds: Voices'");
+
+        var dashPrefix = new List<PurchasedApp>
+        {
+            new() { AppStoreId = 6753805477, Name = "T-Birds - Voices", BundleId = null },
+        };
+        AssertEqual(CloudAppService.MatchPurchase("com.birds.voices.app", "TBirds", null, dashPrefix)?.AppStoreId,
+            6753805477L, "Compact delimited prefix matches 'T-Birds - Voices'");
+
+        // Real bundled Apps_ID_List.txt resolves com.birds.voices.app -> 6753805477 without hardcoding
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"IPAStudioCatalogTokens_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            using var http = new HttpClient(new FakeHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.NotFound)));
+            var tools = new ToolLocator(tempRoot) { DataFolderOverride = tempRoot };
+            var auth = new AuthService(tools, new ProcessRunner(), new AuthSecretStore(tools));
+            var catalog = new CatalogService(tools, http, auth);
+
+            AssertEqual(catalog.ResolveLocalAppStoreId("com.birds.voices.app", "TBirds"), 6753805477L,
+                "Bundled catalog resolves com.birds.voices.app -> 6753805477");
+            AssertEqual(catalog.ResolveLocalAppStoreId("com.other.voices.app", "Unknown"), null,
+                "Bundled catalog rejects com.other.voices.app");
+            AssertEqual(catalog.ResolveLocalAppStoreId("com.apple.mobile", "Mobile"), null,
+                "Bundled catalog rejects generic com.apple.mobile");
+            AssertEqual(catalog.ResolveLocalAppStoreId("ru.fake.bank.app", "Fake"), null,
+                "Bundled catalog rejects generic ru.fake.bank.app");
+            AssertEqual(catalog.ResolveLocalAppStoreId("com.foo.bar.app", "Foo"), null,
+                "Bundled catalog rejects short com.foo.bar.app");
+        }
+        finally
+        {
+            try { if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true); } catch { }
+        }
+    }
+
+    private static void TestDirectBundleLookupAndBuildScanResultResolveTBirds()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"IPAStudioTBirdsScan_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            var handler = new FakeHttpHandler(_ =>
+                new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("{\"resultCount\":0,\"results\":[]}", Encoding.UTF8, "application/json"),
+                });
+            using var http = new HttpClient(handler);
+            var tools = new ToolLocator(tempRoot) { DataFolderOverride = tempRoot };
+            var auth = new AuthService(tools, new ProcessRunner(), new AuthSecretStore(tools));
+            var catalog = new CatalogService(tools, http, auth);
+
+            // Direct Download / AppPicker bundle-ID lookup for delisted com.birds.voices.app
+            var found = catalog.FindAsync(AppQueryParser.Parse("com.birds.voices.app")).GetAwaiter().GetResult();
+            AssertEqual(found.Count, 1, "FindAsync returns provisional entry for delisted bundle ID");
+            AssertEqual(found[0].AppStoreId, 6753805477L, "Provisional entry resolves numeric AppStoreId 6753805477");
+            AssertEqual(found[0].HasLocalMetadata, true, "Provisional entry marks HasLocalMetadata=true");
+
+            // Cloud scan BuildScanResult resolves KnownCatalogStoreId for TBirds
+            var cloudApps = new[]
+            {
+                new InstalledApp { BundleId = "com.birds.voices.app", Name = "TBirds", Version = "1.21.1", StoreItemId = null, IsCloudPlaceholder = true },
+            };
+            var availability = catalog.CheckStoreAvailabilityAsync(Array.Empty<long>(), new[] { "com.birds.voices.app" })
+                .GetAwaiter().GetResult();
+            var scan = CloudAppService.BuildScanResult("UDID-TBIRDS", cloudApps, "owner@icloud.com", availability, catalog);
+            AssertEqual(scan.CloudApps.Count, 1, "Scan contains TBirds");
+            AssertEqual(scan.CloudApps[0].KnownCatalogStoreId, 6753805477L, "TBirds KnownCatalogStoreId resolved to 6753805477");
+            AssertEqual(scan.CloudApps[0].EffectiveStoreItemId, 6753805477L, "TBirds EffectiveStoreItemId is 6753805477");
+
+            var restoreEntry = CloudAppService.BuildRestoreEntry(scan.CloudApps[0]);
+            AssertEqual(restoreEntry.AppStoreId, 6753805477L, "Cloud restore entry uses numeric ID 6753805477 instead of 0");
+        }
+        finally
+        {
+            try { if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true); } catch { }
+        }
+    }
+
+    private static void TestDownloadServiceAndQueueResolveMissingNumericId()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"IPAStudioResolveDl_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            // Case 1: DownloadService with LocalCatalogIdResolver invokes ipatool with `-i 6753805477` (NOT `-b`)
+            var calls = new List<IReadOnlyList<string>>();
+            var runner = new FakeProcessRunner(args =>
+            {
+                calls.Add(args);
+                var oIdx = -1;
+                for (var i = 0; i < args.Count - 1; i++)
+                    if (args[i] == "-o") { oIdx = i + 1; break; }
+                if (oIdx >= 0)
+                    File.WriteAllBytes(args[oIdx], Encoding.ASCII.GetBytes("PK-fake-ipa"));
+                return new ProcessResult { ExitCode = 0, StdOut = "success=true" };
+            });
+
+            var tools = new ToolLocator(tempRoot) { DataFolderOverride = tempRoot };
+            tools.EnsureFolders();
+            Directory.CreateDirectory(Path.GetDirectoryName(tools.IpatoolPath)!);
+            File.WriteAllText(tools.IpatoolPath, "stub");
+            using var http = new HttpClient(new FakeHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.NotFound)));
+            var auth = new AuthService(tools, runner, new AuthSecretStore(tools));
+            var catalog = new CatalogService(tools, http, auth);
+            var download = new DownloadService(tools, runner, http, auth)
+            {
+                LocalCatalogIdResolver = catalog.ResolveLocalAppStoreId,
+                HydratePurchasesLocalAsync = catalog.HydratePurchaseBundleIdsLocalAsync,
+            };
+
+            var tbirds = new AppEntry { Name = "TBirds", AppStoreId = 0, BundleId = "com.birds.voices.app", LatestVersion = "1.21.1" };
+            var dlResult = download.DownloadAsync(tbirds, autoPurchase: true, destinationFolder: tempRoot).GetAwaiter().GetResult();
+            AssertEqual(dlResult.Success, true, "DownloadAsync succeeded via resolved numeric ID");
+            AssertEqual(dlResult.ResolvedAppStoreId, 6753805477L, "DownloadResult exposes ResolvedAppStoreId=6753805477");
+            AssertEqual(calls.Count, 1, "Only one ipatool download call was needed");
+            AssertEqual(calls[0].Contains("-i") && calls[0].Contains("6753805477"), true, "ipatool called with -i 6753805477");
+            AssertEqual(calls[0].Contains("-b"), false, "ipatool NOT called with -b com.birds.voices.app");
+
+            // Case 2: Global storefront lookup resolves regionally delisted app without blocking on list-purchases
+            var calls2 = new List<IReadOnlyList<string>>();
+            var runner2 = new FakeProcessRunner(args =>
+            {
+                calls2.Add(args);
+                var oIdx = -1;
+                for (var i = 0; i < args.Count - 1; i++)
+                    if (args[i] == "-o") { oIdx = i + 1; break; }
+                if (oIdx >= 0)
+                    File.WriteAllBytes(args[oIdx], Encoding.ASCII.GetBytes("PK-fake-ipa"));
+                return new ProcessResult { ExitCode = 0, StdOut = "success=true" };
+            });
+            using var globalHttp = new HttpClient(new FakeHttpHandler(req =>
+            {
+                if (req.RequestUri?.Query.Contains("bundleId=com.regional.only") == true)
+                {
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent("{\"resultCount\":1,\"results\":[{\"trackId\":1122334455,\"bundleId\":\"com.regional.only\"}]}", Encoding.UTF8, "application/json"),
+                    };
+                }
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+            }));
+            var auth2 = new AuthService(tools, runner2, new AuthSecretStore(tools));
+            var download2 = new DownloadService(tools, runner2, globalHttp, auth2);
+            var regional = new AppEntry { Name = "RegionalApp", AppStoreId = 0, BundleId = "com.regional.only" };
+            var dlResult2 = download2.DownloadAsync(regional, autoPurchase: true, destinationFolder: tempRoot).GetAwaiter().GetResult();
+            AssertEqual(dlResult2.Success, true, "Global storefront resolution succeeded");
+            AssertEqual(dlResult2.ResolvedAppStoreId, 1122334455L, "Global storefront returned trackId 1122334455");
+            AssertEqual(calls2.Any(c => c.Contains("list-purchases")), false, "Did not block on list-purchases when global storefront answered");
+            AssertEqual(calls2.Any(c => c.Contains("-i") && c.Contains("1122334455")), true, "ipatool called with global storefront -i 1122334455");
+
+            // Case 3: QueueService resolves missing AppStoreId from local catalog before downloading
+            var calls3 = new List<IReadOnlyList<string>>();
+            var runner3 = new FakeProcessRunner(args =>
+            {
+                calls3.Add(args);
+                var oIdx = -1;
+                for (var i = 0; i < args.Count - 1; i++)
+                    if (args[i] == "-o") { oIdx = i + 1; break; }
+                if (oIdx >= 0)
+                    File.WriteAllBytes(args[oIdx], Encoding.ASCII.GetBytes("PK-fake-ipa"));
+                return new ProcessResult { ExitCode = 0, StdOut = "success=true" };
+            });
+            var auth3 = new AuthService(tools, runner3, new AuthSecretStore(tools));
+            var settings3 = new SettingsService(tools);
+            settings3.Current.InstallMode = InstallMode.DownloadOnly;
+            var download3 = new DownloadService(tools, runner3, http, auth3);
+            var install3 = new InstallService(tools, runner3);
+            var queue3 = new QueueService(download3, install3, catalog, settings3, auth3, new DownloadThrottle(), tools);
+            var qApp = new AppEntry { Name = "TBirds", AppStoreId = 0, BundleId = "com.birds.voices.app", LatestVersion = "1.21.1" };
+            queue3.Build(new[] { qApp }, new Device { Udid = "TEST-UDID", Name = "Test iPhone" });
+            queue3.RunAsync().GetAwaiter().GetResult();
+            AssertEqual(calls3.Count, 1, "QueueService invoked ipatool once");
+            AssertEqual(calls3[0].Contains("-i") && calls3[0].Contains("6753805477"), true, "QueueService passed -i 6753805477 to ipatool");
+            AssertEqual(calls3[0].Contains("-b"), false, "QueueService did NOT pass -b com.birds.voices.app");
+            AssertEqual(settings3.IsKnownOwned(6753805477L), true, "QueueService marked 6753805477 owned");
+        }
+        finally
+        {
+            try { if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true); } catch { }
+        }
+    }
+
+    private static void TestPurchasePriorityFallbacksAndResolvedIdEdgeCases()
+    {
+        // 1. Tier 4 still matches when appName is null, empty, or 1-char
+        var tier4Purchases = new List<PurchasedApp>
+        {
+            new() { AppStoreId = 6753805477, Name = "The Birds Voices", BundleId = null },
+        };
+        AssertEqual(CloudAppService.MatchPurchase("com.birds.voices.app", null, null, tier4Purchases)?.AppStoreId,
+            6753805477L, "Tier 4 matches com.birds.voices.app when appName is null");
+        AssertEqual(CloudAppService.MatchPurchase("com.birds.voices.app", "", null, tier4Purchases)?.AppStoreId,
+            6753805477L, "Tier 4 matches com.birds.voices.app when appName is empty");
+        AssertEqual(CloudAppService.MatchPurchase("com.birds.voices.app", "T", null, tier4Purchases)?.AppStoreId,
+            6753805477L, "Tier 4 matches com.birds.voices.app when appName is 1 char");
+
+        // 2. Generic words 'document'/'list' do not false-positive against AppBank (Document List)
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"IPAStudioPriority_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            var tools = new ToolLocator(tempRoot) { DataFolderOverride = tempRoot };
+            tools.EnsureFolders();
+            Directory.CreateDirectory(Path.GetDirectoryName(tools.IpatoolPath)!);
+            File.WriteAllText(tools.IpatoolPath, "stub");
+
+            using var notFoundHttp = new HttpClient(new FakeHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.NotFound)));
+            var baseAuth = new AuthService(tools, new ProcessRunner(), new AuthSecretStore(tools));
+            var catalog = new CatalogService(tools, notFoundHttp, baseAuth);
+            AssertEqual(catalog.ResolveLocalAppStoreId("com.document.list", "DocList"), null,
+                "Generic com.document.list does not false-positive match AppBank (Document List)");
+
+            static void WriteFakeIpa(IReadOnlyList<string> args)
+            {
+                for (var i = 0; i < args.Count - 1; i++)
+                {
+                    if (args[i] == "-o")
+                    {
+                        File.WriteAllBytes(args[i + 1], Encoding.ASCII.GetBytes("PK-fake-ipa"));
+                        break;
+                    }
+                }
+            }
+
+            // Ensure sub-cases don't depend on SettingsService toggling SAP BETA backend validation
+            // and never touch the user's real %LOCALAPPDATA%\IPAStudio profile.
+            static ToolLocator CreateTestTools(string root)
+            {
+                var t = new ToolLocator(root)
+                {
+                    DataFolderOverride = root,
+                    UseBetaAppleAuthentication = false,
+                };
+                t.EnsureFolders();
+                Directory.CreateDirectory(Path.GetDirectoryName(t.IpatoolPath)!);
+                File.WriteAllText(t.IpatoolPath, "stub");
+                return t;
+            }
+
+            static void SignIn(AuthService auth)
+            {
+                var r = auth.LoginAsync("buyer@icloud.com", "secret").GetAwaiter().GetResult();
+                if (!r.Success)
+                    throw new Exception($"Test sign-in failed: {r.Error}");
+            }
+
+            // 3. Warm purchase cache + HydratePurchasesLocalAsync (BundleId starts null) beats LocalCatalogIdResolver
+            var toolsWarm = CreateTestTools(Path.Combine(tempRoot, "warm"));
+            var callsWarm = new List<IReadOnlyList<string>>();
+            var runnerWarm = new FakeProcessRunner(args =>
+            {
+                callsWarm.Add(args);
+                if (args.Contains("auth") && args.Contains("login"))
+                    return new ProcessResult { ExitCode = 0, StdOut = "{\"email\":\"buyer@icloud.com\",\"name\":\"Buyer\"}" };
+                if (args.Contains("list-purchases"))
+                {
+                    if (args.Contains("--range"))
+                        return new ProcessResult { ExitCode = 1, StdErr = "unknown flag: --range" };
+                    return new ProcessResult
+                    {
+                        ExitCode = 0,
+                        StdOut = "[{\"id\":999888777,\"name\":\"Disguised Title\",\"bundleID\":\"\"}]",
+                    };
+                }
+                WriteFakeIpa(args);
+                return new ProcessResult { ExitCode = 0, StdOut = "success=true" };
+            });
+            var authWarm = new AuthService(toolsWarm, runnerWarm, new AuthSecretStore(toolsWarm));
+            SignIn(authWarm);
+            var downloadWarm = new DownloadService(toolsWarm, runnerWarm, notFoundHttp, authWarm)
+            {
+                LocalCatalogIdResolver = (_, _) => 6753805477L,
+                HydratePurchasesLocalAsync = (purchases, _) =>
+                {
+                    foreach (var p in purchases)
+                        if (p.AppStoreId == 999888777L) p.BundleId = "com.birds.voices.app";
+                    return Task.CompletedTask;
+                },
+            };
+            // Warm the 15-minute full purchase cache first
+            var warmRes = downloadWarm.ListPurchasesAsync(includeAllHistory: true).GetAwaiter().GetResult();
+            AssertEqual(warmRes.Success, true, "Warm purchase cache populated via --all fallback");
+            callsWarm.Clear();
+
+            var tbirds = new AppEntry { Name = "TBirds", AppStoreId = 0, BundleId = "com.birds.voices.app", LatestVersion = "1.21.1" };
+            var dlWarm = downloadWarm.DownloadAsync(tbirds, autoPurchase: true, destinationFolder: tempRoot).GetAwaiter().GetResult();
+            AssertEqual(dlWarm.Success, true, "Warm purchase cache download succeeded");
+            AssertEqual(dlWarm.ResolvedAppStoreId, 999888777L, "Warm hydrated purchase ID (999888777) beats local catalog ID (6753805477)");
+            AssertEqual(callsWarm.Count, 1, "Warm cache did not re-run list-purchases");
+            AssertEqual(callsWarm[0].Contains("-i") && callsWarm[0].Contains("999888777"), true, "ipatool invoked with warm purchase ID 999888777");
+
+            // 4. QueueService with LocalCatalogIdResolver wired lets warm purchase cache win over Apps_ID_List.txt
+            callsWarm.Clear();
+            var settingsWarm = new SettingsService(toolsWarm);
+            settingsWarm.Current.InstallMode = InstallMode.DownloadOnly;
+            var installWarm = new InstallService(toolsWarm, runnerWarm);
+            var queueWarm = new QueueService(downloadWarm, installWarm, catalog, settingsWarm, authWarm, new DownloadThrottle(), toolsWarm);
+            queueWarm.Build(new[] { tbirds }, new Device { Udid = "TEST-WARM", Name = "Test iPhone" });
+            queueWarm.RunAsync().GetAwaiter().GetResult();
+            AssertEqual(callsWarm.Count, 1, "QueueService invoked ipatool once with warm cache");
+            AssertEqual(callsWarm[0].Contains("-i") && callsWarm[0].Contains("999888777"), true, "QueueService used warm purchase ID 999888777 instead of catalog 6753805477");
+            AssertEqual(settingsWarm.IsKnownOwned(999888777L), true, "QueueService marked warm purchase ID 999888777 owned");
+
+            // 5. HydratePurchasesLocalAsync throwing does not abort global storefront fallback
+            var toolsHydrateFail = CreateTestTools(Path.Combine(tempRoot, "hydrate"));
+            var callsHydrateFail = new List<IReadOnlyList<string>>();
+            var runnerHydrateFail = new FakeProcessRunner(args =>
+            {
+                callsHydrateFail.Add(args);
+                if (args.Contains("auth") && args.Contains("login"))
+                    return new ProcessResult { ExitCode = 0, StdOut = "{\"email\":\"buyer@icloud.com\",\"name\":\"Buyer\"}" };
+                if (args.Contains("list-purchases"))
+                {
+                    if (args.Contains("--range"))
+                        return new ProcessResult { ExitCode = 1, StdErr = "unknown flag: --range" };
+                    return new ProcessResult
+                    {
+                        ExitCode = 0,
+                        StdOut = "[{\"id\":111,\"name\":\"Unrelated App\",\"bundleID\":\"com.other.one\"}]",
+                    };
+                }
+                WriteFakeIpa(args);
+                return new ProcessResult { ExitCode = 0, StdOut = "success=true" };
+            });
+            using var globalHttp = new HttpClient(new FakeHttpHandler(req =>
+            {
+                if (req.RequestUri?.Query.Contains("bundleId=com.regional.fallback") == true)
+                {
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent("{\"resultCount\":1,\"results\":[{\"trackId\":445566778,\"bundleId\":\"com.regional.fallback\"}]}", Encoding.UTF8, "application/json"),
+                    };
+                }
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+            }));
+            var authHydrateFail = new AuthService(toolsHydrateFail, runnerHydrateFail, new AuthSecretStore(toolsHydrateFail));
+            SignIn(authHydrateFail);
+            var downloadHydrateFail = new DownloadService(toolsHydrateFail, runnerHydrateFail, globalHttp, authHydrateFail)
+            {
+                HydratePurchasesLocalAsync = (_, _) => throw new IOException("cache locked"),
+            };
+            downloadHydrateFail.ListPurchasesAsync(includeAllHistory: true).GetAwaiter().GetResult();
+            callsHydrateFail.Clear();
+            var fallbackApp = new AppEntry { Name = "FallbackApp", AppStoreId = 0, BundleId = "com.regional.fallback" };
+            var dlHydrateFail = downloadHydrateFail.DownloadAsync(fallbackApp, autoPurchase: true, destinationFolder: tempRoot).GetAwaiter().GetResult();
+            AssertEqual(dlHydrateFail.Success, true, "Hydrate throw did not block global storefront fallback");
+            AssertEqual(dlHydrateFail.ResolvedAppStoreId, 445566778L, "Resolved global trackId 445566778 despite hydration error");
+
+            // 6. Heuristic LocalCatalogIdResolver guess refused + `-b` succeeds => ResolvedAppStoreId is null
+            var toolsBundleWin = CreateTestTools(Path.Combine(tempRoot, "bundlewin"));
+            var callsBundleWin = new List<IReadOnlyList<string>>();
+            var runnerBundleWin = new FakeProcessRunner(args =>
+            {
+                callsBundleWin.Add(args);
+                if (args.Contains("-i"))
+                    return new ProcessResult { ExitCode = 1, StdErr = "Download error: app not found" };
+                WriteFakeIpa(args);
+                return new ProcessResult { ExitCode = 0, StdOut = "success=true" };
+            });
+            var authBundleWin = new AuthService(toolsBundleWin, runnerBundleWin, new AuthSecretStore(toolsBundleWin));
+            var downloadBundleWin = new DownloadService(toolsBundleWin, runnerBundleWin, notFoundHttp, authBundleWin)
+            {
+                LocalCatalogIdResolver = (_, _) => 123456789L,
+            };
+            var bundleWinApp = new AppEntry { Name = "RenamedApp", AppStoreId = 0, BundleId = "com.still.listed" };
+            var dlBundleWin = downloadBundleWin.DownloadAsync(bundleWinApp, autoPurchase: true, destinationFolder: tempRoot).GetAwaiter().GetResult();
+            AssertEqual(dlBundleWin.Success, true, "Bundle-ID retry succeeded after heuristic ID failed");
+            AssertEqual(dlBundleWin.ResolvedAppStoreId, (long?)null, "Rejected heuristic ID is NOT exposed in ResolvedAppStoreId when -b succeeded");
+
+            // 7. Heuristic local ID refused + cold purchase cache has real ID => rescues via cold purchase history
+            var toolsColdRescue = CreateTestTools(Path.Combine(tempRoot, "coldrescue"));
+            var callsColdRescue = new List<IReadOnlyList<string>>();
+            var runnerColdRescue = new FakeProcessRunner(args =>
+            {
+                callsColdRescue.Add(args);
+                if (args.Contains("auth") && args.Contains("login"))
+                    return new ProcessResult { ExitCode = 0, StdOut = "{\"email\":\"buyer@icloud.com\",\"name\":\"Buyer\"}" };
+                if (args.Contains("list-purchases"))
+                {
+                    if (args.Contains("--range"))
+                        return new ProcessResult { ExitCode = 1, StdErr = "unknown flag: --range" };
+                    return new ProcessResult
+                    {
+                        ExitCode = 0,
+                        StdOut = "[{\"id\":777666555,\"name\":\"The Birds Voices\",\"bundleID\":\"\"}]",
+                    };
+                }
+                if (args.Contains("-i") && args.Contains("6753805477"))
+                    return new ProcessResult { ExitCode = 1, StdErr = "Download error: app not found" };
+                if (args.Contains("-i") && args.Contains("777666555"))
+                {
+                    WriteFakeIpa(args);
+                    return new ProcessResult { ExitCode = 0, StdOut = "success=true" };
+                }
+                return new ProcessResult { ExitCode = 1, StdErr = "Download error: app not found" };
+            });
+            var authColdRescue = new AuthService(toolsColdRescue, runnerColdRescue, new AuthSecretStore(toolsColdRescue));
+            SignIn(authColdRescue);
+            callsColdRescue.Clear();
+            var downloadColdRescue = new DownloadService(toolsColdRescue, runnerColdRescue, notFoundHttp, authColdRescue)
+            {
+                LocalCatalogIdResolver = (_, _) => 6753805477L,
+            };
+            var dlColdRescue = downloadColdRescue.DownloadAsync(tbirds, autoPurchase: true, destinationFolder: tempRoot).GetAwaiter().GetResult();
+            AssertEqual(dlColdRescue.Success, true, "Cold purchase fallback rescued failed local catalog guess");
+            AssertEqual(dlColdRescue.ResolvedAppStoreId, 777666555L, "Exposed authoritative cold purchase ID 777666555");
+            AssertEqual(callsColdRescue.Any(c => c.Contains("list-purchases")), true, "Consulted list-purchases after heuristic ID returned app not found");
+
+            // 8. KeepPartialFiles reuse path preserves ResolvedAppStoreId
+            var toolsReuse = CreateTestTools(Path.Combine(tempRoot, "reuse"));
+            var reusePath = Path.Combine(tempRoot, "TBirdsReuse.ipa");
+            using (var zip = System.IO.Compression.ZipFile.Open(reusePath, System.IO.Compression.ZipArchiveMode.Create))
+            {
+                var metaEntry = zip.CreateEntry("iTunesMetadata.plist");
+                using (var sw = new StreamWriter(metaEntry.Open(), Encoding.UTF8))
+                    sw.Write("<?xml version=\"1.0\" encoding=\"UTF-8\"?><plist version=\"1.0\"><dict><key>appleId</key><string>buyer@icloud.com</string></dict></plist>");
+                var sinfEntry = zip.CreateEntry("Payload/App.app/SC_Info/App.sinf");
+                using (var s = sinfEntry.Open())
+                    s.Write(new byte[] { 1, 2, 3, 4 });
+            }
+            var callsReuse = new List<IReadOnlyList<string>>();
+            var runnerReuse = new FakeProcessRunner(args =>
+            {
+                callsReuse.Add(args);
+                if (args.Contains("auth") && args.Contains("login"))
+                    return new ProcessResult { ExitCode = 0, StdOut = "{\"email\":\"buyer@icloud.com\",\"name\":\"Buyer\"}" };
+                return new ProcessResult { ExitCode = 1, StdErr = "should not download" };
+            });
+            var authReuse = new AuthService(toolsReuse, runnerReuse, new AuthSecretStore(toolsReuse));
+            SignIn(authReuse);
+            callsReuse.Clear();
+            var downloadReuse = new DownloadService(toolsReuse, runnerReuse, notFoundHttp, authReuse)
+            {
+                LocalCatalogIdResolver = (_, _) => 6753805477L,
+                ResumeModeProvider = () => ResumeMode.KeepPartialFiles,
+            };
+            var dlReuse = downloadReuse.DownloadAsync(tbirds, autoPurchase: true, destinationFolder: tempRoot, fileNameOverride: "TBirdsReuse.ipa").GetAwaiter().GetResult();
+            AssertEqual(dlReuse.Success, true, "KeepPartialFiles reused existing licensed archive");
+            AssertEqual(dlReuse.ResolvedAppStoreId, 6753805477L, "KeepPartialFiles reuse preserved ResolvedAppStoreId=6753805477");
+            AssertEqual(callsReuse.Count, 0, "KeepPartialFiles did not invoke ipatool");
+        }
+        finally
+        {
+            try { if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true); } catch { }
+        }
+    }
+
+    private sealed class FakeProcessRunner : ProcessRunner
+    {
+        private readonly Func<IReadOnlyList<string>, ProcessResult> _handler;
+        public FakeProcessRunner(Func<IReadOnlyList<string>, ProcessResult> handler) => _handler = handler;
+
+        public override Task<ProcessResult> RunAsync(
+            string fileName,
+            IReadOnlyList<string> arguments,
+            Action<string>? onOutputLine = null,
+            Action<string>? onErrorLine = null,
+            IReadOnlyList<string>? stdinLines = null,
+            Action<StreamWriter>? onStdinReady = null,
+            IReadOnlyDictionary<string, string>? environment = null,
+            bool closeStdin = false,
+            string? workingDirectory = null,
+            bool quiet = false,
+            CancellationToken ct = default)
+        {
+            var res = _handler(arguments);
+            if (!string.IsNullOrEmpty(res.StdOut)) onOutputLine?.Invoke(res.StdOut);
+            if (!string.IsNullOrEmpty(res.StdErr)) onErrorLine?.Invoke(res.StdErr);
+            return Task.FromResult(res);
+        }
+
+        public override Task<ProcessResult> RunStreamingAsync(
+            string fileName,
+            IReadOnlyList<string> arguments,
+            Action<string>? onSegment = null,
+            IReadOnlyDictionary<string, string>? environment = null,
+            string? workingDirectory = null,
+            bool closeStdin = true,
+            CancellationToken ct = default)
+        {
+            var res = _handler(arguments);
+            if (!string.IsNullOrEmpty(res.StdOut)) onSegment?.Invoke(res.StdOut);
+            if (!string.IsNullOrEmpty(res.StdErr)) onSegment?.Invoke(res.StdErr);
+            return Task.FromResult(res);
+        }
     }
 
     private sealed class FakeHttpHandler : HttpMessageHandler
