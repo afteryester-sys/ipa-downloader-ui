@@ -155,6 +155,13 @@ public sealed class PeerTransferService : IDisposable
     public event Action<RemoteControlSignal>? RemoteControlSignalReceived;
     public event Action<TcpClient, byte[]>? IncomingRemoteControlTcp;
 
+    /// <summary>
+    /// Optional predicate consulted when an incoming pairing request arrives.
+    /// When it returns true (peer previously ticked "Connect without confirmation"),
+    /// the request is approved automatically without showing the approval banner.
+    /// </summary>
+    public Func<string?, string?, bool>? ShouldAutoApproveIncoming { get; set; }
+
     public bool TryGetActiveSessionContext(
         out byte[] sessionKey,
         out string peerName,
@@ -1093,13 +1100,29 @@ public sealed class PeerTransferService : IDisposable
                     PeerId: env.PeerId ?? string.Empty,
                     PeerCode: NormalizeCode(env.PeerCode));
 
+                var peerCode = NormalizeCode(env.PeerCode);
+                var autoApprove = ShouldAutoApproveIncoming?.Invoke(env.PeerId, peerCode) == true;
                 lock (_lock)
                 {
-                    _pendingRequest = req;
+                    _pendingRequest = autoApprove ? null : req;
                     _connectedPeerId = env.PeerId;
-                    _connectedPeerCode = NormalizeCode(env.PeerCode);
-                    SetStateLocked(PeerConnectionState.AwaitingApproval, req.PeerName, PeerTransportMode.None);
+                    _connectedPeerCode = peerCode;
+                    if (!autoApprove)
+                        SetStateLocked(PeerConnectionState.AwaitingApproval, req.PeerName, PeerTransportMode.None);
                 }
+
+                if (autoApprove)
+                {
+                    AppLog.Info($"PeerTransfer: auto-approving trusted saved peer '{req.PeerName}'.");
+                    StatusMessage?.Invoke($"Автоматическое подключение от «{req.PeerName}»…");
+                    _ = Task.Run(async () =>
+                    {
+                        try { await ApproveIncomingAsync(req, ct).ConfigureAwait(false); }
+                        catch (Exception ex) { AppLog.Warn($"PeerTransfer: auto-approve failed: {ex.Message}"); }
+                    }, ct);
+                    return;
+                }
+
                 IncomingConnectionRequested?.Invoke(req);
                 return;
             }

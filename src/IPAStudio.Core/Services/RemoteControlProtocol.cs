@@ -49,6 +49,7 @@ public sealed class SavedRemotePeer
     public string PeerName { get; set; } = string.Empty;
     public string PairingCode { get; set; } = string.Empty;
     public DateTimeOffset LastConnectedAt { get; set; } = DateTimeOffset.UtcNow;
+    public bool AutoApprove { get; set; }
 }
 
 public sealed record RemoteControlQualityProfile(double Scale, int JpegQuality, int MaxFps, int MaxWidth)

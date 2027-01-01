@@ -56,6 +56,18 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.172",
+                    date: "01.01.2027",
+                    title: "Автоподключение без подтверждения для сохранённых ПК",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Feature,
+                            "ПЕРЕДАЧА ДАННЫХ",
+                            "Галочка «Подключаться без подтверждения» для каждого ПК",
+                            "В списке «Сохранённые ПК» добавлен флажок напротив каждого ранее подключавшегося компьютера: входящие запросы на сопряжение от отмеченного ПК автоматически принимаются без показа баннера подтверждения. Выбор сохраняется между переподключениями, перезапусками и обновлениями."),
+                    }),
+                new ReleaseNote(
                     version: "1.8.171",
                     date: "01.01.2027",
                     title: "Точная адаптация скорости и переподключение отправки relay",
@@ -2302,6 +2314,18 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.172",
+                date: "01/01/2027",
+                title: "Per-peer auto-approve for saved PCs",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Feature,
+                        "DATA TRANSFER",
+                        "“Connect without confirmation” checkbox per saved PC",
+                        "Added a per-peer checkbox in Saved PCs so previously connected computers can automatically accept incoming pairing requests without showing the approval banner. The setting persists across reconnects, restarts, and updates."),
+                }),
             new ReleaseNote(
                 version: "1.8.171",
                 date: "01/01/2027",

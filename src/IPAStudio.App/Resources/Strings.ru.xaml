@@ -2000,4 +2000,5 @@
     <sys:String x:Key="L.RC.SavedPeers.Title">Сохранённые ПК</sys:String>
     <sys:String x:Key="L.RC.SavedPeers.Trusted">Доверенный</sys:String>
     <sys:String x:Key="L.RC.SavedPeers.Remove">Удалить из списка</sys:String>
+    <sys:String x:Key="L.RC.SavedPeers.AutoApprove">Подключаться без подтверждения</sys:String>
 </ResourceDictionary>

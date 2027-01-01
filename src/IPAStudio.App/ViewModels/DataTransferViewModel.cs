@@ -118,8 +118,10 @@ public sealed partial class TransferRowViewModel : ObservableObject
     }
 }
 
-public sealed class SavedPeerItemViewModel
+public sealed partial class SavedPeerItemViewModel : ObservableObject
 {
+    private readonly Action<SavedPeerItemViewModel, bool>? _onAutoApproveChanged;
+
     public string PeerId { get; }
     public string PeerName { get; }
     public string RawCode { get; }
@@ -128,12 +130,25 @@ public sealed class SavedPeerItemViewModel
     public string LastConnectedText { get; }
     public bool HasCode => !string.IsNullOrWhiteSpace(RawCode);
 
-    public SavedPeerItemViewModel(string peerId, string peerName, string rawCode, DateTimeOffset lastConnectedAt, bool isTrusted)
+    [ObservableProperty] private bool _autoApprove;
+
+    partial void OnAutoApproveChanged(bool value) => _onAutoApproveChanged?.Invoke(this, value);
+
+    public SavedPeerItemViewModel(
+        string peerId,
+        string peerName,
+        string rawCode,
+        DateTimeOffset lastConnectedAt,
+        bool isTrusted,
+        bool autoApprove,
+        Action<SavedPeerItemViewModel, bool>? onAutoApproveChanged = null)
     {
         PeerId = peerId;
         PeerName = string.IsNullOrWhiteSpace(peerName) ? "Windows PC" : peerName;
         RawCode = PeerTransferService.NormalizeCode(rawCode);
         IsTrusted = isTrusted;
+        _autoApprove = autoApprove;
+        _onAutoApproveChanged = onAutoApproveChanged;
         LastConnectedText = lastConnectedAt.ToLocalTime().ToString("dd.MM HH:mm");
     }
 }
@@ -439,6 +454,7 @@ public sealed partial class DataTransferViewModel : ObservableObject, IPageAware
         _peerService.PauseStateChanged += OnPeerPauseStateChanged;
         _peerService.RemoteControlSignalReceived += OnRemoteControlSignalReceived;
         _peerService.IncomingRemoteControlTcp += OnIncomingRemoteControlTcp;
+        _peerService.ShouldAutoApproveIncoming = IsPeerAutoApproved;
 
         RefreshSharedFiles();
         RefreshLanPeers();
@@ -1188,6 +1204,46 @@ public sealed partial class DataTransferViewModel : ObservableObject, IPageAware
         RefreshSavedPeers();
     }
 
+    private bool IsPeerAutoApproved(string? peerId, string? peerCode)
+    {
+        var list = _settings.Current.SavedRemotePeers;
+        if (list is null || list.Count == 0)
+            return false;
+
+        var normCode = PeerTransferService.NormalizeCode(peerCode);
+        return list.Any(p =>
+            p.AutoApprove && (
+                (!string.IsNullOrWhiteSpace(peerId) && string.Equals(p.PeerId, peerId, StringComparison.Ordinal)) ||
+                (!string.IsNullOrWhiteSpace(normCode) && string.Equals(PeerTransferService.NormalizeCode(p.PairingCode), normCode, StringComparison.Ordinal))));
+    }
+
+    private void SetSavedPeerAutoApprove(SavedPeerItemViewModel item, bool autoApprove)
+    {
+        _settings.Current.SavedRemotePeers ??= new List<SavedRemotePeer>();
+        var matches = _settings.Current.SavedRemotePeers.Where(p =>
+            (!string.IsNullOrWhiteSpace(item.PeerId) && string.Equals(p.PeerId, item.PeerId, StringComparison.Ordinal)) ||
+            (!string.IsNullOrWhiteSpace(item.RawCode) && string.Equals(PeerTransferService.NormalizeCode(p.PairingCode), item.RawCode, StringComparison.Ordinal))).ToList();
+
+        if (matches.Count > 0)
+        {
+            foreach (var match in matches)
+                match.AutoApprove = autoApprove;
+        }
+        else if (autoApprove)
+        {
+            _settings.Current.SavedRemotePeers.Insert(0, new SavedRemotePeer
+            {
+                PeerId = item.PeerId,
+                PeerName = item.PeerName,
+                PairingCode = item.RawCode,
+                LastConnectedAt = DateTimeOffset.UtcNow,
+                AutoApprove = true,
+            });
+        }
+
+        _settings.Save();
+    }
+
     private void SaveCurrentConnectedPeer(string peerName)
     {
         var peerId = _peerService.ConnectedPeerId ?? string.Empty;
@@ -1201,6 +1257,8 @@ public sealed partial class DataTransferViewModel : ObservableObject, IPageAware
         var matches = _settings.Current.SavedRemotePeers.Where(p =>
             (!string.IsNullOrWhiteSpace(peerId) && string.Equals(p.PeerId, peerId, StringComparison.Ordinal)) ||
             (!string.IsNullOrWhiteSpace(peerCode) && string.Equals(p.PairingCode, peerCode, StringComparison.Ordinal))).ToList();
+
+        var existingAutoApprove = matches.Any(m => m.AutoApprove);
 
         // Preserve any previously known PeerId or PairingCode when reconnecting from the other direction / older build.
         foreach (var existing in matches)
@@ -1218,6 +1276,7 @@ public sealed partial class DataTransferViewModel : ObservableObject, IPageAware
             PeerName = peerName,
             PairingCode = peerCode,
             LastConnectedAt = DateTimeOffset.UtcNow,
+            AutoApprove = existingAutoApprove,
         });
         while (_settings.Current.SavedRemotePeers.Count > 12)
             _settings.Current.SavedRemotePeers.RemoveAt(_settings.Current.SavedRemotePeers.Count - 1);
@@ -1252,7 +1311,14 @@ public sealed partial class DataTransferViewModel : ObservableObject, IPageAware
         foreach (var p in combined.OrderByDescending(x => x.LastConnectedAt))
         {
             var isTrusted = !string.IsNullOrWhiteSpace(p.PeerId) && trustedIds.Contains(p.PeerId);
-            SavedPeers.Add(new SavedPeerItemViewModel(p.PeerId, p.PeerName, p.PairingCode, p.LastConnectedAt, isTrusted));
+            SavedPeers.Add(new SavedPeerItemViewModel(
+                p.PeerId,
+                p.PeerName,
+                p.PairingCode,
+                p.LastConnectedAt,
+                isTrusted,
+                p.AutoApprove,
+                SetSavedPeerAutoApprove));
         }
         OnPropertyChanged(nameof(HasSavedPeers));
     }

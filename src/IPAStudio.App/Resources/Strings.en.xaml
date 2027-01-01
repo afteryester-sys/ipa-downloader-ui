@@ -2002,4 +2002,5 @@
     <sys:String x:Key="L.RC.SavedPeers.Title">Saved PCs</sys:String>
     <sys:String x:Key="L.RC.SavedPeers.Trusted">Trusted</sys:String>
     <sys:String x:Key="L.RC.SavedPeers.Remove">Remove from list</sys:String>
+    <sys:String x:Key="L.RC.SavedPeers.AutoApprove">Connect without confirmation</sys:String>
 </ResourceDictionary>
