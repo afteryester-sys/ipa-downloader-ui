@@ -39,15 +39,15 @@ public sealed class TrustedRemoteControlPeer
     public DateTimeOffset RememberedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 
-public sealed record RemoteControlQualityProfile(double Scale, int JpegQuality, int MaxFps)
+public sealed record RemoteControlQualityProfile(double Scale, int JpegQuality, int MaxFps, int MaxWidth)
 {
-    public int FrameIntervalMs => Math.Max(40, 1000 / Math.Max(1, MaxFps));
+    public int FrameIntervalMs => Math.Max(45, 1000 / Math.Max(1, MaxFps));
 
     public static RemoteControlQualityProfile For(RemoteControlQuality quality) => quality switch
     {
-        RemoteControlQuality.Sharp => new(1.0, 82, 20),
-        RemoteControlQuality.Balanced => new(0.85, 70, 15),
-        _ => new(0.72, 55, 10),
+        RemoteControlQuality.Sharp => new(1.0, 80, 18, 1920),
+        RemoteControlQuality.Balanced => new(0.80, 65, 12, 1600),
+        _ => new(0.65, 48, 8, 1280),
     };
 }
 

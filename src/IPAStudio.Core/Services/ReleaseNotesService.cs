@@ -56,6 +56,23 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.165",
+                    date: "01.01.2027",
+                    title: "Исправлены обрезанные выпадающие списки и ускорено управление ПК",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "ИНТЕРФЕЙС",
+                            "Исправлены обрезка текста в ComboBox и наложение кнопок в окне управления",
+                            "В окне управления ПК, в «Передаче данных» и в «Настройках» (задержка автообновления) выпадающие списки переведены на стиль Input.ComboBox.Compact — текст («Эконом / Баланс / Чётко») больше не срезается по вертикали. Верхняя панель RemoteControlViewerWindow выровнена так, чтобы кнопка «Остановить» никогда не уезжала за край окна."),
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "ПРОИЗВОДИТЕЛЬНОСТЬ",
+                            "Существенное снижение лагов и задержек в управлении ПК",
+                            "Захват экрана переведён с полного BitBlt + программного TransformedBitmap на нативный Win32 GDI StretchBlt с ограничением ширины кадра (1280/1600/1920 px), добавлено кэширование списка мониторов (2,5 с), коалесцирование входящих кадров на стороне зрителя, DropOldest для MouseMove в relay-канале и более лёгкий режим масштабирования изображения."),
+                    }),
+                new ReleaseNote(
                     version: "1.8.164",
                     date: "01.01.2027",
                     title: "Встроенное управление ПК внутри «Передачи данных» (LAN + интернет)",
@@ -2168,6 +2185,23 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.165",
+                date: "01/01/2027",
+                title: "Fixed clipped dropdowns, toolbar overlap & remote control lag",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "UI",
+                        "Fixed clipped ComboBox text & Stop button clipping",
+                        "Switched compact dropdowns in Remote Control Viewer, Data Transfer, and Settings (auto-update delay) to Input.ComboBox.Compact so labels are never vertically clipped. Fixed RemoteControlViewerWindow header column layout so the Stop button never clips off-screen."),
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "PERFORMANCE",
+                        "Significantly reduced lag in P2P Remote Control",
+                        "Replaced full-res BitBlt + WPF TransformedBitmap scaling with native Win32 GDI StretchBlt capped by MaxWidth (1280/1600/1920 px), cached monitor enumeration (2.5s), coalesced incoming viewer frames on DispatcherPriority.Render, enabled DropOldest for MouseMove over relay, and switched ScreenImage scaling to fast bilinear."),
+                }),
             new ReleaseNote(
                 version: "1.8.164",
                 date: "01/01/2027",

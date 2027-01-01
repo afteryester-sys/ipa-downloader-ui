@@ -17,6 +17,10 @@ public partial class RemoteControlViewerWindow : Window
     private int _monitorCount = 1;
     private bool _initializing = true;
     private long _lastMoveTick;
+    private BitmapImage? _pendingFrame;
+    private int _pendingMonitorIndex;
+    private int _pendingMonitorCount = 1;
+    private int _frameRenderQueued;
 
     public RemoteControlViewerWindow(
         RemoteControlViewerSession session,
@@ -75,15 +79,26 @@ public partial class RemoteControlViewerWindow : Window
         }
         catch { return; }
 
-        Dispatcher.BeginInvoke(() =>
-        {
-            WaitingText.Visibility = Visibility.Collapsed;
-            ScreenImage.Source = bmp;
-            _currentMonitorIndex = frame.MonitorIndex;
+        Interlocked.Exchange(ref _pendingFrame, bmp);
+        _pendingMonitorIndex = frame.MonitorIndex;
+        _pendingMonitorCount = frame.MonitorCount;
 
-            if (frame.MonitorCount != _monitorCount)
+        if (Interlocked.CompareExchange(ref _frameRenderQueued, 1, 0) != 0)
+            return;
+
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Render, () =>
+        {
+            Interlocked.Exchange(ref _frameRenderQueued, 0);
+            var latest = Interlocked.Exchange(ref _pendingFrame, null);
+            if (latest is null) return;
+
+            WaitingText.Visibility = Visibility.Collapsed;
+            ScreenImage.Source = latest;
+            _currentMonitorIndex = _pendingMonitorIndex;
+
+            if (_pendingMonitorCount != _monitorCount)
             {
-                _monitorCount = frame.MonitorCount;
+                _monitorCount = _pendingMonitorCount;
                 UpdateMonitorCombo();
             }
         });
@@ -153,7 +168,7 @@ public partial class RemoteControlViewerWindow : Window
     {
         if (_session.AccessMode != RemoteControlAccessMode.FullControl) return;
         var now = Environment.TickCount64;
-        if (now - _lastMoveTick < 22) return; // ~45 Hz cap for responsive yet light traffic
+        if (now - _lastMoveTick < 33) return; // ~30 Hz cap for smooth, low-traffic control
         _lastMoveTick = now;
 
         var pt = TryGetNormalizedPoint(e);

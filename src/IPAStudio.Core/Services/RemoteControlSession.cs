@@ -63,8 +63,8 @@ public sealed class RemoteControlRelayTransport : IAsyncDisposable
         if (_cts.IsCancellationRequested)
             return ValueTask.CompletedTask;
 
-        // Frame messages drop oldest automatically when mobile bandwidth is tight.
-        if (type == RemoteControlMsgType.Frame)
+        // Drop oldest frames and mouse moves automatically when mobile bandwidth is tight so latency stays low.
+        if (type is RemoteControlMsgType.Frame or RemoteControlMsgType.MouseMove)
         {
             _outbound.Writer.TryWrite((type, payload));
             return ValueTask.CompletedTask;

@@ -24,6 +24,11 @@ public sealed class WindowsScreenCapturer : IScreenCapturer
     private const int SM_YVIRTUALSCREEN = 77;
     private const int SM_CXVIRTUALSCREEN = 78;
     private const int SM_CYVIRTUALSCREEN = 79;
+    private const int COLORONCOLOR = 3;
+
+    private static IReadOnlyList<RemoteMonitorInfo>? _cachedMonitors;
+    private static long _monitorsCacheTick;
+    private static readonly object _monitorsLock = new();
 
     private byte[]? _pixelBuf;
     private readonly MemoryStream _jpegMs = new(64 * 1024);
@@ -31,8 +36,15 @@ public sealed class WindowsScreenCapturer : IScreenCapturer
 
     public IReadOnlyList<RemoteMonitorInfo> GetMonitors() => EnumerateMonitors();
 
-    public static IReadOnlyList<RemoteMonitorInfo> EnumerateMonitors()
+    public static IReadOnlyList<RemoteMonitorInfo> EnumerateMonitors(bool forceRefresh = false)
     {
+        var now = Environment.TickCount64;
+        lock (_monitorsLock)
+        {
+            if (!forceRefresh && _cachedMonitors is not null && (now - _monitorsCacheTick) < 2500)
+                return _cachedMonitors;
+        }
+
         var list = new List<RemoteMonitorInfo>();
         MonitorEnumProc callback = (IntPtr hMon, IntPtr hdc, ref RECT lprc, IntPtr data) =>
         {
@@ -64,6 +76,11 @@ public sealed class WindowsScreenCapturer : IScreenCapturer
                 Math.Max(1, GetSystemMetrics(1)),
                 true));
         }
+        lock (_monitorsLock)
+        {
+            _cachedMonitors = list;
+            _monitorsCacheTick = now;
+        }
         return list;
     }
 
@@ -81,8 +98,17 @@ public sealed class WindowsScreenCapturer : IScreenCapturer
         var profile = RemoteControlQualityProfile.For(quality);
         int srcW = mon.Width;
         int srcH = mon.Height;
-        int stride = srcW * 4;
-        int byteCount = stride * srcH;
+
+        // Compute target scaled dimensions capped by MaxWidth so 4K/1440p screens stay fast and light.
+        double scale = profile.Scale;
+        if (srcW * scale > profile.MaxWidth)
+            scale = (double)profile.MaxWidth / srcW;
+        scale = Math.Clamp(scale, 0.25, 1.0);
+
+        int encW = Math.Max(320, (int)Math.Round(srcW * scale));
+        int encH = Math.Max(180, (int)Math.Round(srcH * scale));
+        int stride = encW * 4;
+        int byteCount = stride * encH;
 
         IntPtr screenDc = GetDC(IntPtr.Zero);
         if (screenDc == IntPtr.Zero) return null;
@@ -94,21 +120,31 @@ public sealed class WindowsScreenCapturer : IScreenCapturer
         try
         {
             memDc = CreateCompatibleDC(screenDc);
-            hBitmap = CreateCompatibleBitmap(screenDc, srcW, srcH);
+            hBitmap = CreateCompatibleBitmap(screenDc, encW, encH);
             if (memDc == IntPtr.Zero || hBitmap == IntPtr.Zero) return null;
 
             oldObj = SelectObject(memDc, hBitmap);
-            if (!BitBlt(memDc, 0, 0, srcW, srcH, screenDc, mon.Left, mon.Top, SRCCOPY | CAPTUREBLT))
-                return null;
+            if (encW == srcW && encH == srcH)
+            {
+                if (!BitBlt(memDc, 0, 0, srcW, srcH, screenDc, mon.Left, mon.Top, SRCCOPY | CAPTUREBLT))
+                    return null;
+            }
+            else
+            {
+                SetStretchBltMode(memDc, COLORONCOLOR);
+                if (!StretchBlt(memDc, 0, 0, encW, encH, screenDc, mon.Left, mon.Top, srcW, srcH, SRCCOPY | CAPTUREBLT))
+                    return null;
+            }
 
-            // Draw live mouse cursor onto the captured frame.
+            // Draw live mouse cursor scaled onto the captured frame.
             var ci = new CURSORINFO { cbSize = Marshal.SizeOf<CURSORINFO>() };
             if (GetCursorInfo(ref ci) && (ci.flags & CURSOR_SHOWING) != 0 && ci.hCursor != IntPtr.Zero)
             {
-                int cx = ci.ptScreenPos.X - mon.Left;
-                int cy = ci.ptScreenPos.Y - mon.Top;
-                if (cx >= -32 && cy >= -32 && cx <= srcW + 32 && cy <= srcH + 32)
-                    DrawIconEx(memDc, cx, cy, ci.hCursor, 0, 0, 0, IntPtr.Zero, DI_NORMAL);
+                int cx = (int)Math.Round((ci.ptScreenPos.X - mon.Left) * ((double)encW / srcW));
+                int cy = (int)Math.Round((ci.ptScreenPos.Y - mon.Top) * ((double)encH / srcH));
+                int iconSize = Math.Max(12, (int)Math.Round(32 * ((double)encW / srcW)));
+                if (cx >= -iconSize && cy >= -iconSize && cx <= encW + iconSize && cy <= encH + iconSize)
+                    DrawIconEx(memDc, cx, cy, ci.hCursor, iconSize, iconSize, 0, IntPtr.Zero, DI_NORMAL);
             }
 
             if (_pixelBuf is null || _pixelBuf.Length != byteCount)
@@ -119,31 +155,21 @@ public sealed class WindowsScreenCapturer : IScreenCapturer
                 bmiHeader = new BITMAPINFOHEADER
                 {
                     biSize = (uint)Marshal.SizeOf<BITMAPINFOHEADER>(),
-                    biWidth = srcW,
-                    biHeight = -srcH, // top-down
+                    biWidth = encW,
+                    biHeight = -encH, // top-down
                     biPlanes = 1,
                     biBitCount = 32,
                     biCompression = BI_RGB,
                 }
             };
 
-            int lines = GetDIBits(memDc, hBitmap, 0, (uint)srcH, _pixelBuf, ref bi, DIB_RGB_COLORS);
+            int lines = GetDIBits(memDc, hBitmap, 0, (uint)encH, _pixelBuf, ref bi, DIB_RGB_COLORS);
             if (lines <= 0) return null;
 
             var hash = RemoteControlProtocol.ComputeFastContentHash(_pixelBuf);
 
-            BitmapSource src = BitmapSource.Create(
-                srcW, srcH, 96, 96, PixelFormats.Bgr32, null, _pixelBuf, stride);
-
-            int encW = srcW;
-            int encH = srcH;
-            if (profile.Scale < 0.999)
-            {
-                encW = Math.Max(320, (int)Math.Round(srcW * profile.Scale));
-                encH = Math.Max(180, (int)Math.Round(srcH * profile.Scale));
-                var scaled = new TransformedBitmap(src, new ScaleTransform((double)encW / srcW, (double)encH / srcH));
-                src = scaled;
-            }
+            var src = BitmapSource.Create(
+                encW, encH, 96, 96, PixelFormats.Bgr32, null, _pixelBuf, stride);
             src.Freeze();
 
             _jpegMs.SetLength(0);
@@ -216,6 +242,13 @@ public sealed class WindowsScreenCapturer : IScreenCapturer
     [DllImport("gdi32.dll", SetLastError = true)]
     private static extern bool BitBlt(IntPtr hdcDest, int xDest, int yDest, int wDest, int hDest,
         IntPtr hdcSrc, int xSrc, int ySrc, int rop);
+
+    [DllImport("gdi32.dll", SetLastError = true)]
+    private static extern bool StretchBlt(IntPtr hdcDest, int xDest, int yDest, int wDest, int hDest,
+        IntPtr hdcSrc, int xSrc, int ySrc, int wSrc, int hSrc, int rop);
+
+    [DllImport("gdi32.dll")]
+    private static extern int SetStretchBltMode(IntPtr hdc, int iStretchMode);
 
     [DllImport("gdi32.dll")]
     private static extern int GetDIBits(IntPtr hdc, IntPtr hbmp, uint start, uint lines,

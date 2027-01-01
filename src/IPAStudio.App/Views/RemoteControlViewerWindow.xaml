@@ -11,7 +11,7 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- Compact toolbar -->
+        <!-- Compact responsive toolbar (never clips or overlaps controls) -->
         <Border Grid.Row="0"
                 Background="{DynamicResource Brush.Surface}"
                 BorderBrush="{DynamicResource Brush.Border}"
@@ -19,17 +19,17 @@
                 Padding="14,8">
             <Grid>
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
                     <Ellipse Width="8" Height="8" Fill="{DynamicResource Brush.Success}"
                              VerticalAlignment="Center" Margin="0,0,8,0" />
                     <TextBlock x:Name="PeerTitleText"
                                Style="{StaticResource Text.Body}" FontWeight="SemiBold" FontSize="13.5"
-                               VerticalAlignment="Center" Margin="0,0,10,0" />
+                               VerticalAlignment="Center" Margin="0,0,10,0"
+                               TextTrimming="CharacterEllipsis" MaxWidth="220" />
                     <Border Background="{DynamicResource Brush.AccentSoft}" CornerRadius="999"
                             Padding="9,2" Margin="0,0,8,0" VerticalAlignment="Center">
                         <TextBlock x:Name="TransportBadgeText"
@@ -44,23 +44,23 @@
                     </Border>
                     <TextBlock x:Name="StatsText"
                                Style="{StaticResource Text.Caption}" FontSize="11.5"
-                               VerticalAlignment="Center" />
+                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
 
-                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
                     <!-- Monitor selector -->
                     <ComboBox x:Name="MonitorCombo"
-                              Style="{StaticResource Input.ComboBox}"
+                              Style="{StaticResource Input.ComboBox.Compact}"
                               MinWidth="112" Height="30" FontSize="12"
-                              Margin="0,0,8,0"
+                              Margin="0,0,6,0"
                               Visibility="Collapsed"
                               SelectionChanged="OnMonitorSelectionChanged" />
 
                     <!-- Quality selector -->
                     <ComboBox x:Name="QualityCombo"
-                              Style="{StaticResource Input.ComboBox}"
-                              MinWidth="110" Height="30" FontSize="12"
-                              Margin="0,0,8,0"
+                              Style="{StaticResource Input.ComboBox.Compact}"
+                              MinWidth="104" Height="30" FontSize="12"
+                              Margin="0,0,6,0"
                               SelectionChanged="OnQualitySelectionChanged">
                         <ComboBoxItem Content="{DynamicResource L.RC.Quality.Economy}" Tag="0" />
                         <ComboBoxItem Content="{DynamicResource L.RC.Quality.Balanced}" Tag="1" />
@@ -76,12 +76,12 @@
                     <Button x:Name="PushClipboardBtn"
                             Content="{DynamicResource L.RC.Clipboard.Push}"
                             Style="{StaticResource Button.Secondary}"
-                            Height="30" Padding="10,0" FontSize="11.5" Margin="0,0,10,0"
+                            Height="30" Padding="10,0" FontSize="11.5" Margin="0,0,8,0"
                             Click="OnPushClipboardClick" />
 
                     <Button Content="{DynamicResource L.RC.Stop}"
                             Style="{StaticResource Button.Danger}"
-                            Height="30" Padding="14,0" FontSize="12"
+                            Height="30" Padding="13,0" FontSize="12"
                             Click="OnStopClick" />
                 </StackPanel>
             </Grid>
@@ -99,7 +99,7 @@
                    HorizontalAlignment="Center"
                    VerticalAlignment="Center"
                    Focusable="True"
-                   RenderOptions.BitmapScalingMode="HighQuality"
+                   RenderOptions.BitmapScalingMode="LowQuality"
                    MouseMove="OnScreenMouseMove"
                    MouseDown="OnScreenMouseDown"
                    MouseUp="OnScreenMouseUp"

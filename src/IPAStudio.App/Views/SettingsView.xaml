@@ -1267,7 +1267,7 @@
                                            Style="{StaticResource Text.Caption}" FontSize="12"
                                            VerticalAlignment="Center" Margin="0,0,10,0" />
                                 <ComboBox Grid.Column="1"
-                                          Style="{StaticResource Input.ComboBox}"
+                                          Style="{StaticResource Input.ComboBox.Compact}"
                                           ItemsSource="{Binding AutoUpdateIdlePresets}"
                                           SelectedItem="{Binding AutoUpdateIdleMinutes}"
                                           Width="112" Height="32">

@@ -730,21 +730,21 @@
                         </Grid>
 
                         <!-- Remembered Remote Control Preferences -->
-                        <Border Margin="0,12,0,0" Padding="12,9" CornerRadius="10"
+                        <Border Margin="0,12,0,0" Padding="12,8" CornerRadius="10"
                                 Background="{DynamicResource Brush.SurfaceHover}"
                                 BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1">
                             <WrapPanel VerticalAlignment="Center">
                                 <CheckBox Style="{StaticResource Check.Base}"
                                           Content="{DynamicResource L.RC.Settings.AllowIncoming}"
                                           IsChecked="{Binding RemoteControlAllowIncoming}"
-                                          VerticalAlignment="Center" Margin="0,0,16,0" />
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,14,0">
+                                          VerticalAlignment="Center" Margin="0,4,16,4" />
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,4,14,4">
                                     <TextBlock Text="{DynamicResource L.RC.Settings.Quality}"
                                                Style="{StaticResource Text.Caption}" FontSize="12"
                                                VerticalAlignment="Center" Margin="0,0,8,0" />
-                                    <ComboBox Style="{StaticResource Input.ComboBox}"
+                                    <ComboBox Style="{StaticResource Input.ComboBox.Compact}"
                                               SelectedIndex="{Binding RemoteControlQualityIndex}"
-                                              MinWidth="112" Height="28" FontSize="12">
+                                              MinWidth="112" Height="30" FontSize="12">
                                         <ComboBoxItem Content="{DynamicResource L.RC.Quality.Economy}" />
                                         <ComboBoxItem Content="{DynamicResource L.RC.Quality.Balanced}" />
                                         <ComboBoxItem Content="{DynamicResource L.RC.Quality.Sharp}" />
@@ -754,8 +754,8 @@
                                         Style="{StaticResource Button.Ghost}" Height="28" Padding="10,0" FontSize="11.5"
                                         IsEnabled="{Binding IsRemoteControlBusy, Converter={StaticResource InverseBool}}"
                                         Command="{Binding RequestViewOnlyCommand}"
-                                        VerticalAlignment="Center" Margin="0,0,8,0" />
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center"
+                                        VerticalAlignment="Center" Margin="0,4,8,4" />
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,4,0,4"
                                             Visibility="{Binding HasTrustedRemotePeers, Converter={StaticResource BoolToVis}}">
                                     <TextBlock Text="{Binding TrustedRemotePeersText}"
                                                Style="{StaticResource Text.Caption}" FontSize="11.5"
