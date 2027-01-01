@@ -15,6 +15,8 @@ internal static class RemoteControlTests
         TestDeltaFrameCodecAndDirtyRects();
         TestSavedPeersPersistenceRoundtrip();
         TestPeerConnectionRequestCarriesPeerMetadata();
+        TestRelayTransportPriorityAndKeyframeProtection().GetAwaiter().GetResult();
+        TestHostSessionRelayBackpressureAndAdaptiveQuality().GetAwaiter().GetResult();
         TestQualityProfiles();
         TestFastContentHashSkipsStaticFrames();
         TestDirectTcpLoopbackSession().GetAwaiter().GetResult();
@@ -83,30 +85,44 @@ internal static class RemoteControlTests
         Directory.CreateDirectory(tempRoot);
         try
         {
-            var settingsPath = Path.Combine(tempRoot, "settings.json");
-            var tools = new IPAStudio.Core.Tools.ToolLocator();
-            // Write JSON directly with null SavedRemotePeers to verify null-safety on Load
-            File.WriteAllText(settingsPath, """{"OwnPeerCode":"12345678","SavedRemotePeers":null,"TrustedRemoteControlPeers":null}""");
-            var loaded = System.Text.Json.JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(settingsPath));
-            Assert(loaded is not null && loaded.OwnPeerCode == "12345678", "OwnPeerCode deserializes");
-
-            var s = new AppSettings
+            var tools = new IPAStudio.Core.Tools.ToolLocator
             {
-                OwnPeerCode = "87654321",
-                SavedRemotePeers = new List<SavedRemotePeer>
-                {
-                    new() { PeerId = "peer-1", PeerName = "DESKTOP-TEST", PairingCode = "11223344", LastConnectedAt = DateTimeOffset.UtcNow }
-                },
-                TrustedRemoteControlPeers = new List<TrustedRemoteControlPeer>
-                {
-                    new() { PeerId = "peer-1", PeerName = "DESKTOP-TEST", AllowFullControl = true }
-                }
+                DataFolderOverride = tempRoot,
+                AppsFolder = Path.Combine(tempRoot, "Apps"),
             };
-            var json = System.Text.Json.JsonSerializer.Serialize(s);
-            var roundtrip = System.Text.Json.JsonSerializer.Deserialize<AppSettings>(json)!;
-            Assert(roundtrip.OwnPeerCode == "87654321", "OwnPeerCode roundtrip");
-            Assert(roundtrip.SavedRemotePeers.Count == 1 && roundtrip.SavedRemotePeers[0].PairingCode == "11223344", "SavedRemotePeers roundtrip");
-            Assert(roundtrip.TrustedRemoteControlPeers.Count == 1 && roundtrip.TrustedRemoteControlPeers[0].AllowFullControl, "TrustedRemoteControlPeers roundtrip");
+            // Write JSON directly with null SavedRemotePeers/TrustedRemoteControlPeers/OwnPeerCode/PeerDeviceId
+            // and verify SettingsService.Load() normalizes all of them to non-null.
+            File.WriteAllText(tools.SettingsFile, """{"OwnPeerCode":null,"PeerDeviceId":null,"SavedRemotePeers":null,"TrustedRemoteControlPeers":null}""");
+            var svc = new SettingsService(tools);
+            svc.Load();
+            Assert(svc.Current.OwnPeerCode is not null, "SettingsService.Load normalizes null OwnPeerCode");
+            Assert(svc.Current.PeerDeviceId is not null, "SettingsService.Load normalizes null PeerDeviceId");
+            Assert(svc.Current.SavedRemotePeers is not null && svc.Current.SavedRemotePeers.Count == 0, "SettingsService.Load normalizes null SavedRemotePeers");
+            Assert(svc.Current.TrustedRemoteControlPeers is not null && svc.Current.TrustedRemoteControlPeers.Count == 0, "SettingsService.Load normalizes null TrustedRemoteControlPeers");
+
+            svc.Current.OwnPeerCode = "87654321";
+            svc.Current.PeerDeviceId = "dev-xyz";
+            svc.Current.SavedRemotePeers!.Add(new SavedRemotePeer
+            {
+                PeerId = "peer-1",
+                PeerName = "DESKTOP-TEST",
+                PairingCode = "11223344",
+                LastConnectedAt = DateTimeOffset.UtcNow,
+            });
+            svc.Current.TrustedRemoteControlPeers!.Add(new TrustedRemoteControlPeer
+            {
+                PeerId = "peer-1",
+                PeerName = "DESKTOP-TEST",
+                AllowFullControl = true,
+            });
+            svc.Save();
+
+            var reloaded = new SettingsService(tools);
+            reloaded.Load();
+            Assert(reloaded.Current.OwnPeerCode == "87654321", "OwnPeerCode persists via SettingsService");
+            Assert(reloaded.Current.PeerDeviceId == "dev-xyz", "PeerDeviceId persists via SettingsService");
+            Assert(reloaded.Current.SavedRemotePeers.Count == 1 && reloaded.Current.SavedRemotePeers[0].PairingCode == "11223344", "SavedRemotePeers persists via SettingsService");
+            Assert(reloaded.Current.TrustedRemoteControlPeers.Count == 1 && reloaded.Current.TrustedRemoteControlPeers[0].AllowFullControl, "TrustedRemoteControlPeers persists via SettingsService");
         }
         finally
         {
@@ -120,6 +136,139 @@ internal static class RemoteControlTests
             "req1", "DESKTOP-HOST", "topic1", new byte[32], Array.Empty<string>(), 50000,
             PeerId: "abc123", PeerCode: "99887766");
         Assert(req.PeerId == "abc123" && req.PeerCode == "99887766", "PeerConnectionRequest preserves PeerId and PeerCode across ApproveIncomingAsync");
+    }
+
+    private static async Task TestRelayTransportPriorityAndKeyframeProtection()
+    {
+        var key = RandomNumberGenerator.GetBytes(32);
+        var captured = new List<(RemoteControlMsgType Type, byte[] Payload)>();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var handler = new CaptureRelayHandler(async (content, ct) =>
+        {
+            await using var ms = new MemoryStream();
+            started.TrySetResult();
+            try
+            {
+                await content.CopyToAsync(ms, CancellationToken.None);
+            }
+            catch (OperationCanceledException) { }
+            ms.Position = 0;
+            while (true)
+            {
+                var msg = await RemoteControlProtocol.ReadMessageAsync(ms, key, CancellationToken.None);
+                if (msg is null) break;
+                captured.Add(msg.Value);
+            }
+            done.TrySetResult();
+        });
+
+        using var http = new HttpClient(handler);
+        await using var relay = new RemoteControlRelayTransport(http, "https://example.invalid", "send", "recv", key, CancellationToken.None);
+
+        // Enqueue BEFORE StartSending so dequeue order is deterministic:
+        // 1) Frame keyframe, 2) DeltaFrame (must NOT overwrite the unsent Frame!),
+        // 3) two MouseMoves (must coalesce to latest), 4) Key (must beat both!).
+        await relay.SendAsync(RemoteControlMsgType.Frame, new byte[] { 1, 2, 3 });
+        await relay.SendAsync(RemoteControlMsgType.DeltaFrame, new byte[] { 9, 9, 9 });
+        await relay.SendAsync(RemoteControlMsgType.MouseMove, RemoteControlProtocol.EncodeMouseMove(0, 0.1, 0.1));
+        await relay.SendAsync(RemoteControlMsgType.MouseMove, RemoteControlProtocol.EncodeMouseMove(0, 0.9, 0.8));
+        await relay.SendAsync(RemoteControlMsgType.Key, RemoteControlProtocol.EncodeKey(0x41, true, false));
+
+        Assert(relay.HasPendingFrame, "HasPendingFrame is true while keyframe waits");
+        relay.StartSending();
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        await Task.Delay(120);
+        await relay.DisposeAsync();
+        await done.Task.WaitAsync(TimeSpan.FromSeconds(3));
+
+        Assert(captured.Count == 3, $"Expected exactly 3 messages (Key, latest MouseMove, Frame), got {captured.Count}");
+        Assert(captured[0].Type == RemoteControlMsgType.Key, "Priority 1: Key sent before MouseMove and Frame");
+        Assert(captured[1].Type == RemoteControlMsgType.MouseMove, "Priority 2: MouseMove sent before Frame");
+        var move = RemoteControlProtocol.DecodeMouseMove(captured[1].Payload);
+        Assert(Math.Abs(move.Nx - 0.9) < 0.001 && Math.Abs(move.Ny - 0.8) < 0.001, "MouseMove coalesced to latest coordinates");
+        Assert(captured[2].Type == RemoteControlMsgType.Frame, "Unsent full Frame keyframe was NOT overwritten by DeltaFrame");
+    }
+
+    private static async Task TestHostSessionRelayBackpressureAndAdaptiveQuality()
+    {
+        var key = RandomNumberGenerator.GetBytes(32);
+        var capturer = new FakeDeltaCapturer();
+        var injector = new FakeInjector();
+        var hasPending = true;
+        double bps = 20 * 1024; // slow 20 KB/s mobile CGNAT relay
+        long lastWriteMs = 600;
+        var sentFrames = 0;
+
+        await using var host = new RemoteControlHostSession(
+            "ViewerPC",
+            PeerTransportMode.EncryptedRelay,
+            RemoteControlAccessMode.FullControl,
+            RemoteControlQuality.Sharp,
+            capturer,
+            injector,
+            key,
+            (t, p, ct) =>
+            {
+                if (t is RemoteControlMsgType.Frame or RemoteControlMsgType.DeltaFrame)
+                    Interlocked.Increment(ref sentFrames);
+                return Task.CompletedTask;
+            },
+            async ct =>
+            {
+                await Task.Delay(Timeout.Infinite, ct);
+                return null;
+            },
+            () => (Interlocked.Read(ref lastWriteMs), Volatile.Read(ref bps), Volatile.Read(ref hasPending)));
+
+        host.Start();
+        await Task.Delay(120);
+        Assert(capturer.CallCount == 0 && sentFrames == 0, "Backpressure gate skips CaptureAdaptive while HasPendingFrame is true");
+
+        // Now free the pipe while keeping relay throughput low (20 KB/s).
+        Volatile.Write(ref hasPending, false);
+        await Task.Delay(150);
+        Assert(capturer.CallCount > 0 && sentFrames > 0, "Host captures immediately once relay pipe clears");
+        Assert(capturer.LastJpegQualityOverride <= 42, $"Adaptive relay lowers JPEG quality on 20 KB/s link even in Sharp mode (got Q{capturer.LastJpegQualityOverride})");
+    }
+
+    private sealed class CaptureRelayHandler : HttpMessageHandler
+    {
+        private readonly Func<HttpContent, CancellationToken, Task> _onPost;
+        public CaptureRelayHandler(Func<HttpContent, CancellationToken, Task> onPost) => _onPost = onPost;
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (request.Method == HttpMethod.Post && request.Content is not null)
+                await _onPost(request.Content, cancellationToken);
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        }
+    }
+
+    private sealed class FakeDeltaCapturer : IDeltaScreenCapturer
+    {
+        public int CallCount { get; private set; }
+        public int LastJpegQualityOverride { get; private set; }
+
+        public IReadOnlyList<RemoteMonitorInfo> GetMonitors() => new[]
+        {
+            new RemoteMonitorInfo(0, "Monitor 1", 0, 0, 1920, 1080, true)
+        };
+
+        public CapturedScreenFrame? Capture(int monitorIndex, RemoteControlQuality quality) => null;
+
+        public (CapturedScreenFrame? FullFrame, CapturedDeltaFrame? DeltaFrame) CaptureAdaptive(
+            int monitorIndex, RemoteControlQuality quality, int jpegQualityOverride, bool forceKeyframe)
+        {
+            CallCount++;
+            LastJpegQualityOverride = jpegQualityOverride;
+            if (forceKeyframe)
+                return (new CapturedScreenFrame(0, 1, 1920, 1080, 1280, 720, new byte[] { 0xFF, 0xD8, 0xFF, 0xD9 }, (ulong)CallCount), null);
+            return (null, null);
+        }
+
+        public void Dispose() { }
     }
 
     private static void TestQualityProfiles()

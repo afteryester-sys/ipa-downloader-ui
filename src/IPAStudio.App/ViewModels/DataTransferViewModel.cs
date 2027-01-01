@@ -694,7 +694,8 @@ public sealed partial class DataTransferViewModel : ObservableObject, IPageAware
                 peerName, PeerTransportMode.EncryptedRelay, granted.Value, initialQuality,
                 capturer, injector, sessionKey,
                 (t, p, ct) => relay.SendAsync(t, p, ct).AsTask(),
-                ct => relay.ReceiveAsync(ct));
+                ct => relay.ReceiveAsync(ct),
+                relay.GetRelayStats);
         }
 
         _rcHostSession.SessionEnded += reason =>

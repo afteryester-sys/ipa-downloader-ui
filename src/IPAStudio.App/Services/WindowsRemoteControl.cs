@@ -321,16 +321,20 @@ public sealed class WindowsScreenCapturer : IDeltaScreenCapturer
                 int x1 = Math.Min(width, x0 + TileSize);
                 ulong h = offset;
 
-                // Sample every 2nd row and every 4th pixel (16 bytes) for ultra-fast, accurate change detection.
-                for (int y = y0; y < y1; y += 2)
+                // Hash every pixel (8 bytes = 2 Bgr32 pixels per step) so 1px carets and thin typed glyphs are never missed.
+                for (int y = y0; y < y1; y++)
                 {
                     int rowOffset = y * stride;
-                    int xByteStart = rowOffset + x0 * 4;
-                    int xByteEnd = rowOffset + x1 * 4;
-                    for (int idx = xByteStart; idx < xByteEnd; idx += 16)
+                    var rowSpan = pixels.AsSpan(rowOffset + x0 * 4, (x1 - x0) * 4);
+                    var ulongSpan = MemoryMarshal.Cast<byte, ulong>(rowSpan);
+                    for (int i = 0; i < ulongSpan.Length; i++)
                     {
-                        uint px = BitConverter.ToUInt32(pixels, idx);
-                        h ^= px;
+                        h ^= ulongSpan[i];
+                        h *= prime;
+                    }
+                    if ((rowSpan.Length & 4) != 0)
+                    {
+                        h ^= BitConverter.ToUInt32(rowSpan.Slice(rowSpan.Length - 4, 4));
                         h *= prime;
                     }
                 }

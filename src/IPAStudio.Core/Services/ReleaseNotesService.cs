@@ -56,6 +56,28 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.169",
+                    date: "01.01.2027",
+                    title: "Исправлены дельта-кадры и реальная адаптация скорости по релею",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "УДАЛЁННОЕ УПРАВЛЕНИЕ",
+                            "Исключена потеря дельта-кадров на медленном канале",
+                            "Добавлено управление обратным давлением (backpressure): пока предыдущий кадр или дельта-патч не ушёл в релей, новый кадр не перезаписывает его, а ключевой кадр защищён от перезаписи дельтой."),
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "УДАЛЁННОЕ УПРАВЛЕНИЕ",
+                            "Реальная адаптация качества и FPS по замерам релея",
+                            "Хост теперь использует фактическую скорость отправки и задержку релей-транспорта (LastWriteMs и EstimatedBytesPerSec) вместо времени записи в локальную очередь, поэтому качество автоматически снижается при слабом мобильном интернете и быстрее восстанавливается."),
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "УДАЛЁННОЕ УПРАВЛЕНИЕ",
+                            "Точное обнаружение изменений тонкого курсора и символов",
+                            "Хеширование плиток экрана теперь проверяет каждый пиксель (8 байт за шаг без аллокаций), поэтому текстовая каретка шириной 1 px и тонкие символы мгновенно отправляются как дельта."),
+                    }),
+                new ReleaseNote(
                     version: "1.8.168",
                     date: "01.01.2027",
                     title: "Надёжное сохранение подключённых ПК и ускоренное управление экраном",
@@ -2236,6 +2258,28 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.169",
+                date: "01/01/2027",
+                title: "Fix delta-frame integrity & wire real relay adaptive pacing",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "REMOTE CONTROL",
+                        "Eliminated dropped delta frames on slow relays",
+                        "Added relay backpressure gating so CaptureAdaptive skips encoding while an earlier frame or delta patch is still pending in the send slot, and prevented delta frames from ever overwriting an unsent full keyframe."),
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "REMOTE CONTROL",
+                        "Real relay throughput & latency adaptation",
+                        "Wired RemoteControlHostSession directly to RemoteControlRelayTransport.GetRelayStats() so JPEG quality and frame pacing react to actual network write duration and measured bytes/sec instead of non-blocking queue insertion time."),
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "REMOTE CONTROL",
+                        "Exact per-pixel tile hashing for 1px carets",
+                        "Updated tile hashing to scan every pixel (8 bytes per step via MemoryMarshal.Cast, zero allocations) so 1px text carets and thin glyphs always trigger compact delta updates."),
+                }),
             new ReleaseNote(
                 version: "1.8.168",
                 date: "01/01/2027",

@@ -47,6 +47,20 @@ public sealed class RemoteControlRelayTransport : IAsyncDisposable
     /// <summary>Smoothed effective relay throughput in bytes/sec.</summary>
     public double EstimatedBytesPerSec => Volatile.Read(ref _estimatedBytesPerSec);
 
+    /// <summary>True while an encoded video frame or delta patch is still waiting in the send slot.</summary>
+    public bool HasPendingFrame
+    {
+        get
+        {
+            lock (_slotLock)
+                return _pendingFrame is not null;
+        }
+    }
+
+    /// <summary>Returns a consistent snapshot of relay backpressure metrics for adaptive encoding.</summary>
+    public (long LastWriteMs, double EstimatedBytesPerSec, bool HasPendingFrame) GetRelayStats()
+        => (LastWriteMs, EstimatedBytesPerSec, HasPendingFrame);
+
     public RemoteControlRelayTransport(
         HttpClient streamHttp,
         string pipeBaseUrl,
@@ -76,12 +90,15 @@ public sealed class RemoteControlRelayTransport : IAsyncDisposable
         if (_cts.IsCancellationRequested || _closed)
             return ValueTask.CompletedTask;
 
-        // Latest-value coalescing for video frames so stale frames never queue behind slow pipes.
+        // Video frames: never overwrite an unsent full keyframe with a delta patch (prevents viewer corruption).
         if (type is RemoteControlMsgType.Frame or RemoteControlMsgType.DeltaFrame)
         {
             bool shouldRelease;
             lock (_slotLock)
             {
+                if (_pendingFrame is { Type: RemoteControlMsgType.Frame } && type == RemoteControlMsgType.DeltaFrame)
+                    return ValueTask.CompletedTask;
+
                 shouldRelease = _pendingFrame is null;
                 _pendingFrame = (type, payload);
             }
@@ -280,6 +297,7 @@ public sealed class RemoteControlHostSession : IAsyncDisposable
     private readonly byte[] _sessionKey;
     private readonly Func<RemoteControlMsgType, byte[], CancellationToken, Task> _send;
     private readonly Func<CancellationToken, Task<(RemoteControlMsgType Type, byte[] Payload)?>> _receive;
+    private readonly Func<(long LastWriteMs, double EstimatedBytesPerSec, bool HasPendingFrame)>? _relayStatsProvider;
     private readonly CancellationTokenSource _cts = new();
 
     private volatile RemoteControlAccessMode _accessMode;
@@ -309,7 +327,8 @@ public sealed class RemoteControlHostSession : IAsyncDisposable
         IInputInjector injector,
         byte[] sessionKey,
         Func<RemoteControlMsgType, byte[], CancellationToken, Task> send,
-        Func<CancellationToken, Task<(RemoteControlMsgType Type, byte[] Payload)?>> receive)
+        Func<CancellationToken, Task<(RemoteControlMsgType Type, byte[] Payload)?>> receive,
+        Func<(long LastWriteMs, double EstimatedBytesPerSec, bool HasPendingFrame)>? relayStatsProvider = null)
     {
         PeerName = peerName;
         TransportMode = transportMode;
@@ -320,6 +339,7 @@ public sealed class RemoteControlHostSession : IAsyncDisposable
         _sessionKey = sessionKey;
         _send = send;
         _receive = receive;
+        _relayStatsProvider = relayStatsProvider;
     }
 
     public void Start()
@@ -344,15 +364,33 @@ public sealed class RemoteControlHostSession : IAsyncDisposable
                 var profile = RemoteControlQualityProfile.For(quality);
                 var now = Environment.TickCount64;
                 var sendMs = Interlocked.Read(ref _lastSendDurationMs);
+                double relayBps = double.MaxValue;
+
+                if (isRelay && _relayStatsProvider is not null)
+                {
+                    var stats = _relayStatsProvider();
+                    if (stats.HasPendingFrame)
+                    {
+                        // Backpressure gate: wait until the previous frame/delta is picked up by the relay writer
+                        // so stateful delta frames are never overwritten or dropped (prevents permanent screen corruption).
+                        await Task.Delay(15, ct).ConfigureAwait(false);
+                        continue;
+                    }
+                    if (stats.LastWriteMs > 0)
+                        sendMs = stats.LastWriteMs;
+                    relayBps = stats.EstimatedBytesPerSec;
+                }
 
                 // Adaptive JPEG quality & pacing on slow relay / mobile CGNAT links.
                 var jpegQuality = profile.JpegQuality;
                 if (isRelay)
                 {
-                    if (sendMs > 450)
-                        jpegQuality = Math.Min(jpegQuality, 44);
-                    else if (sendMs > 200)
-                        jpegQuality = Math.Min(jpegQuality, 54);
+                    if (sendMs > 450 || relayBps < 30 * 1024)
+                        jpegQuality = Math.Min(jpegQuality, 42);
+                    else if (sendMs > 200 || relayBps < 60 * 1024)
+                        jpegQuality = Math.Min(jpegQuality, 52);
+                    else if (relayBps < 120 * 1024)
+                        jpegQuality = Math.Min(jpegQuality, 62);
                     else if (quality == RemoteControlQuality.Sharp)
                         jpegQuality = Math.Min(jpegQuality, 70);
                 }
