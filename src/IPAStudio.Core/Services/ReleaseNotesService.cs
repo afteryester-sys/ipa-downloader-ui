@@ -56,6 +56,23 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.171",
+                    date: "01.01.2027",
+                    title: "Точная адаптация скорости и переподключение отправки relay",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "АДАПТАЦИЯ",
+                            "Убрано завышение скорости на мелких дельта-кадрах и дребезг Auto",
+                            "Исправлен расчёт EWMA (убран искусственный рост ×1.05 на пакетах < 256 Б), добавлен учёт медленных мелких отправок, защита от ложной перегрузки при обычном конвейере (debounce) и обновление адаптера только по реальным замерам."),
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "СТАБИЛЬНОСТЬ",
+                            "Повторы отправки relay при временных сбоях сети",
+                            "SendLoopAsync теперь выполняет до 3 автоматических повторов при временных IOException/HttpRequestException вместо остановки потока, чтобы картинка не зависала на мобильном соединении."),
+                    }),
+                new ReleaseNote(
                     version: "1.8.170",
                     date: "01.01.2027",
                     title: "До 60 FPS, автоподбор качества (Авто) и повышение стабильности",
@@ -2285,6 +2302,23 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.171",
+                date: "01/01/2027",
+                title: "Accurate relay EWMA adaptation & transient send-loop reconnect",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "ADAPTATION",
+                        "Fixed bandwidth inflation on tiny delta packets & Auto debounce",
+                        "Removed the artificial 1.05x EWMA floor on small (< 256 B) packets, folded slow tiny writes into throughput estimates, debounced transient backpressure so normal pipelining never drops Auto quality, and gated adaptive updates on fresh measurements."),
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "STABILITY",
+                        "Automatic retry in relay SendLoopAsync",
+                        "Added up to 3 transient retries with backoff on IOException/HttpRequestException so temporary mobile network hiccups no longer stall the host stream."),
+                }),
             new ReleaseNote(
                 version: "1.8.170",
                 date: "01/01/2027",

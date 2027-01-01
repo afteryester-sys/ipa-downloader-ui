@@ -206,15 +206,38 @@ public sealed class RemoteControlRelayTransport : IAsyncDisposable
 
     private async Task SendLoopAsync()
     {
-        try
+        var transientRetries = 0;
+        while (!_cts.IsCancellationRequested && !_closed)
         {
-            using var content = new RelayStreamContent(this, _key, _cts.Token);
-            using var resp = await _streamHttp.PostAsync($"{_pipeBaseUrl}/{_sendTopic}", content, _cts.Token).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) { }
-        catch (Exception ex)
-        {
-            AppLog.Info($"RemoteControl relay send loop ended: {ex.Message}");
+            try
+            {
+                using var content = new RelayStreamContent(this, _key, _cts.Token);
+                using var resp = await _streamHttp.PostAsync($"{_pipeBaseUrl}/{_sendTopic}", content, _cts.Token).ConfigureAwait(false);
+                if (_closed || _cts.IsCancellationRequested) break;
+                transientRetries = 0;
+            }
+            catch (OperationCanceledException) when (_cts.IsCancellationRequested || _closed)
+            {
+                break;
+            }
+            catch (Exception ex) when (transientRetries < 3 && !_closed && !_cts.IsCancellationRequested)
+            {
+                transientRetries++;
+                AppLog.Info($"RemoteControl relay send retry {transientRetries}/3: {ex.Message}");
+                try
+                {
+                    await Task.Delay(300 * transientRetries, _cts.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+            }
+            catch (Exception ex)
+            {
+                AppLog.Info($"RemoteControl relay send loop ended: {ex.Message}");
+                break;
+            }
         }
     }
 
@@ -273,19 +296,20 @@ public sealed class RemoteControlRelayTransport : IAsyncDisposable
 
                     // Include framing overhead (4 len + 12 nonce + 16 tag + 1 type = 33 bytes).
                     var wireBytes = msg.Payload.Length + 33;
+                    var sampleBps = wireBytes * 1000.0 / elapsedMs;
                     var prev = Volatile.Read(ref _owner._estimatedBytesPerSec);
-                    if (msg.Payload.Length >= 256)
+                    if (msg.Payload.Length >= 512 || elapsedMs > 25)
                     {
-                        var sampleBps = wireBytes * 1000.0 / elapsedMs;
+                        // Real throughput sample from a meaningful payload or a visibly slow write.
                         var smoothed = prev * 0.65 + sampleBps * 0.35;
                         Volatile.Write(ref _owner._estimatedBytesPerSec, Math.Clamp(smoothed, 4096, 10 * 1024 * 1024));
                     }
-                    else if (elapsedMs <= 25)
+                    else
                     {
-                        // Tiny delta patches (< 256 B) should still keep throughput estimates fresh
-                        // instead of freezing forever on an old slow full-frame burst.
-                        var sampleBps = wireBytes * 1000.0 / elapsedMs;
-                        var refreshed = Math.Max(prev * 0.90 + sampleBps * 0.10, prev * 1.05);
+                        // Fast tiny delta (< 512 B, <= 25 ms): do not artificially multiply prev upward
+                        // or claim gigabit bandwidth from buffered cursor patches; blend gently capped by actual sampleBps.
+                        var cappedSample = Math.Min(sampleBps, 256 * 1024);
+                        var refreshed = prev * 0.90 + cappedSample * 0.10;
                         Volatile.Write(ref _owner._estimatedBytesPerSec, Math.Clamp(refreshed, 4096, 10 * 1024 * 1024));
                     }
                 }
@@ -433,6 +457,8 @@ public sealed class RemoteControlHostSession : IAsyncDisposable
     private long _lastFrameSentTick;
     private long _lastHeartbeatTick;
     private long _lastSendDurationMs;
+    private long _pendingBackpressureStartMs;
+    private bool _hasNewFrameMeasurement;
     private Task? _captureTask;
     private Task? _recvTask;
     private int _disposed;
@@ -498,15 +524,27 @@ public sealed class RemoteControlHostSession : IAsyncDisposable
                     var stats = _relayStatsProvider();
                     if (stats.HasPendingFrame)
                     {
-                        hadPendingBackpressure = true;
-                        if (quality == RemoteControlQuality.Auto)
-                            _adaptive.Update(now, stats.EstimatedBytesPerSec, Math.Max(stats.LastWriteMs, sendMs), true, true);
+                        if (_pendingBackpressureStartMs == 0)
+                            _pendingBackpressureStartMs = now;
+
+                        var pendingMs = now - _pendingBackpressureStartMs;
+                        var backpressureThresholdMs = Math.Max(120, _adaptive.CurrentProfile.FrameIntervalMs * 3);
+                        if (pendingMs >= backpressureThresholdMs)
+                        {
+                            hadPendingBackpressure = true;
+                            if (quality == RemoteControlQuality.Auto &&
+                                _adaptive.Update(now, stats.EstimatedBytesPerSec, Math.Max(stats.LastWriteMs, sendMs), true, true))
+                            {
+                                _forceKeyframeNext = true;
+                            }
+                        }
 
                         // Backpressure gate: wait briefly until the previous frame/delta is picked up
                         // by the relay writer so stateful delta frames are never overwritten or dropped.
                         await Task.Delay(4, ct).ConfigureAwait(false);
                         continue;
                     }
+                    _pendingBackpressureStartMs = 0;
                     if (stats.LastWriteMs > 0)
                         sendMs = stats.LastWriteMs;
                     relayBps = stats.EstimatedBytesPerSec;
@@ -515,9 +553,13 @@ public sealed class RemoteControlHostSession : IAsyncDisposable
                 RemoteControlQualityProfile profile;
                 if (quality == RemoteControlQuality.Auto)
                 {
-                    var effectiveBps = isRelay ? relayBps : EstimateDirectThroughput(sendMs);
-                    if (_adaptive.Update(now, effectiveBps, sendMs, hadPendingBackpressure, isRelay))
-                        _forceKeyframeNext = true;
+                    if (_hasNewFrameMeasurement)
+                    {
+                        _hasNewFrameMeasurement = false;
+                        var effectiveBps = isRelay ? relayBps : EstimateDirectThroughput(sendMs);
+                        if (_adaptive.Update(now, effectiveBps, sendMs, hadPendingBackpressure, isRelay))
+                            _forceKeyframeNext = true;
+                    }
                     profile = _adaptive.CurrentProfile;
                 }
                 else
@@ -555,6 +597,7 @@ public sealed class RemoteControlHostSession : IAsyncDisposable
                         Interlocked.Exchange(ref _lastSendDurationMs, Math.Max(1L, sendSw.ElapsedMilliseconds));
                         _lastFrameSentTick = now;
                         _lastHeartbeatTick = now;
+                        _hasNewFrameMeasurement = true;
                         sentAnything = true;
                     }
                     else if (deltaFrame is not null && deltaFrame.Patches.Count > 0)
@@ -566,6 +609,7 @@ public sealed class RemoteControlHostSession : IAsyncDisposable
                         Interlocked.Exchange(ref _lastSendDurationMs, Math.Max(1L, sendSw.ElapsedMilliseconds));
                         _lastFrameSentTick = now;
                         _lastHeartbeatTick = now;
+                        _hasNewFrameMeasurement = true;
                         sentAnything = true;
                     }
                 }
@@ -589,6 +633,7 @@ public sealed class RemoteControlHostSession : IAsyncDisposable
                             await _send(RemoteControlMsgType.Frame, payload, ct).ConfigureAwait(false);
                             sendSw.Stop();
                             Interlocked.Exchange(ref _lastSendDurationMs, Math.Max(1L, sendSw.ElapsedMilliseconds));
+                            _hasNewFrameMeasurement = true;
                             sentAnything = true;
                         }
                     }
@@ -674,7 +719,11 @@ public sealed class RemoteControlHostSession : IAsyncDisposable
                             var nextQuality = (RemoteControlQuality)payload[0];
                             _quality = nextQuality;
                             if (nextQuality == RemoteControlQuality.Auto)
+                            {
                                 _adaptive.Reset(Environment.TickCount64, TransportMode == PeerTransportMode.EncryptedRelay);
+                                _pendingBackpressureStartMs = 0;
+                                _hasNewFrameMeasurement = false;
+                            }
                             _lastFrameHash = 0;
                             _forceKeyframeNext = true;
                         }

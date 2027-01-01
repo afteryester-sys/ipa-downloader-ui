@@ -20,6 +20,8 @@ internal static class RemoteControlTests
         TestQualityProfiles();
         TestAdaptiveControllerRampAndHysteresis();
         TestRelayStatsStayFreshOnSmallDeltas().GetAwaiter().GetResult();
+        TestRelaySendLoopRetriesTransientError().GetAwaiter().GetResult();
+        TestHostAutoModeDoesNotDropOnBriefBackpressure().GetAwaiter().GetResult();
         TestFastContentHashSkipsStaticFrames();
         TestDirectTcpLoopbackSession().GetAwaiter().GetResult();
         TestViewOnlyBlocksInputInjection().GetAwaiter().GetResult();
@@ -353,7 +355,113 @@ internal static class RemoteControlTests
 
         var (lastWriteMs, bps, _) = relay.GetRelayStats();
         Assert(lastWriteMs > 0 && lastWriteMs < 200, $"Small delta frames keep LastWriteMs fresh (got {lastWriteMs}ms)");
-        Assert(bps > 4096, $"Small delta frames keep EstimatedBytesPerSec valid (got {bps:F0} B/s)");
+        Assert(bps > 4096 && bps <= 260 * 1024, $"Small delta frames do not explode EstimatedBytesPerSec (got {bps:F0} B/s)");
+
+        // Slow tiny delta (> 25 ms) must lower EstimatedBytesPerSec rather than freezing it.
+        var slowHandler = new CaptureRelayHandler(async (content, ct) =>
+        {
+            await content.CopyToAsync(new SlowStream(80), ct);
+        });
+        using var slowHttp = new HttpClient(slowHandler);
+        await using var slowRelay = new RemoteControlRelayTransport(slowHttp, "https://example.invalid", "send", "recv", key, CancellationToken.None);
+        slowRelay.StartSending();
+        var initialSlowBps = slowRelay.EstimatedBytesPerSec;
+        for (int i = 0; i < 4; i++)
+        {
+            await slowRelay.SendAsync(RemoteControlMsgType.DeltaFrame, new byte[120]);
+            await Task.Delay(120);
+        }
+        var (slowWriteMs, afterSlowBps, _) = slowRelay.GetRelayStats();
+        Assert(slowWriteMs >= 60, $"Slow tiny delta updates LastWriteMs (got {slowWriteMs}ms)");
+        Assert(afterSlowBps < initialSlowBps * 0.5, $"Slow tiny delta lowers EstimatedBytesPerSec (initial {initialSlowBps:F0}, after {afterSlowBps:F0})");
+    }
+
+    private sealed class SlowStream : Stream
+    {
+        private readonly int _delayMs;
+        public SlowStream(int delayMs) => _delayMs = delayMs;
+        public override bool CanRead => false;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => 0;
+        public override long Position { get => 0; set { } }
+        public override void Flush() { }
+        public override Task FlushAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => Thread.Sleep(_delayMs);
+        public override async Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+            => await Task.Delay(_delayMs, cancellationToken);
+        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+            => await Task.Delay(_delayMs, cancellationToken);
+    }
+
+    private static async Task TestRelaySendLoopRetriesTransientError()
+    {
+        var key = RandomNumberGenerator.GetBytes(32);
+        int postAttempts = 0;
+        var delivered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var handler = new CaptureRelayHandler(async (content, ct) =>
+        {
+            var attempt = Interlocked.Increment(ref postAttempts);
+            if (attempt == 1)
+                throw new IOException("Simulated transient relay drop");
+
+            await using var ms = new MemoryStream();
+            await content.CopyToAsync(ms, ct);
+            if (ms.Length > 0)
+                delivered.TrySetResult(true);
+        });
+
+        using var http = new HttpClient(handler);
+        await using var relay = new RemoteControlRelayTransport(http, "https://example.invalid", "send", "recv", key, CancellationToken.None);
+        relay.StartSending();
+
+        await relay.SendAsync(RemoteControlMsgType.Heartbeat, Array.Empty<byte>());
+        // Give retry backoff time to reconnect and drain the queued message.
+        await Task.Delay(500);
+        Assert(postAttempts >= 2, $"SendLoopAsync retried transient IOException (attempts={postAttempts})");
+        Assert(!relay.HasPendingFrame, "Relay remains healthy after transient send retry");
+    }
+
+    private static async Task TestHostAutoModeDoesNotDropOnBriefBackpressure()
+    {
+        var key = RandomNumberGenerator.GetBytes(32);
+        var capturer = new FakeDeltaCapturer();
+        var injector = new FakeInjector();
+        var hasPending = false;
+        double bps = 200 * 1024;
+        long lastWriteMs = 20;
+
+        await using var host = new RemoteControlHostSession(
+            "ViewerPC",
+            PeerTransportMode.EncryptedRelay,
+            RemoteControlAccessMode.FullControl,
+            RemoteControlQuality.Auto,
+            capturer,
+            injector,
+            key,
+            (t, p, ct) => Task.CompletedTask,
+            async ct =>
+            {
+                await Task.Delay(Timeout.Infinite, ct);
+                return null;
+            },
+            () => (Interlocked.Read(ref lastWriteMs), Volatile.Read(ref bps), Volatile.Read(ref hasPending)));
+
+        host.Start();
+        var startLevel = host.AdaptiveLevel;
+        Assert(startLevel == 1, $"Auto relay starts at rung 1 (got {startLevel})");
+
+        // Simulate a brief normal 25ms in-flight frame (must NOT slam to rung 0!).
+        Volatile.Write(ref hasPending, true);
+        await Task.Delay(25);
+        Volatile.Write(ref hasPending, false);
+        await Task.Delay(25);
+
+        Assert(host.AdaptiveLevel >= startLevel, $"Brief 25ms in-flight frame does not drop Auto level (got {host.AdaptiveLevel})");
     }
 
     private static void TestFastContentHashSkipsStaticFrames()
