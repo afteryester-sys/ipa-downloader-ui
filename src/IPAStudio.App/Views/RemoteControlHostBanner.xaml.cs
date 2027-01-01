@@ -23,6 +23,14 @@ public partial class RemoteControlHostBanner : Window
         };
     }
 
+    private void OnBannerMouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (e.ButtonState == System.Windows.Input.MouseButtonState.Pressed)
+        {
+            try { DragMove(); } catch { }
+        }
+    }
+
     private void OnStopClick(object sender, RoutedEventArgs e)
     {
         StopRequested?.Invoke();

@@ -79,23 +79,42 @@ public sealed class RemoteControlRelayTransport : IAsyncDisposable
         await _recvLock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
+            var transientRetries = 0;
             while (!ct.IsCancellationRequested && !_cts.IsCancellationRequested)
             {
-                if (_recvStream is null)
+                try
                 {
-                    using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _cts.Token);
-                    var req = new HttpRequestMessage(HttpMethod.Get, $"{_pipeBaseUrl}/{_recvTopic}");
-                    var resp = await _streamHttp.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, linked.Token).ConfigureAwait(false);
-                    resp.EnsureSuccessStatusCode();
-                    _recvStream = await resp.Content.ReadAsStreamAsync(linked.Token).ConfigureAwait(false);
+                    if (_recvStream is null)
+                    {
+                        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _cts.Token);
+                        var req = new HttpRequestMessage(HttpMethod.Get, $"{_pipeBaseUrl}/{_recvTopic}");
+                        var resp = await _streamHttp.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, linked.Token).ConfigureAwait(false);
+                        resp.EnsureSuccessStatusCode();
+                        _recvStream = await resp.Content.ReadAsStreamAsync(linked.Token).ConfigureAwait(false);
+                    }
+
+                    var msg = await RemoteControlProtocol.ReadMessageAsync(_recvStream, _key, ct).ConfigureAwait(false);
+                    if (msg is not null)
+                    {
+                        transientRetries = 0;
+                        return msg;
+                    }
+
+                    // Clean pipe EOF (sender closed or relay cycled) — exit gracefully.
+                    return null;
                 }
-
-                var msg = await RemoteControlProtocol.ReadMessageAsync(_recvStream, _key, ct).ConfigureAwait(false);
-                if (msg is not null)
-                    return msg;
-
-                // Clean pipe EOF (sender closed or relay cycled) — exit gracefully.
-                return null;
+                catch (OperationCanceledException) when (ct.IsCancellationRequested || _cts.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex) when (transientRetries < 2)
+                {
+                    transientRetries++;
+                    AppLog.Info($"RemoteControl relay receive retry {transientRetries}/2: {ex.Message}");
+                    try { _recvStream?.Dispose(); } catch { }
+                    _recvStream = null;
+                    await Task.Delay(350 * transientRetries, ct).ConfigureAwait(false);
+                }
             }
             return null;
         }

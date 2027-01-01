@@ -56,6 +56,28 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.166",
+                    date: "01.01.2027",
+                    title: "Надёжная установка драйверов Apple, аккуратная плашка и чёткое управление ПК",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "УСТАНОВКА",
+                            "Исправлена установка драйверов Apple из начального окна",
+                            "Вместо ненадёжного /quiet на self-extracting iTunes64Setup.exe программа теперь снимает метку Zone.Identifier, распаковывает пакеты MSI (/extract) и устанавливает AppleMobileDeviceSupport64.msi напрямую через msiexec (/qn с откатом на /passive), затем iTunes MSI. Старые ветки /quiet и мастер остались как резервные."),
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "ИНТЕРФЕЙС",
+                            "Исправлена форма плавающей плашки управления ПК",
+                            "Убран чрезмерный CornerRadius=\"999\", сплющивавший плашку в овал: теперь это аккуратная капсула (CornerRadius=\"14\") с возможностью перетаскивания мышью."),
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "УПРАВЛЕНИЕ ПК",
+                            "Выше чёткость текста, стабильность relay и меньше задержек",
+                            "В StretchBlt включён режим HALFTONE (чёткий текст при масштабировании без потери скорости GDI), обновлены профили качества (Эконом 75% / Q58 / 10 FPS), увеличены TCP-буферы до 256 КБ и добавлены автоматические повторы при кратких обрывах мобильного relay-потока."),
+                    }),
+                new ReleaseNote(
                     version: "1.8.165",
                     date: "01.01.2027",
                     title: "Исправлены обрезанные выпадающие списки и ускорено управление ПК",
@@ -2185,6 +2207,28 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.166",
+                date: "01/01/2027",
+                title: "Reliable Apple driver install, clean host banner & sharper remote control",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "SETUP",
+                        "Fixed Apple driver installation from the first-run window",
+                        "Strips Zone.Identifier from iTunes64Setup.exe, extracts MSI packages via /extract, and installs AppleMobileDeviceSupport64.msi directly through msiexec (/qn with /passive fallback) instead of relying on broken /quiet SFX behavior."),
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "UI",
+                        "Fixed squashed oval Remote Control host banner",
+                        "Replaced CornerRadius=\"999\" with CornerRadius=\"14\" for a crisp rounded pill and made the banner draggable so it never blocks tabs or controls."),
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "REMOTE CONTROL",
+                        "Sharper text, larger TCP buffers & relay retry resilience",
+                        "Switched GDI StretchBlt to HALFTONE for crisp scaled text, tuned presets (Economy 75% / Q58 / 10 FPS), bumped Direct TCP buffers to 256 KB, and added automatic retry on transient mobile relay stream errors."),
+                }),
             new ReleaseNote(
                 version: "1.8.165",
                 date: "01/01/2027",

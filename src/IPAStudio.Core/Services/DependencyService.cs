@@ -1257,8 +1257,82 @@ public sealed class DependencyService
             Status.DownloadedInstallerPath = setupPath;
             StatusChanged?.Invoke();
 
-            // --- 3) Silent install first ------------------------------------
+            // Strip Mark-of-the-Web (Zone.Identifier) so SmartScreen doesn't silently block execution.
+            try { File.Delete(setupPath + ":Zone.Identifier"); } catch { /* best effort */ }
+
+            // --- 3) Extract MSI packages & install AppleMobileDeviceSupport64.msi directly ---
+            // Apple's iTunes64Setup.exe is a self-extracting bootstrapper that often ignores or fails
+            // /quiet /norestart on Windows 10/11. Extracting and running msiexec directly is far more reliable.
             progress?.Report((-1, "install"));
+            var extractDir = Path.Combine(Path.GetTempPath(), "IPAStudio_iTunesExtract_" + Guid.NewGuid().ToString("N")[..8]);
+            try
+            {
+                Directory.CreateDirectory(extractDir);
+                var extractRes = await RunElevatedDetailedAsync(setupPath, $"/extract \"{extractDir}\"", ct);
+                if (extractRes.UacCancelled)
+                {
+                    Status.LastError = "uac_cancelled";
+                    Status.ITunes = DependencyState.Failed;
+                    Status.AppleDrivers = DependencyState.Failed;
+                    StatusChanged?.Invoke();
+                    return false;
+                }
+
+                var amdsMsi = Directory.Exists(extractDir)
+                    ? Directory.EnumerateFiles(extractDir, "AppleMobileDeviceSupport*.msi", SearchOption.TopDirectoryOnly).FirstOrDefault()
+                    : null;
+                var itunesMsi = Directory.Exists(extractDir)
+                    ? Directory.EnumerateFiles(extractDir, "iTunes*.msi", SearchOption.TopDirectoryOnly).FirstOrDefault()
+                    : null;
+
+                if (amdsMsi is not null)
+                {
+                    AppLog.Info($"Installing extracted Apple Mobile Device Support MSI: {Path.GetFileName(amdsMsi)}");
+                    var amdsRes = await RunElevatedDetailedAsync("msiexec.exe", $"/i \"{amdsMsi}\" /qn /norestart", ct);
+                    if (amdsRes.ExitCode is not (0 or MsiRebootRequiredExitCode or MsiUserCancelledExitCode))
+                    {
+                        AppLog.Warn($"AMDS silent MSI exited {amdsRes.ExitCode}; retrying /passive.");
+                        amdsRes = await RunElevatedDetailedAsync("msiexec.exe", $"/i \"{amdsMsi}\" /passive /norestart", ct);
+                    }
+                    if (amdsRes.UacCancelled)
+                    {
+                        Status.LastError = "uac_cancelled";
+                        Status.ITunes = DependencyState.Failed;
+                        Status.AppleDrivers = DependencyState.Failed;
+                        StatusChanged?.Invoke();
+                        return false;
+                    }
+                    if (amdsRes.ExitCode == MsiUserCancelledExitCode)
+                    {
+                        Status.LastError = "user_cancelled";
+                        Status.ITunes = DependencyState.Failed;
+                        Status.AppleDrivers = DependencyState.Failed;
+                        StatusChanged?.Invoke();
+                        return false;
+                    }
+
+                    // Also install iTunes MSI when extracted, without blocking if AMDS already succeeded.
+                    if (itunesMsi is not null)
+                    {
+                        AppLog.Info($"Installing extracted iTunes MSI: {Path.GetFileName(itunesMsi)}");
+                        await RunElevatedDetailedAsync("msiexec.exe", $"/i \"{itunesMsi}\" /qn /norestart", ct);
+                    }
+
+                    if (await PollUntilDriversReadyAsync(TimeSpan.FromSeconds(18), skipStoreQueryIfClassicReady: true, ct))
+                        return true;
+                }
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex)
+            {
+                AppLog.Warn($"iTunes MSI extract/install path failed ({ex.Message}); falling back to direct setup.");
+            }
+            finally
+            {
+                try { if (Directory.Exists(extractDir)) Directory.Delete(extractDir, true); } catch { /* best effort */ }
+            }
+
+            // --- 4) Direct /quiet setup fallback -----------------------------
             var silent = await RunElevatedDetailedAsync(setupPath, "/quiet /norestart", ct);
             if (silent.UacCancelled)
             {
@@ -1295,7 +1369,7 @@ public sealed class DependencyService
                 return false;
             }
 
-            // --- 4) Interactive wizard fallback (only if silent did not finish setup) ---
+            // --- 5) Interactive wizard fallback (only if silent did not finish setup) ---
             progress?.Report((-1, "interactive"));
             var interactive = await RunElevatedDetailedAsync(setupPath, "", ct);
             if (interactive.UacCancelled)

@@ -25,6 +25,7 @@ public sealed class WindowsScreenCapturer : IScreenCapturer
     private const int SM_CXVIRTUALSCREEN = 78;
     private const int SM_CYVIRTUALSCREEN = 79;
     private const int COLORONCOLOR = 3;
+    private const int HALFTONE = 4;
 
     private static IReadOnlyList<RemoteMonitorInfo>? _cachedMonitors;
     private static long _monitorsCacheTick;
@@ -131,7 +132,8 @@ public sealed class WindowsScreenCapturer : IScreenCapturer
             }
             else
             {
-                SetStretchBltMode(memDc, COLORONCOLOR);
+                SetStretchBltMode(memDc, HALFTONE);
+                SetBrushOrgEx(memDc, 0, 0, IntPtr.Zero);
                 if (!StretchBlt(memDc, 0, 0, encW, encH, screenDc, mon.Left, mon.Top, srcW, srcH, SRCCOPY | CAPTUREBLT))
                     return null;
             }
@@ -249,6 +251,9 @@ public sealed class WindowsScreenCapturer : IScreenCapturer
 
     [DllImport("gdi32.dll")]
     private static extern int SetStretchBltMode(IntPtr hdc, int iStretchMode);
+
+    [DllImport("gdi32.dll")]
+    private static extern bool SetBrushOrgEx(IntPtr hdc, int x, int y, IntPtr lppt);
 
     [DllImport("gdi32.dll")]
     private static extern int GetDIBits(IntPtr hdc, IntPtr hbmp, uint start, uint lines,

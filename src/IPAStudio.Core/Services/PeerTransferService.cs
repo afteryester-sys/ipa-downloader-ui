@@ -205,7 +205,12 @@ public sealed class PeerTransferService : IDisposable
         TcpClient? tcp = null;
         try
         {
-            tcp = new TcpClient { NoDelay = true };
+            tcp = new TcpClient
+            {
+                NoDelay = true,
+                SendBufferSize = 256 * 1024,
+                ReceiveBufferSize = 256 * 1024,
+            };
             using var connectCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             connectCts.CancelAfter(TimeSpan.FromMilliseconds(2200));
             await tcp.ConnectAsync(directIp, directPort, connectCts.Token).ConfigureAwait(false);

@@ -10,22 +10,25 @@
         SizeToContent="WidthAndHeight">
     <Border Background="{DynamicResource Brush.SurfaceElevated}"
             BorderBrush="{DynamicResource Brush.Accent}"
-            BorderThickness="1.5"
-            CornerRadius="999"
-            Padding="14,7"
-            Margin="10">
+            BorderThickness="1.25"
+            CornerRadius="14"
+            Padding="14,8"
+            Margin="10"
+            Cursor="SizeAll"
+            MouseLeftButtonDown="OnBannerMouseLeftButtonDown">
         <Border.Effect>
-            <DropShadowEffect BlurRadius="16" ShadowDepth="3" Opacity="0.28" Color="{DynamicResource Color.Shadow}" />
+            <DropShadowEffect BlurRadius="16" ShadowDepth="3" Opacity="0.24" Color="{DynamicResource Color.Shadow}" />
         </Border.Effect>
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
             <Ellipse Width="8" Height="8" Fill="{DynamicResource Brush.Success}"
-                     Margin="0,0,9,0" VerticalAlignment="Center" />
+                     Margin="0,0,10,0" VerticalAlignment="Center" />
             <TextBlock x:Name="StatusText"
                        Style="{StaticResource Text.Body}" FontSize="12.5" FontWeight="SemiBold"
-                       VerticalAlignment="Center" Margin="0,0,12,0" />
+                       VerticalAlignment="Center" Margin="0,0,14,0" />
             <Button Content="{DynamicResource L.RC.Stop}"
                     Style="{StaticResource Button.Danger}"
-                    Height="26" Padding="12,0" FontSize="11.5"
+                    Height="28" Padding="12,0" FontSize="11.5"
+                    Cursor="Hand"
                     Click="OnStopClick" />
         </StackPanel>
     </Border>

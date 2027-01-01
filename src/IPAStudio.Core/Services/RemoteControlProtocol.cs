@@ -45,9 +45,9 @@ public sealed record RemoteControlQualityProfile(double Scale, int JpegQuality, 
 
     public static RemoteControlQualityProfile For(RemoteControlQuality quality) => quality switch
     {
-        RemoteControlQuality.Sharp => new(1.0, 80, 18, 1920),
-        RemoteControlQuality.Balanced => new(0.80, 65, 12, 1600),
-        _ => new(0.65, 48, 8, 1280),
+        RemoteControlQuality.Sharp => new(1.0, 82, 24, 1920),
+        RemoteControlQuality.Balanced => new(0.90, 72, 16, 1600),
+        _ => new(0.75, 58, 10, 1280),
     };
 }
 
