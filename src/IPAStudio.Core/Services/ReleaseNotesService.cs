@@ -56,6 +56,28 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.164",
+                    date: "01.01.2027",
+                    title: "Встроенное управление ПК внутри «Передачи данных» (LAN + интернет)",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Feature,
+                            "ПЕРЕДАЧА ДАННЫХ",
+                            "Собственный P2P-механизм управления ПК без сторонних программ",
+                            "После подключения двух ПК во вкладке «Передача данных → Интернет» появляется кнопка «Управление ПК» (и «Только просмотр»). Работает полностью внутри IPA Studio на чистом Win32 GDI + SendInput + AES-256-GCM с поддержкой Direct TCP (в локальной сети/VPN) и автоматическим переходом на шифрованный relay-поток через интернет (подходит для разных сетей и мобильного CGNAT)."),
+                        new ReleaseItem(
+                            ReleaseCategory.Feature,
+                            "БЕЗОПАСНОСТЬ",
+                            "Однократное окно разрешения, плашка остановки и доверенные ПК",
+                            "При входящем запросе появляется окно «Разрешить управление от <Имя ПК>?» с вариантами «Разрешить», «Только просмотр» и «Отклонить», а также галочкой «Запомнить для этого ПК». На управляемом ПК висит заметная плашка с кнопкой «Остановить» и экстренной клавишей Ctrl+Alt+Shift+Esc."),
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "НАСТРОЙКИ",
+                            "Профиль «Эконом» для мобильного интернета и запоминание настроек",
+                            "По умолчанию выбран профиль «Эконом» (72% масштаб, JPEG Q55, до 10 FPS) с пропуском неизменённых кадров. Поддерживаются «Баланс» и «Чётко», переключение мониторов, перенос буфера обмена по кнопке, сохранение предпочтений и сброс доверенных ПК."),
+                    }),
+                new ReleaseNote(
                     version: "1.8.163",
                     date: "30.12.2026",
                     title: "Поддержка iPhone 18 / Duo, прогресс покупок, новый откат и фиксы облачных приложений",
@@ -2146,6 +2168,28 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.164",
+                date: "01/01/2027",
+                title: "Built-in P2P Remote Control inside Data Transfer (LAN + Internet)",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Feature,
+                        "DATA TRANSFER",
+                        "In-app PC-to-PC remote control with zero external tools",
+                        "After pairing two PCs under Data Transfer → Internet, a new Remote Control button (plus View only) lets either PC control the other using pure Win32 GDI + SendInput + AES-256-GCM. Automatically uses Direct TCP on LAN/VPN and falls back to encrypted dual-pipe internet relay for separate networks and mobile CGNAT."),
+                    new ReleaseItem(
+                        ReleaseCategory.Feature,
+                        "SECURITY",
+                        "One-time consent dialog, active banner & trusted PC memory",
+                        "Incoming requests open a one-time consent dialog (Allow / View only / Deny) with a \"Remember for this PC\" checkbox. The controlled PC displays an always-on-top banner with a Stop button and Ctrl+Alt+Shift+Esc emergency disconnect."),
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "SETTINGS",
+                        "Economy preset for mobile tethering & remembered preferences",
+                        "Defaults to Economy (72% scale, JPEG Q55, up to 10 FPS) with static-frame skipping to minimize mobile data usage, plus Balanced/Sharp presets, monitor switching, manual clipboard push/pull, and trusted PC reset."),
+                }),
             new ReleaseNote(
                 version: "1.8.163",
                 date: "12/30/2026",

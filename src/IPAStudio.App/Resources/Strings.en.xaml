@@ -1960,4 +1960,42 @@
     <sys:String x:Key="L.Firmware.Service.AllUpToDate">All firmwares up to date</sys:String>
     <sys:String x:Key="L.Firmware.DeviceUpdateAvailable">New firmware available: {0}</sys:String>
     <sys:String x:Key="L.Firmware.Log.ScheduleResumed">Resumed by schedule: {0} download(s)</sys:String>
+
+    <!-- v1.8.164: In-app P2P Remote Control (inside Data Transfer) -->
+    <sys:String x:Key="L.RC.Button">Remote Control</sys:String>
+    <sys:String x:Key="L.RC.ViewOnlyButton">View only</sys:String>
+    <sys:String x:Key="L.RC.ViewOnlyBadge">View only</sys:String>
+    <sys:String x:Key="L.RC.Stop">Stop</sys:String>
+    <sys:String x:Key="L.RC.MonitorLabel">Monitor {0}</sys:String>
+    <sys:String x:Key="L.RC.Quality.Economy">Economy</sys:String>
+    <sys:String x:Key="L.RC.Quality.Balanced">Balanced</sys:String>
+    <sys:String x:Key="L.RC.Quality.Sharp">Sharp</sys:String>
+    <sys:String x:Key="L.RC.Clipboard.Pull">← Clipboard</sys:String>
+    <sys:String x:Key="L.RC.Clipboard.Push">Clipboard → PC</sys:String>
+    <sys:String x:Key="L.RC.Clipboard.Copied">Clipboard copied</sys:String>
+    <sys:String x:Key="L.RC.Clipboard.Sent">Clipboard sent</sys:String>
+    <sys:String x:Key="L.RC.TrustedCount">Trusted PCs: {0}</sys:String>
+    <sys:String x:Key="L.RC.TrustedCleared">Trusted PC list cleared</sys:String>
+    <sys:String x:Key="L.RC.Settings.AllowIncoming">Allow incoming control</sys:String>
+    <sys:String x:Key="L.RC.Settings.Quality">Quality:</sys:String>
+    <sys:String x:Key="L.RC.Settings.ResetTrusted">Reset</sys:String>
+    <sys:String x:Key="L.RC.Consent.Title">Remote Control Request</sys:String>
+    <sys:String x:Key="L.RC.Consent.MessageControl">Allow "{0}" to control this computer? They will be able to view the screen, move the mouse, and press keys.</sys:String>
+    <sys:String x:Key="L.RC.Consent.MessageView">Allow "{0}" to view this computer's screen?</sys:String>
+    <sys:String x:Key="L.RC.Consent.Remember">Remember for this PC</sys:String>
+    <sys:String x:Key="L.RC.Consent.Allow">Allow</sys:String>
+    <sys:String x:Key="L.RC.Consent.ViewOnly">View only</sys:String>
+    <sys:String x:Key="L.RC.Consent.Deny">Deny</sys:String>
+    <sys:String x:Key="L.RC.Banner.Controlling">Remote control active: {0} (Ctrl+Alt+Shift+Esc to stop)</sys:String>
+    <sys:String x:Key="L.RC.Banner.Viewing">Screen viewing active: {0}</sys:String>
+    <sys:String x:Key="L.RC.Viewer.Title">Remote Control</sys:String>
+    <sys:String x:Key="L.RC.Viewer.WindowTitle">Remote Control — {0}</sys:String>
+    <sys:String x:Key="L.RC.Viewer.Waiting">Connecting to remote screen…</sys:String>
+    <sys:String x:Key="L.RC.Error.NotConnected">Connect to another PC first.</sys:String>
+    <sys:String x:Key="L.RC.Error.AlreadyActive">A remote control session is already active.</sys:String>
+    <sys:String x:Key="L.RC.Status.WaitingConsent">Waiting for approval on "{0}"…</sys:String>
+    <sys:String x:Key="L.RC.Status.Rejected">"{0}" declined the remote control request.</sys:String>
+    <sys:String x:Key="L.RC.Status.StoppedByPeer">The remote PC ended control.</sys:String>
+    <sys:String x:Key="L.RC.Status.IncomingDisabled">Incoming remote control is disabled on the other PC.</sys:String>
+    <sys:String x:Key="L.RC.Status.HostActive">Active remote control session with "{0}".</sys:String>
 </ResourceDictionary>

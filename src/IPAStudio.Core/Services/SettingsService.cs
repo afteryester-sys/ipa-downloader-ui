@@ -102,6 +102,21 @@ public sealed class AppSettings
     /// <summary>HTTPS control-plane URL. Kept configurable for self-hosting and staging.</summary>
     public string SupportServerUrl { get; set; } = "https://itunes-installer.vercel.app";
 
+    /// <summary>Stable local peer identifier used to remember trusted PCs for in-app remote control.</summary>
+    public string PeerDeviceId { get; set; } = string.Empty;
+
+    /// <summary>Whether incoming remote-control requests from paired PCs are accepted (always prompts unless remembered).</summary>
+    public bool RemoteControlAllowIncoming { get; set; } = true;
+
+    /// <summary>Preferred quality/bandwidth preset for in-app remote control (Economy by default for mobile networks).</summary>
+    public RemoteControlQuality RemoteControlQuality { get; set; } = RemoteControlQuality.Economy;
+
+    /// <summary>Last selected monitor index for remote control.</summary>
+    public int RemoteControlLastMonitorIndex { get; set; }
+
+    /// <summary>Peers for which the user ticked "Remember for this PC" in the consent prompt.</summary>
+    public List<TrustedRemoteControlPeer> TrustedRemoteControlPeers { get; set; } = new();
+
     /// <summary>Folder where IPA files are stored.</summary>
     public string? AppsFolder { get; set; }
 

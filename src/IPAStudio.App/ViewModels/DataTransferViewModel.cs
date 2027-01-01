@@ -178,6 +178,29 @@ public sealed partial class DataTransferViewModel : ObservableObject, IPageAware
     private bool _batchIsOutgoing;
     private string? _activeIncomingTransferId;
 
+    // ===== In-app Remote Control state =====
+    private RemoteControlHostSession? _rcHostSession;
+    private RemoteControlRelayTransport? _rcHostRelay;
+    private RemoteControlChannel? _rcHostDirect;
+    private Views.RemoteControlHostBanner? _rcHostBanner;
+    private RemoteControlViewerSession? _rcViewerSession;
+    private RemoteControlRelayTransport? _rcViewerRelay;
+    private RemoteControlChannel? _rcViewerDirect;
+    private Views.RemoteControlViewerWindow? _rcViewerWindow;
+    private string? _pendingOutgoingRcRequestId;
+    private TaskCompletionSource<(System.Net.Sockets.TcpClient Client, byte[] Key)>? _pendingIncomingRcTcp;
+
+    [ObservableProperty] private bool _remoteControlAllowIncoming = true;
+    [ObservableProperty] private int _remoteControlQualityIndex;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasTrustedRemotePeers))]
+    [NotifyPropertyChangedFor(nameof(TrustedRemotePeersText))]
+    private int _trustedRemotePeersCount;
+
+    public bool HasTrustedRemotePeers => TrustedRemotePeersCount > 0;
+    public string TrustedRemotePeersText => Loc.Format("L.RC.TrustedCount", TrustedRemotePeersCount);
+    public bool IsRemoteControlBusy => _rcHostSession is not null || _rcViewerSession is not null || _pendingOutgoingRcRequestId is not null;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsLanTab))]
     [NotifyPropertyChangedFor(nameof(IsInternetTab))]
@@ -356,6 +379,15 @@ public sealed partial class DataTransferViewModel : ObservableObject, IPageAware
         _lanService.DeviceName = DeviceName;
         _lanService.AutoCleanupRelayedFiles = _settings.Current.AutoCleanupRelayedTransferFiles;
         _peerService.DeviceName = DeviceName;
+        if (string.IsNullOrWhiteSpace(_settings.Current.PeerDeviceId))
+        {
+            _settings.Current.PeerDeviceId = Guid.NewGuid().ToString("N");
+            _settings.Save();
+        }
+        _peerService.LocalPeerId = _settings.Current.PeerDeviceId;
+        RemoteControlAllowIncoming = _settings.Current.RemoteControlAllowIncoming;
+        RemoteControlQualityIndex = Math.Clamp((int)_settings.Current.RemoteControlQuality, 0, 2);
+        TrustedRemotePeersCount = _settings.Current.TrustedRemoteControlPeers?.Count ?? 0;
         OwnCode = _peerService.FormattedOwnCode;
 
         IsServerRunning = _lanService.IsRunning;
@@ -372,6 +404,8 @@ public sealed partial class DataTransferViewModel : ObservableObject, IPageAware
         _peerService.StatusMessage += OnPeerStatusMessage;
         _peerService.TransferUpdated += OnPeerTransferUpdated;
         _peerService.PauseStateChanged += OnPeerPauseStateChanged;
+        _peerService.RemoteControlSignalReceived += OnRemoteControlSignalReceived;
+        _peerService.IncomingRemoteControlTcp += OnIncomingRemoteControlTcp;
 
         RefreshSharedFiles();
         RefreshLanPeers();
@@ -396,6 +430,402 @@ public sealed partial class DataTransferViewModel : ObservableObject, IPageAware
 
     partial void OnToastHintChanged(string value) => OnPropertyChanged(nameof(HasToastHint));
     partial void OnPeerNoticeChanged(string value) => OnPropertyChanged(nameof(HasPeerNotice));
+
+    partial void OnRemoteControlAllowIncomingChanged(bool value)
+    {
+        if (_settings.Current.RemoteControlAllowIncoming == value) return;
+        _settings.Current.RemoteControlAllowIncoming = value;
+        _settings.Save();
+    }
+
+    partial void OnRemoteControlQualityIndexChanged(int value)
+    {
+        var q = (RemoteControlQuality)Math.Clamp(value, 0, 2);
+        if (_settings.Current.RemoteControlQuality == q) return;
+        _settings.Current.RemoteControlQuality = q;
+        _settings.Save();
+    }
+
+    [RelayCommand]
+    private async Task RequestRemoteControlAsync() => await SendRemoteControlRequestAsync(RemoteControlAccessMode.FullControl);
+
+    [RelayCommand]
+    private async Task RequestViewOnlyAsync() => await SendRemoteControlRequestAsync(RemoteControlAccessMode.ViewOnly);
+
+    [RelayCommand]
+    private void ResetTrustedRemotePeers()
+    {
+        _settings.Current.TrustedRemoteControlPeers.Clear();
+        _settings.Save();
+        TrustedRemotePeersCount = 0;
+        ShowTemporaryToast(Loc.Get("L.RC.TrustedCleared"));
+    }
+
+    private async Task SendRemoteControlRequestAsync(RemoteControlAccessMode mode)
+    {
+        if (!_peerService.TryGetActiveSessionContext(out _, out var peerName, out _, out _, out _))
+        {
+            PeerNotice = Loc.Get("L.RC.Error.NotConnected");
+            return;
+        }
+        if (IsRemoteControlBusy)
+        {
+            PeerNotice = Loc.Get("L.RC.Error.AlreadyActive");
+            return;
+        }
+
+        var requestId = Guid.NewGuid().ToString("N")[..12];
+        var h2v = RemoteControlProtocol.GeneratePipeTopic("iparc-v");
+        var v2h = RemoteControlProtocol.GeneratePipeTopic("iparc-i");
+        _pendingOutgoingRcRequestId = requestId;
+        OnPropertyChanged(nameof(IsRemoteControlBusy));
+        PeerNotice = Loc.Format("L.RC.Status.WaitingConsent", peerName);
+
+        try
+        {
+            await _peerService.SendRemoteControlSignalAsync(new RemoteControlSignal(
+                Type: "rc_request",
+                RequestId: requestId,
+                FromPeerId: _peerService.LocalPeerId,
+                FromName: DeviceName,
+                Mode: mode == RemoteControlAccessMode.FullControl ? "control" : "view",
+                HostToViewerTopic: h2v,
+                ViewerToHostTopic: v2h,
+                DirectPort: _peerService.LocalTcpPort));
+        }
+        catch (Exception ex)
+        {
+            _pendingOutgoingRcRequestId = null;
+            OnPropertyChanged(nameof(IsRemoteControlBusy));
+            PeerNotice = ex.Message;
+        }
+    }
+
+    private void OnIncomingRemoteControlTcp(System.Net.Sockets.TcpClient client, byte[] sessionKey)
+    {
+        var pending = _pendingIncomingRcTcp;
+        if (pending is not null && pending.TrySetResult((client, sessionKey)))
+            return;
+        client.Dispose();
+    }
+
+    private void OnRemoteControlSignalReceived(RemoteControlSignal signal)
+    {
+        Application.Current?.Dispatcher.InvokeAsync(async () =>
+        {
+            switch (signal.Type)
+            {
+                case "rc_request":
+                    await HandleIncomingRemoteControlRequestAsync(signal);
+                    break;
+                case "rc_approve":
+                    await HandleRemoteControlApprovedAsync(signal);
+                    break;
+                case "rc_reject":
+                    if (string.Equals(_pendingOutgoingRcRequestId, signal.RequestId, StringComparison.Ordinal))
+                    {
+                        _pendingOutgoingRcRequestId = null;
+                        OnPropertyChanged(nameof(IsRemoteControlBusy));
+                        PeerNotice = string.IsNullOrWhiteSpace(signal.Reason)
+                            ? Loc.Format("L.RC.Status.Rejected", signal.FromName)
+                            : signal.Reason;
+                    }
+                    break;
+                case "rc_stop":
+                    await StopAllRemoteControlSessionsAsync(notifyPeer: false);
+                    PeerNotice = Loc.Get("L.RC.Status.StoppedByPeer");
+                    break;
+            }
+        });
+    }
+
+    private async Task HandleIncomingRemoteControlRequestAsync(RemoteControlSignal signal)
+    {
+        if (!RemoteControlAllowIncoming)
+        {
+            await SafeSendRcSignalAsync(signal with { Type = "rc_reject", Reason = Loc.Get("L.RC.Status.IncomingDisabled") });
+            return;
+        }
+        if (!_peerService.TryGetActiveSessionContext(out var sessionKey, out var connectedName, out var connectedPeerId, out _, out _))
+            return;
+
+        var peerId = string.IsNullOrWhiteSpace(signal.FromPeerId) ? connectedPeerId : signal.FromPeerId;
+        var peerName = string.IsNullOrWhiteSpace(signal.FromName) ? connectedName : signal.FromName;
+        var requested = string.Equals(signal.Mode, "view", StringComparison.OrdinalIgnoreCase)
+            ? RemoteControlAccessMode.ViewOnly
+            : RemoteControlAccessMode.FullControl;
+
+        RemoteControlAccessMode? granted = null;
+
+        // Check remembered trusted peers list first.
+        var remembered = !string.IsNullOrWhiteSpace(peerId)
+            ? _settings.Current.TrustedRemoteControlPeers.FirstOrDefault(p => string.Equals(p.PeerId, peerId, StringComparison.Ordinal))
+            : null;
+
+        if (remembered is not null)
+        {
+            granted = (requested == RemoteControlAccessMode.FullControl && remembered.AllowFullControl)
+                ? RemoteControlAccessMode.FullControl
+                : RemoteControlAccessMode.ViewOnly;
+        }
+        else
+        {
+            var dlg = new Views.RemoteControlConsentDialog(peerName, requested)
+            {
+                Owner = Application.Current?.MainWindow,
+            };
+            if (dlg.ShowDialog() == true && dlg.Decision != Views.RemoteControlConsentDecision.Deny)
+            {
+                granted = dlg.Decision == Views.RemoteControlConsentDecision.FullControl
+                    ? RemoteControlAccessMode.FullControl
+                    : RemoteControlAccessMode.ViewOnly;
+
+                if (dlg.RememberPeer && !string.IsNullOrWhiteSpace(peerId))
+                {
+                    _settings.Current.TrustedRemoteControlPeers.RemoveAll(p => string.Equals(p.PeerId, peerId, StringComparison.Ordinal));
+                    _settings.Current.TrustedRemoteControlPeers.Add(new TrustedRemoteControlPeer
+                    {
+                        PeerId = peerId,
+                        PeerName = peerName,
+                        AllowFullControl = granted == RemoteControlAccessMode.FullControl,
+                        RememberedAt = DateTimeOffset.UtcNow,
+                    });
+                    _settings.Save();
+                    TrustedRemotePeersCount = _settings.Current.TrustedRemoteControlPeers.Count;
+                }
+            }
+        }
+
+        if (granted is null)
+        {
+            await SafeSendRcSignalAsync(new RemoteControlSignal(
+                "rc_reject", signal.RequestId, _peerService.LocalPeerId, DeviceName,
+                "deny", string.Empty, string.Empty, 0));
+            return;
+        }
+
+        await StopHostSessionAsync(notifyPeer: false);
+
+        var tcs = new TaskCompletionSource<(System.Net.Sockets.TcpClient, byte[])>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _pendingIncomingRcTcp = tcs;
+
+        await SafeSendRcSignalAsync(new RemoteControlSignal(
+            "rc_approve",
+            signal.RequestId,
+            _peerService.LocalPeerId,
+            DeviceName,
+            granted == RemoteControlAccessMode.FullControl ? "control" : "view",
+            signal.HostToViewerTopic,
+            signal.ViewerToHostTopic,
+            _peerService.LocalTcpPort));
+
+        // Prefer Direct TCP if viewer reaches us within 2.5s; otherwise fall back seamlessly to encrypted relay pipes.
+        RemoteControlChannel? direct = null;
+        try
+        {
+            var accepted = await tcs.Task.WaitAsync(TimeSpan.FromMilliseconds(2600));
+            var s = accepted.Item1.GetStream();
+            direct = new RemoteControlChannel(s, s, PeerTransportMode.DirectTcp, accepted.Item1);
+        }
+        catch { }
+        finally
+        {
+            if (ReferenceEquals(_pendingIncomingRcTcp, tcs))
+                _pendingIncomingRcTcp = null;
+        }
+
+        var capturer = new WindowsScreenCapturer();
+        var injector = new WindowsInputInjector();
+        var initialQuality = (RemoteControlQuality)Math.Clamp(RemoteControlQualityIndex, 0, 2);
+
+        if (direct is not null)
+        {
+            _rcHostDirect = direct;
+            _rcHostSession = new RemoteControlHostSession(
+                peerName, PeerTransportMode.DirectTcp, granted.Value, initialQuality,
+                capturer, injector, sessionKey,
+                (t, p, ct) => direct.SendAsync(sessionKey, t, p, ct),
+                ct => direct.ReceiveAsync(sessionKey, ct));
+        }
+        else
+        {
+            var relay = await _peerService.CreateRelayRemoteControlTransportAsync(
+                sendTopic: signal.HostToViewerTopic,
+                recvTopic: signal.ViewerToHostTopic,
+                sessionKey);
+            relay.StartSending();
+            _rcHostRelay = relay;
+            _rcHostSession = new RemoteControlHostSession(
+                peerName, PeerTransportMode.EncryptedRelay, granted.Value, initialQuality,
+                capturer, injector, sessionKey,
+                (t, p, ct) => relay.SendAsync(t, p, ct).AsTask(),
+                ct => relay.ReceiveAsync(ct));
+        }
+
+        _rcHostSession.SessionEnded += reason =>
+        {
+            Application.Current?.Dispatcher.InvokeAsync(async () =>
+            {
+                await StopHostSessionAsync(notifyPeer: false);
+                PeerNotice = reason;
+            });
+        };
+        _rcHostSession.Start();
+
+        _rcHostBanner = new Views.RemoteControlHostBanner(peerName, granted.Value);
+        _rcHostBanner.StopRequested += async () => await StopHostSessionAsync(notifyPeer: true);
+        _rcHostBanner.Show();
+        OnPropertyChanged(nameof(IsRemoteControlBusy));
+        PeerNotice = Loc.Format("L.RC.Status.HostActive", peerName);
+    }
+
+    private async Task HandleRemoteControlApprovedAsync(RemoteControlSignal signal)
+    {
+        if (!string.Equals(_pendingOutgoingRcRequestId, signal.RequestId, StringComparison.Ordinal))
+            return;
+
+        _pendingOutgoingRcRequestId = null;
+        if (!_peerService.TryGetActiveSessionContext(out var sessionKey, out var peerName, out _, out var directIp, out var directPort))
+        {
+            OnPropertyChanged(nameof(IsRemoteControlBusy));
+            return;
+        }
+
+        var grantedMode = string.Equals(signal.Mode, "view", StringComparison.OrdinalIgnoreCase)
+            ? RemoteControlAccessMode.ViewOnly
+            : RemoteControlAccessMode.FullControl;
+
+        await StopViewerSessionAsync(notifyPeer: false);
+
+        var targetPort = signal.DirectPort > 0 ? signal.DirectPort : directPort;
+        var direct = await _peerService.TryOpenDirectRemoteControlChannelAsync(directIp, targetPort, sessionKey);
+
+        if (direct is not null)
+        {
+            _rcViewerDirect = direct;
+            _rcViewerSession = new RemoteControlViewerSession(
+                peerName, PeerTransportMode.DirectTcp, grantedMode,
+                (t, p, ct) => direct.SendAsync(sessionKey, t, p, ct),
+                ct => direct.ReceiveAsync(sessionKey, ct));
+        }
+        else
+        {
+            var relay = await _peerService.CreateRelayRemoteControlTransportAsync(
+                sendTopic: signal.ViewerToHostTopic,
+                recvTopic: signal.HostToViewerTopic,
+                sessionKey);
+            relay.StartSending();
+            _rcViewerRelay = relay;
+            _rcViewerSession = new RemoteControlViewerSession(
+                peerName, PeerTransportMode.EncryptedRelay, grantedMode,
+                (t, p, ct) => relay.SendAsync(t, p, ct).AsTask(),
+                ct => relay.ReceiveAsync(ct));
+        }
+
+        var quality = (RemoteControlQuality)Math.Clamp(RemoteControlQualityIndex, 0, 2);
+        var monitor = Math.Max(0, _settings.Current.RemoteControlLastMonitorIndex);
+
+        _rcViewerSession.SessionEnded += reason =>
+        {
+            Application.Current?.Dispatcher.InvokeAsync(async () =>
+            {
+                await StopViewerSessionAsync(notifyPeer: false);
+                PeerNotice = reason;
+            });
+        };
+
+        _rcViewerWindow = new Views.RemoteControlViewerWindow(
+            _rcViewerSession,
+            quality,
+            monitor,
+            onQualityChanged: q =>
+            {
+                RemoteControlQualityIndex = (int)q;
+            },
+            onMonitorChanged: m =>
+            {
+                _settings.Current.RemoteControlLastMonitorIndex = m;
+                _settings.Save();
+            });
+        _rcViewerWindow.Closed += async (_, _) => await StopViewerSessionAsync(notifyPeer: false);
+        _rcViewerWindow.Show();
+        _rcViewerSession.Start();
+        OnPropertyChanged(nameof(IsRemoteControlBusy));
+        PeerNotice = string.Empty;
+    }
+
+    private async Task StopHostSessionAsync(bool notifyPeer)
+    {
+        var session = _rcHostSession;
+        var direct = _rcHostDirect;
+        var relay = _rcHostRelay;
+        var banner = _rcHostBanner;
+        _rcHostSession = null;
+        _rcHostDirect = null;
+        _rcHostRelay = null;
+        _rcHostBanner = null;
+
+        if (banner is not null)
+        {
+            try { banner.Close(); } catch { }
+        }
+        if (session is not null)
+        {
+            try { await session.StopAsync(notifyPeer); } catch { }
+        }
+        if (direct is not null)
+        {
+            try { await direct.DisposeAsync(); } catch { }
+        }
+        if (relay is not null)
+        {
+            try { await relay.DisposeAsync(); } catch { }
+        }
+        OnPropertyChanged(nameof(IsRemoteControlBusy));
+    }
+
+    private async Task StopViewerSessionAsync(bool notifyPeer)
+    {
+        var session = _rcViewerSession;
+        var direct = _rcViewerDirect;
+        var relay = _rcViewerRelay;
+        var window = _rcViewerWindow;
+        _rcViewerSession = null;
+        _rcViewerDirect = null;
+        _rcViewerRelay = null;
+        _rcViewerWindow = null;
+
+        if (session is not null)
+        {
+            try { await session.StopAsync(notifyPeer); } catch { }
+        }
+        if (direct is not null)
+        {
+            try { await direct.DisposeAsync(); } catch { }
+        }
+        if (relay is not null)
+        {
+            try { await relay.DisposeAsync(); } catch { }
+        }
+        if (window is not null && window.IsLoaded)
+        {
+            try { window.Close(); } catch { }
+        }
+        OnPropertyChanged(nameof(IsRemoteControlBusy));
+    }
+
+    private async Task StopAllRemoteControlSessionsAsync(bool notifyPeer)
+    {
+        _pendingOutgoingRcRequestId = null;
+        await StopHostSessionAsync(notifyPeer);
+        await StopViewerSessionAsync(notifyPeer);
+    }
+
+    private async Task SafeSendRcSignalAsync(RemoteControlSignal signal)
+    {
+        try { await _peerService.SendRemoteControlSignalAsync(signal); }
+        catch { }
+    }
 
     [RelayCommand]
     private void Back() => _navigator?.GoBack();
@@ -1115,6 +1545,8 @@ public sealed partial class DataTransferViewModel : ObservableObject, IPageAware
                 HasPendingRequest = false;
             if (state == PeerConnectionState.Connected)
                 PeerNotice = string.Empty;
+            else if (state is PeerConnectionState.Offline or PeerConnectionState.Ready)
+                _ = StopAllRemoteControlSessionsAsync(notifyPeer: false);
             OnPropertyChanged(nameof(PeerStatusText));
         });
     }

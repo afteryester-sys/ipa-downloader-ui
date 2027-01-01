@@ -63,6 +63,7 @@ public sealed class PeerTransferService : IDisposable
     private TcpListener? _tcpListener;
     private int _localTcpPort;
     private string _deviceName = Environment.MachineName;
+    private string _localPeerId = Guid.NewGuid().ToString("N");
     private string _saveDirectory = LocalWebTransferService.GetDefaultSaveDirectory();
     private string _ownCode = GenerateCode();
 
@@ -70,6 +71,7 @@ public sealed class PeerTransferService : IDisposable
     private string? _activeSessionTopic;
     private byte[]? _activeSessionKey;
     private string? _connectedPeerName;
+    private string? _connectedPeerId;
     private string? _peerDirectIp;
     private int _peerDirectPort;
     private PeerConnectionRequest? _pendingRequest;
@@ -98,7 +100,18 @@ public sealed class PeerTransferService : IDisposable
     public string OwnCode => _ownCode;
     public string FormattedOwnCode => FormatCode(_ownCode);
     public string? ConnectedPeerName => _connectedPeerName;
+    public string? ConnectedPeerId => _connectedPeerId;
     public int LocalTcpPort => _localTcpPort;
+
+    public string LocalPeerId
+    {
+        get => _localPeerId;
+        set
+        {
+            if (!string.IsNullOrWhiteSpace(value))
+                _localPeerId = value.Trim();
+        }
+    }
 
     public string DeviceName
     {
@@ -125,6 +138,95 @@ public sealed class PeerTransferService : IDisposable
     public event Action<string>? StatusMessage;
     public event Action<DataTransferProgressEvent>? TransferUpdated;
     public event Action<bool>? PauseStateChanged;
+    public event Action<RemoteControlSignal>? RemoteControlSignalReceived;
+    public event Action<TcpClient, byte[]>? IncomingRemoteControlTcp;
+
+    public bool TryGetActiveSessionContext(
+        out byte[] sessionKey,
+        out string peerName,
+        out string peerId,
+        out string? directIp,
+        out int directPort)
+    {
+        lock (_lock)
+        {
+            if (State == PeerConnectionState.Connected && _activeSessionKey is not null)
+            {
+                sessionKey = _activeSessionKey;
+                peerName = _connectedPeerName ?? "Второй ПК";
+                peerId = _connectedPeerId ?? string.Empty;
+                directIp = _peerDirectIp;
+                directPort = _peerDirectPort;
+                return true;
+            }
+        }
+        sessionKey = Array.Empty<byte>();
+        peerName = string.Empty;
+        peerId = string.Empty;
+        directIp = null;
+        directPort = 0;
+        return false;
+    }
+
+    public async Task SendRemoteControlSignalAsync(RemoteControlSignal signal, CancellationToken ct = default)
+    {
+        string? sessionTopic;
+        byte[]? sessionKey;
+        lock (_lock)
+        {
+            if (State != PeerConnectionState.Connected || _activeSessionKey is null || string.IsNullOrEmpty(_activeSessionTopic))
+                throw new InvalidOperationException("Not connected to a peer.");
+            sessionTopic = _activeSessionTopic;
+            sessionKey = _activeSessionKey;
+        }
+
+        var env = new SignalEnvelope
+        {
+            Type = signal.Type,
+            SenderId = _localSenderId,
+            PeerId = signal.FromPeerId,
+            Name = signal.FromName,
+            TransferId = signal.RequestId,
+            PipeId = signal.HostToViewerTopic,
+            Text = signal.ViewerToHostTopic,
+            FileName = signal.Mode,
+            TcpPort = signal.DirectPort,
+            SessionTopic = signal.Reason,
+        };
+        await PublishSignalAsync(sessionTopic, sessionKey, env, ct).ConfigureAwait(false);
+    }
+
+    public async Task<RemoteControlChannel?> TryOpenDirectRemoteControlChannelAsync(
+        string? directIp, int directPort, byte[] sessionKey, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(directIp) || directPort <= 0)
+            return null;
+
+        TcpClient? tcp = null;
+        try
+        {
+            tcp = new TcpClient { NoDelay = true };
+            using var connectCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            connectCts.CancelAfter(TimeSpan.FromMilliseconds(2200));
+            await tcp.ConnectAsync(directIp, directPort, connectCts.Token).ConfigureAwait(false);
+            var stream = tcp.GetStream();
+            await stream.WriteAsync(RemoteControlProtocol.DirectMagic, connectCts.Token).ConfigureAwait(false);
+            await stream.FlushAsync(connectCts.Token).ConfigureAwait(false);
+            return new RemoteControlChannel(stream, stream, PeerTransportMode.DirectTcp, tcp);
+        }
+        catch
+        {
+            try { tcp?.Dispose(); } catch { }
+            return null;
+        }
+    }
+
+    public Task<RemoteControlRelayTransport> CreateRelayRemoteControlTransportAsync(
+        string sendTopic, string recvTopic, byte[] sessionKey, CancellationToken ct = default)
+    {
+        var transport = new RemoteControlRelayTransport(_streamHttp, PipeBaseUrl, sendTopic, recvTopic, sessionKey, ct);
+        return Task.FromResult(transport);
+    }
 
     public bool IsTransferPaused => _isTransferPaused;
 
@@ -330,6 +432,7 @@ public sealed class PeerTransferService : IDisposable
         {
             Type = "hello",
             SenderId = _localSenderId,
+            PeerId = _localPeerId,
             Name = _deviceName,
             SessionTopic = sessionTopic,
             SessionKeyB64 = Convert.ToBase64String(sessionKey),
@@ -372,6 +475,7 @@ public sealed class PeerTransferService : IDisposable
         {
             Type = "accept",
             SenderId = _localSenderId,
+            PeerId = _localPeerId,
             Name = _deviceName,
             LanIps = LocalWebTransferService.DiscoverLocalIpv4Addresses().ToList(),
             TcpPort = _localTcpPort,
@@ -424,6 +528,7 @@ public sealed class PeerTransferService : IDisposable
             _activeSessionTopic = null;
             _activeSessionKey = null;
             _connectedPeerName = null;
+            _connectedPeerId = null;
             _peerDirectIp = null;
             _peerDirectPort = 0;
             _pendingRequest = null;
@@ -595,19 +700,32 @@ public sealed class PeerTransferService : IDisposable
 
     private async Task HandleIncomingDirectTcpAsync(TcpClient client, CancellationToken ct)
     {
-        using (client)
+        var keepOpen = false;
+        try
         {
             client.NoDelay = true;
-            using var stream = client.GetStream();
+            var stream = client.GetStream();
 
             var magic = new byte[DirectMagic.Length];
             if (!await ReadExactAsync(stream, magic, ct).ConfigureAwait(false))
                 return;
-            if (!magic.AsSpan().SequenceEqual(DirectMagic))
-                return;
 
             var sessionKey = _activeSessionKey;
             if (sessionKey is null) return;
+
+            if (magic.AsSpan().SequenceEqual(RemoteControlProtocol.DirectMagic))
+            {
+                var handler = IncomingRemoteControlTcp;
+                if (handler is not null)
+                {
+                    keepOpen = true;
+                    handler.Invoke(client, sessionKey);
+                }
+                return;
+            }
+
+            if (!magic.AsSpan().SequenceEqual(DirectMagic))
+                return;
 
             // Read encrypted metadata frame
             var metaBytes = await ReadEncryptedFrameAsync(stream, sessionKey, ct).ConfigureAwait(false);
@@ -618,6 +736,11 @@ public sealed class PeerTransferService : IDisposable
 
             await ReceiveEncryptedStreamToDiskAsync(
                 stream, sessionKey, meta.TransferId, meta.FileName, meta.TotalBytes, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (!keepOpen)
+                client.Dispose();
         }
     }
 
@@ -944,6 +1067,7 @@ public sealed class PeerTransferService : IDisposable
                 lock (_lock)
                 {
                     _pendingRequest = req;
+                    _connectedPeerId = env.PeerId;
                     SetStateLocked(PeerConnectionState.AwaitingApproval, req.PeerName, PeerTransportMode.None);
                 }
                 IncomingConnectionRequested?.Invoke(req);
@@ -953,6 +1077,7 @@ public sealed class PeerTransferService : IDisposable
             if (!isOwnInbox && env.Type == "accept")
             {
                 var peerName = string.IsNullOrWhiteSpace(env.Name) ? "Windows PC" : env.Name;
+                var peerId = env.PeerId;
                 var lanIps = env.LanIps ?? new List<string>();
                 var tcpPort = env.TcpPort;
 
@@ -963,6 +1088,8 @@ public sealed class PeerTransferService : IDisposable
                     {
                         if (_activeSessionKey is null) return;
                         _connectedPeerName = peerName;
+                        if (!string.IsNullOrWhiteSpace(peerId))
+                            _connectedPeerId = peerId;
                         _peerDirectIp = direct?.Ip;
                         _peerDirectPort = direct?.Port ?? 0;
                         var mode = direct is not null ? PeerTransportMode.DirectTcp : PeerTransportMode.EncryptedRelay;
@@ -998,6 +1125,22 @@ public sealed class PeerTransferService : IDisposable
                     transferId, LocalWebTransferService.BuildTextTitle(text), DataTransferDirection.Incoming,
                     bytes, bytes, bytes, DataTransferState.Completed,
                     SavedPath: null, ErrorMessage: null, SourceDevice: sourceDev, TargetDevice: _deviceName, TextContent: text));
+                return;
+            }
+
+            if (!isOwnInbox && env.Type is "rc_request" or "rc_approve" or "rc_reject" or "rc_stop")
+            {
+                var rcSignal = new RemoteControlSignal(
+                    Type: env.Type,
+                    RequestId: env.TransferId ?? string.Empty,
+                    FromPeerId: env.PeerId ?? string.Empty,
+                    FromName: string.IsNullOrWhiteSpace(env.Name) ? (_connectedPeerName ?? "Второй ПК") : env.Name!,
+                    Mode: string.IsNullOrWhiteSpace(env.FileName) ? "control" : env.FileName!,
+                    HostToViewerTopic: env.PipeId ?? string.Empty,
+                    ViewerToHostTopic: env.Text ?? string.Empty,
+                    DirectPort: env.TcpPort,
+                    Reason: env.SessionTopic);
+                RemoteControlSignalReceived?.Invoke(rcSignal);
                 return;
             }
 
@@ -1195,6 +1338,7 @@ public sealed class PeerTransferService : IDisposable
     {
         public string Type { get; set; } = string.Empty;
         public string SenderId { get; set; } = string.Empty;
+        public string? PeerId { get; set; }
         public string? Name { get; set; }
         public string? SessionTopic { get; set; }
         public string? SessionKeyB64 { get; set; }

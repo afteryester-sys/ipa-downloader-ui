@@ -704,6 +704,7 @@
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="Auto" />
@@ -711,17 +712,61 @@
                             <Button Grid.Column="0" Content="{DynamicResource L.DataTransfer.Peer.SendFiles}"
                                     Style="{StaticResource Button.Primary}" Height="34" Padding="16,0" FontSize="12.5"
                                     IsEnabled="{Binding IsSendingPeerFiles, Converter={StaticResource InverseBool}}"
-                                    Command="{Binding SendFilesToPeerCommand}" Margin="0,0,16,0" />
-                            <TextBlock Grid.Column="1" Text="{Binding SaveDirectory}"
+                                    Command="{Binding SendFilesToPeerCommand}" Margin="0,0,8,0" />
+                            <Button Grid.Column="1" Content="{DynamicResource L.RC.Button}"
+                                    Style="{StaticResource Button.Secondary}" Height="34" Padding="14,0" FontSize="12.5"
+                                    IsEnabled="{Binding IsRemoteControlBusy, Converter={StaticResource InverseBool}}"
+                                    Command="{Binding RequestRemoteControlCommand}" Margin="0,0,14,0"
+                                    HorizontalAlignment="Left" />
+                            <TextBlock Grid.Column="2" Text="{Binding SaveDirectory}"
                                        Style="{StaticResource Text.Caption}" VerticalAlignment="Center"
                                        TextTrimming="CharacterEllipsis" />
-                            <Button Grid.Column="2" Content="{DynamicResource L.DataTransfer.ChangeFolder}"
+                            <Button Grid.Column="3" Content="{DynamicResource L.DataTransfer.ChangeFolder}"
                                     Style="{StaticResource Button.Ghost}" Height="28" Padding="8,0" FontSize="11.5"
                                     Margin="8,0,4,0" Command="{Binding BrowseSaveFolderCommand}" />
-                            <Button Grid.Column="3" Content="{DynamicResource L.DataTransfer.OpenFolder}"
+                            <Button Grid.Column="4" Content="{DynamicResource L.DataTransfer.OpenFolder}"
                                     Style="{StaticResource Button.Ghost}" Height="28" Padding="8,0" FontSize="11.5"
                                     Command="{Binding OpenSaveFolderCommand}" />
                         </Grid>
+
+                        <!-- Remembered Remote Control Preferences -->
+                        <Border Margin="0,12,0,0" Padding="12,9" CornerRadius="10"
+                                Background="{DynamicResource Brush.SurfaceHover}"
+                                BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1">
+                            <WrapPanel VerticalAlignment="Center">
+                                <CheckBox Style="{StaticResource Check.Base}"
+                                          Content="{DynamicResource L.RC.Settings.AllowIncoming}"
+                                          IsChecked="{Binding RemoteControlAllowIncoming}"
+                                          VerticalAlignment="Center" Margin="0,0,16,0" />
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,14,0">
+                                    <TextBlock Text="{DynamicResource L.RC.Settings.Quality}"
+                                               Style="{StaticResource Text.Caption}" FontSize="12"
+                                               VerticalAlignment="Center" Margin="0,0,8,0" />
+                                    <ComboBox Style="{StaticResource Input.ComboBox}"
+                                              SelectedIndex="{Binding RemoteControlQualityIndex}"
+                                              MinWidth="112" Height="28" FontSize="12">
+                                        <ComboBoxItem Content="{DynamicResource L.RC.Quality.Economy}" />
+                                        <ComboBoxItem Content="{DynamicResource L.RC.Quality.Balanced}" />
+                                        <ComboBoxItem Content="{DynamicResource L.RC.Quality.Sharp}" />
+                                    </ComboBox>
+                                </StackPanel>
+                                <Button Content="{DynamicResource L.RC.ViewOnlyButton}"
+                                        Style="{StaticResource Button.Ghost}" Height="28" Padding="10,0" FontSize="11.5"
+                                        IsEnabled="{Binding IsRemoteControlBusy, Converter={StaticResource InverseBool}}"
+                                        Command="{Binding RequestViewOnlyCommand}"
+                                        VerticalAlignment="Center" Margin="0,0,8,0" />
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center"
+                                            Visibility="{Binding HasTrustedRemotePeers, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Text="{Binding TrustedRemotePeersText}"
+                                               Style="{StaticResource Text.Caption}" FontSize="11.5"
+                                               VerticalAlignment="Center" Margin="0,0,6,0" />
+                                    <Button Content="{DynamicResource L.RC.Settings.ResetTrusted}"
+                                            Style="{StaticResource Button.Ghost}" Height="26" Padding="8,0" FontSize="11"
+                                            Foreground="{DynamicResource Brush.Danger}"
+                                            Command="{Binding ResetTrustedRemotePeersCommand}" />
+                                </StackPanel>
+                            </WrapPanel>
+                        </Border>
 
                         <!-- Staged Batch Ready Bar (Start / Clear) -->
                         <Border Margin="0,12,0,0" Padding="12,10" CornerRadius="10"

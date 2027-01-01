@@ -1958,4 +1958,42 @@
     <sys:String x:Key="L.Firmware.Service.AllUpToDate">Все прошивки актуальны</sys:String>
     <sys:String x:Key="L.Firmware.DeviceUpdateAvailable">Доступна новая прошивка {0}</sys:String>
     <sys:String x:Key="L.Firmware.Log.ScheduleResumed">Возобновлено по расписанию: {0} загрузок</sys:String>
+
+    <!-- v1.8.164: In-app P2P Remote Control (inside Data Transfer) -->
+    <sys:String x:Key="L.RC.Button">Управление ПК</sys:String>
+    <sys:String x:Key="L.RC.ViewOnlyButton">Только просмотр</sys:String>
+    <sys:String x:Key="L.RC.ViewOnlyBadge">Только просмотр</sys:String>
+    <sys:String x:Key="L.RC.Stop">Остановить</sys:String>
+    <sys:String x:Key="L.RC.MonitorLabel">Монитор {0}</sys:String>
+    <sys:String x:Key="L.RC.Quality.Economy">Эконом</sys:String>
+    <sys:String x:Key="L.RC.Quality.Balanced">Баланс</sys:String>
+    <sys:String x:Key="L.RC.Quality.Sharp">Чётко</sys:String>
+    <sys:String x:Key="L.RC.Clipboard.Pull">← Буфер</sys:String>
+    <sys:String x:Key="L.RC.Clipboard.Push">Буфер → ПК</sys:String>
+    <sys:String x:Key="L.RC.Clipboard.Copied">Буфер скопирован</sys:String>
+    <sys:String x:Key="L.RC.Clipboard.Sent">Буфер отправлен</sys:String>
+    <sys:String x:Key="L.RC.TrustedCount">Доверенных ПК: {0}</sys:String>
+    <sys:String x:Key="L.RC.TrustedCleared">Список доверенных ПК очищен</sys:String>
+    <sys:String x:Key="L.RC.Settings.AllowIncoming">Разрешать входящее управление</sys:String>
+    <sys:String x:Key="L.RC.Settings.Quality">Качество:</sys:String>
+    <sys:String x:Key="L.RC.Settings.ResetTrusted">Сбросить</sys:String>
+    <sys:String x:Key="L.RC.Consent.Title">Запрос на управление ПК</sys:String>
+    <sys:String x:Key="L.RC.Consent.MessageControl">Разрешить управление этим компьютером от «{0}»? Пользователь сможет видеть экран, двигать мышь и нажимать клавиши.</sys:String>
+    <sys:String x:Key="L.RC.Consent.MessageView">Разрешить просмотр экрана этого компьютера от «{0}»?</sys:String>
+    <sys:String x:Key="L.RC.Consent.Remember">Запомнить для этого ПК</sys:String>
+    <sys:String x:Key="L.RC.Consent.Allow">Разрешить</sys:String>
+    <sys:String x:Key="L.RC.Consent.ViewOnly">Только просмотр</sys:String>
+    <sys:String x:Key="L.RC.Consent.Deny">Отклонить</sys:String>
+    <sys:String x:Key="L.RC.Banner.Controlling">Идёт управление: {0} (Ctrl+Alt+Shift+Esc — стоп)</sys:String>
+    <sys:String x:Key="L.RC.Banner.Viewing">Идёт просмотр экрана: {0}</sys:String>
+    <sys:String x:Key="L.RC.Viewer.Title">Управление ПК</sys:String>
+    <sys:String x:Key="L.RC.Viewer.WindowTitle">Управление ПК — {0}</sys:String>
+    <sys:String x:Key="L.RC.Viewer.Waiting">Подключение к экрану удалённого ПК…</sys:String>
+    <sys:String x:Key="L.RC.Error.NotConnected">Сначала подключитесь ко второму ПК.</sys:String>
+    <sys:String x:Key="L.RC.Error.AlreadyActive">Сеанс управления уже запущен.</sys:String>
+    <sys:String x:Key="L.RC.Status.WaitingConsent">Ожидание разрешения на «{0}»…</sys:String>
+    <sys:String x:Key="L.RC.Status.Rejected">«{0}» отклонил запрос на управление.</sys:String>
+    <sys:String x:Key="L.RC.Status.StoppedByPeer">Второй ПК завершил управление.</sys:String>
+    <sys:String x:Key="L.RC.Status.IncomingDisabled">На втором ПК отключено входящее управление.</sys:String>
+    <sys:String x:Key="L.RC.Status.HostActive">Активный сеанс управления с «{0}».</sys:String>
 </ResourceDictionary>
