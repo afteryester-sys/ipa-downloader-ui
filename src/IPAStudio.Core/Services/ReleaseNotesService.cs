@@ -56,6 +56,18 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.167",
+                    date: "01.01.2027",
+                    title: "Сохранение кода сопряжения и списка подключённых ПК",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Feature,
+                            "ПЕРЕДАЧА ДАННЫХ",
+                            "Постоянный код сопряжения и список «Сохранённые ПК»",
+                            "Ваш 8-значный код теперь сохраняется между перезапусками программы (меняется только по кнопке обновления). Каждый подключённый ПК автоматически добавляется в карточку «Сохранённые ПК» с его кодом, временем последнего подключения, меткой «Доверенный», кнопкой переподключения в один клик и удалением."),
+                    }),
+                new ReleaseNote(
                     version: "1.8.166",
                     date: "01.01.2027",
                     title: "Надёжная установка драйверов Apple, аккуратная плашка и чёткое управление ПК",
@@ -2207,6 +2219,18 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.167",
+                date: "01/01/2027",
+                title: "Persistent pairing code & saved connected PCs list",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Feature,
+                        "DATA TRANSFER",
+                        "Saved pairing code & one-click Saved PCs list",
+                        "Your 8-digit pairing code now persists across app restarts (only changing when you click Regenerate). Every paired PC is automatically saved into a \"Saved PCs\" card with its code, last connected timestamp, Trusted badge, one-click reconnect, and remove action."),
+                }),
             new ReleaseNote(
                 version: "1.8.166",
                 date: "01/01/2027",

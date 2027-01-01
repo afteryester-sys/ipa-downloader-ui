@@ -1998,4 +1998,7 @@
     <sys:String x:Key="L.RC.Status.StoppedByPeer">The remote PC ended control.</sys:String>
     <sys:String x:Key="L.RC.Status.IncomingDisabled">Incoming remote control is disabled on the other PC.</sys:String>
     <sys:String x:Key="L.RC.Status.HostActive">Active remote control session with "{0}".</sys:String>
+    <sys:String x:Key="L.RC.SavedPeers.Title">Saved PCs</sys:String>
+    <sys:String x:Key="L.RC.SavedPeers.Trusted">Trusted</sys:String>
+    <sys:String x:Key="L.RC.SavedPeers.Remove">Remove from list</sys:String>
 </ResourceDictionary>

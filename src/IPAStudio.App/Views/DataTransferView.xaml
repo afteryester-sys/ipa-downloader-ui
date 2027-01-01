@@ -560,6 +560,7 @@
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
@@ -869,8 +870,80 @@
                     </StackPanel>
                 </Border>
 
+                <!-- Saved / Recent PCs Card (1-click reconnect across restarts) -->
+                <Border Grid.Row="2" Style="{StaticResource Card}" Padding="18,14" Margin="0,0,0,14"
+                        Visibility="{Binding HasSavedPeers, Converter={StaticResource BoolToVis}}">
+                    <StackPanel>
+                        <TextBlock Text="{DynamicResource L.RC.SavedPeers.Title}"
+                                   Style="{StaticResource Text.Body}" FontWeight="SemiBold" FontSize="13.5"
+                                   Margin="0,0,0,8" />
+                        <ItemsControl ItemsSource="{Binding SavedPeers}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,0,1"
+                                            Padding="2,8">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+
+                                            <Border Grid.Column="0" Width="28" Height="28" CornerRadius="7"
+                                                    Background="{DynamicResource Brush.AccentSoft}"
+                                                    Margin="0,0,10,0" VerticalAlignment="Center">
+                                                <TextBlock Text="&#xE7F4;" FontFamily="Segoe MDL2 Assets" FontSize="13"
+                                                           Foreground="{DynamicResource Brush.Accent}"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
+
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding PeerName}"
+                                                               Style="{StaticResource Text.Body}" FontWeight="SemiBold" FontSize="13" />
+                                                    <Border Background="{DynamicResource Brush.SuccessSoft}" CornerRadius="999"
+                                                            Padding="7,1" Margin="8,0,0,0" VerticalAlignment="Center"
+                                                            Visibility="{Binding IsTrusted, Converter={StaticResource BoolToVis}}">
+                                                        <TextBlock Text="{DynamicResource L.RC.SavedPeers.Trusted}"
+                                                                   Foreground="{DynamicResource Brush.Success}"
+                                                                   FontSize="10.5" FontWeight="SemiBold" />
+                                                    </Border>
+                                                </StackPanel>
+                                                <StackPanel Orientation="Horizontal" Margin="0,1,0,0">
+                                                    <TextBlock Text="{Binding FormattedCode}"
+                                                               FontFamily="Consolas" FontSize="11.5"
+                                                               Foreground="{DynamicResource Brush.TextMuted}"
+                                                               Visibility="{Binding HasCode, Converter={StaticResource BoolToVis}}"
+                                                               Margin="0,0,10,0" />
+                                                    <TextBlock Text="{Binding LastConnectedText}"
+                                                               Style="{StaticResource Text.Caption}" FontSize="11" />
+                                                </StackPanel>
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Button Content="{DynamicResource L.DataTransfer.Peer.ConnectBtn}"
+                                                        Style="{StaticResource Button.Secondary}"
+                                                        Height="28" Padding="11,0" FontSize="11.5" Margin="0,0,6,0"
+                                                        IsEnabled="{Binding HasCode}"
+                                                        Command="{Binding DataContext.ConnectSavedPeerCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                        CommandParameter="{Binding}" />
+                                                <Button Content="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="10"
+                                                        Style="{StaticResource Button.Ghost}"
+                                                        Width="28" Height="28" Padding="0"
+                                                        ToolTip="{DynamicResource L.RC.SavedPeers.Remove}"
+                                                        Command="{Binding DataContext.RemoveSavedPeerCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                        CommandParameter="{Binding}" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+
                 <!-- Internet Transfers Progress Card + Clear History -->
-                <Border Grid.Row="2" Style="{StaticResource Card}" Padding="18,16">
+                <Border Grid.Row="3" Style="{StaticResource Card}" Padding="18,16">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />

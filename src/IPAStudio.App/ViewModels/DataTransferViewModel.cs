@@ -118,6 +118,26 @@ public sealed partial class TransferRowViewModel : ObservableObject
     }
 }
 
+public sealed class SavedPeerItemViewModel
+{
+    public string PeerId { get; }
+    public string PeerName { get; }
+    public string RawCode { get; }
+    public string FormattedCode => PeerTransferService.FormatCode(RawCode);
+    public bool IsTrusted { get; }
+    public string LastConnectedText { get; }
+    public bool HasCode => !string.IsNullOrWhiteSpace(RawCode);
+
+    public SavedPeerItemViewModel(string peerId, string peerName, string rawCode, DateTimeOffset lastConnectedAt, bool isTrusted)
+    {
+        PeerId = peerId;
+        PeerName = string.IsNullOrWhiteSpace(peerName) ? "Windows PC" : peerName;
+        RawCode = PeerTransferService.NormalizeCode(rawCode);
+        IsTrusted = isTrusted;
+        LastConnectedText = lastConnectedAt.ToLocalTime().ToString("dd.MM HH:mm");
+    }
+}
+
 public sealed partial class LanPeerItemViewModel : ObservableObject
 {
     public string ClientId { get; }
@@ -200,6 +220,9 @@ public sealed partial class DataTransferViewModel : ObservableObject, IPageAware
     public bool HasTrustedRemotePeers => TrustedRemotePeersCount > 0;
     public string TrustedRemotePeersText => Loc.Format("L.RC.TrustedCount", TrustedRemotePeersCount);
     public bool IsRemoteControlBusy => _rcHostSession is not null || _rcViewerSession is not null || _pendingOutgoingRcRequestId is not null;
+
+    public ObservableCollection<SavedPeerItemViewModel> SavedPeers { get; } = new();
+    public bool HasSavedPeers => SavedPeers.Count > 0;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsLanTab))]
@@ -385,10 +408,20 @@ public sealed partial class DataTransferViewModel : ObservableObject, IPageAware
             _settings.Save();
         }
         _peerService.LocalPeerId = _settings.Current.PeerDeviceId;
+        if (!string.IsNullOrWhiteSpace(_settings.Current.OwnPeerCode))
+        {
+            _peerService.SetOwnCode(_settings.Current.OwnPeerCode);
+        }
+        else
+        {
+            _settings.Current.OwnPeerCode = _peerService.OwnCode;
+            _settings.Save();
+        }
         RemoteControlAllowIncoming = _settings.Current.RemoteControlAllowIncoming;
         RemoteControlQualityIndex = Math.Clamp((int)_settings.Current.RemoteControlQuality, 0, 2);
         TrustedRemotePeersCount = _settings.Current.TrustedRemoteControlPeers?.Count ?? 0;
         OwnCode = _peerService.FormattedOwnCode;
+        RefreshSavedPeers();
 
         IsServerRunning = _lanService.IsRunning;
         ServerUrl = _lanService.PrimaryUrl;
@@ -458,6 +491,7 @@ public sealed partial class DataTransferViewModel : ObservableObject, IPageAware
         _settings.Current.TrustedRemoteControlPeers.Clear();
         _settings.Save();
         TrustedRemotePeersCount = 0;
+        RefreshSavedPeers();
         ShowTemporaryToast(Loc.Get("L.RC.TrustedCleared"));
     }
 
@@ -592,6 +626,7 @@ public sealed partial class DataTransferViewModel : ObservableObject, IPageAware
                     });
                     _settings.Save();
                     TrustedRemotePeersCount = _settings.Current.TrustedRemoteControlPeers.Count;
+                    RefreshSavedPeers();
                 }
             }
         }
@@ -1126,8 +1161,72 @@ public sealed partial class DataTransferViewModel : ObservableObject, IPageAware
     private void RegenerateOwnCode()
     {
         _peerService.RegenerateOwnCode();
+        _settings.Current.OwnPeerCode = _peerService.OwnCode;
+        _settings.Save();
         OwnCode = _peerService.FormattedOwnCode;
         PeerNotice = string.Empty;
+    }
+
+    [RelayCommand]
+    private async Task ConnectSavedPeerAsync(SavedPeerItemViewModel? item)
+    {
+        if (item is null || string.IsNullOrWhiteSpace(item.RawCode)) return;
+        RemoteCodeInput = item.FormattedCode;
+        await ConnectByCodeAsync();
+    }
+
+    [RelayCommand]
+    private void RemoveSavedPeer(SavedPeerItemViewModel? item)
+    {
+        if (item is null) return;
+        _settings.Current.SavedRemotePeers.RemoveAll(p =>
+            (!string.IsNullOrWhiteSpace(item.PeerId) && string.Equals(p.PeerId, item.PeerId, StringComparison.Ordinal)) ||
+            (!string.IsNullOrWhiteSpace(item.RawCode) && string.Equals(p.PairingCode, item.RawCode, StringComparison.Ordinal)));
+        _settings.Save();
+        RefreshSavedPeers();
+    }
+
+    private void SaveCurrentConnectedPeer(string peerName)
+    {
+        var peerId = _peerService.ConnectedPeerId ?? string.Empty;
+        var peerCode = PeerTransferService.NormalizeCode(_peerService.ConnectedPeerCode);
+        if (string.IsNullOrWhiteSpace(peerCode))
+            peerCode = PeerTransferService.NormalizeCode(RemoteCodeInput);
+        if (string.IsNullOrWhiteSpace(peerName) || (string.IsNullOrWhiteSpace(peerId) && string.IsNullOrWhiteSpace(peerCode)))
+            return;
+
+        _settings.Current.SavedRemotePeers.RemoveAll(p =>
+            (!string.IsNullOrWhiteSpace(peerId) && string.Equals(p.PeerId, peerId, StringComparison.Ordinal)) ||
+            (!string.IsNullOrWhiteSpace(peerCode) && string.Equals(p.PairingCode, peerCode, StringComparison.Ordinal)));
+
+        _settings.Current.SavedRemotePeers.Insert(0, new SavedRemotePeer
+        {
+            PeerId = peerId,
+            PeerName = peerName,
+            PairingCode = peerCode,
+            LastConnectedAt = DateTimeOffset.UtcNow,
+        });
+        while (_settings.Current.SavedRemotePeers.Count > 12)
+            _settings.Current.SavedRemotePeers.RemoveAt(_settings.Current.SavedRemotePeers.Count - 1);
+
+        _settings.Save();
+        RefreshSavedPeers();
+    }
+
+    private void RefreshSavedPeers()
+    {
+        SavedPeers.Clear();
+        var trustedIds = new HashSet<string>(
+            (_settings.Current.TrustedRemoteControlPeers ?? new List<TrustedRemoteControlPeer>()).Select(p => p.PeerId),
+            StringComparer.Ordinal);
+
+        foreach (var p in (_settings.Current.SavedRemotePeers ?? new List<SavedRemotePeer>())
+                     .OrderByDescending(x => x.LastConnectedAt))
+        {
+            var isTrusted = !string.IsNullOrWhiteSpace(p.PeerId) && trustedIds.Contains(p.PeerId);
+            SavedPeers.Add(new SavedPeerItemViewModel(p.PeerId, p.PeerName, p.PairingCode, p.LastConnectedAt, isTrusted));
+        }
+        OnPropertyChanged(nameof(HasSavedPeers));
     }
 
     [RelayCommand]
@@ -1544,7 +1643,10 @@ public sealed partial class DataTransferViewModel : ObservableObject, IPageAware
             if (state != PeerConnectionState.AwaitingApproval)
                 HasPendingRequest = false;
             if (state == PeerConnectionState.Connected)
+            {
                 PeerNotice = string.Empty;
+                SaveCurrentConnectedPeer(peerName ?? string.Empty);
+            }
             else if (state is PeerConnectionState.Offline or PeerConnectionState.Ready)
                 _ = StopAllRemoteControlSessionsAsync(notifyPeer: false);
             OnPropertyChanged(nameof(PeerStatusText));

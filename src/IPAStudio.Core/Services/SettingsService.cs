@@ -105,6 +105,12 @@ public sealed class AppSettings
     /// <summary>Stable local peer identifier used to remember trusted PCs for in-app remote control.</summary>
     public string PeerDeviceId { get; set; } = string.Empty;
 
+    /// <summary>Persisted 8-digit pairing code for Data Transfer so it stays the same across restarts.</summary>
+    public string OwnPeerCode { get; set; } = string.Empty;
+
+    /// <summary>Previously paired PCs for one-click reconnection inside Data Transfer → Internet.</summary>
+    public List<SavedRemotePeer> SavedRemotePeers { get; set; } = new();
+
     /// <summary>Whether incoming remote-control requests from paired PCs are accepted (always prompts unless remembered).</summary>
     public bool RemoteControlAllowIncoming { get; set; } = true;
 

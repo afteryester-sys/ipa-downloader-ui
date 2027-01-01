@@ -1996,4 +1996,7 @@
     <sys:String x:Key="L.RC.Status.StoppedByPeer">Второй ПК завершил управление.</sys:String>
     <sys:String x:Key="L.RC.Status.IncomingDisabled">На втором ПК отключено входящее управление.</sys:String>
     <sys:String x:Key="L.RC.Status.HostActive">Активный сеанс управления с «{0}».</sys:String>
+    <sys:String x:Key="L.RC.SavedPeers.Title">Сохранённые ПК</sys:String>
+    <sys:String x:Key="L.RC.SavedPeers.Trusted">Доверенный</sys:String>
+    <sys:String x:Key="L.RC.SavedPeers.Remove">Удалить из списка</sys:String>
 </ResourceDictionary>

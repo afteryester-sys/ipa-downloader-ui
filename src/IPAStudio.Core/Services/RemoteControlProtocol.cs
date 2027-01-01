@@ -39,6 +39,15 @@ public sealed class TrustedRemoteControlPeer
     public DateTimeOffset RememberedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 
+/// <summary>Saved PC entry for one-click reconnection in Data Transfer → Internet.</summary>
+public sealed class SavedRemotePeer
+{
+    public string PeerId { get; set; } = string.Empty;
+    public string PeerName { get; set; } = string.Empty;
+    public string PairingCode { get; set; } = string.Empty;
+    public DateTimeOffset LastConnectedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
 public sealed record RemoteControlQualityProfile(double Scale, int JpegQuality, int MaxFps, int MaxWidth)
 {
     public int FrameIntervalMs => Math.Max(45, 1000 / Math.Max(1, MaxFps));

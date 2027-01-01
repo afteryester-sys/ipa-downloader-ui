@@ -70,8 +70,9 @@ public sealed class PeerTransferService : IDisposable
     // Active paired session state
     private string? _activeSessionTopic;
     private byte[]? _activeSessionKey;
-    private string? _connectedPeerName;
+    private string _connectedPeerName = string.Empty;
     private string? _connectedPeerId;
+    private string? _connectedPeerCode;
     private string? _peerDirectIp;
     private int _peerDirectPort;
     private PeerConnectionRequest? _pendingRequest;
@@ -101,7 +102,16 @@ public sealed class PeerTransferService : IDisposable
     public string FormattedOwnCode => FormatCode(_ownCode);
     public string? ConnectedPeerName => _connectedPeerName;
     public string? ConnectedPeerId => _connectedPeerId;
+    public string? ConnectedPeerCode => _connectedPeerCode;
     public int LocalTcpPort => _localTcpPort;
+
+    /// <summary>Sets a persisted 8-digit pairing code before calling StartListening.</summary>
+    public void SetOwnCode(string rawCode)
+    {
+        var clean = NormalizeCode(rawCode);
+        if (clean.Length is >= 6 and <= 10)
+            _ownCode = clean;
+    }
 
     public string LocalPeerId
     {
@@ -439,6 +449,7 @@ public sealed class PeerTransferService : IDisposable
             SenderId = _localSenderId,
             PeerId = _localPeerId,
             Name = _deviceName,
+            PeerCode = _ownCode,
             SessionTopic = sessionTopic,
             SessionKeyB64 = Convert.ToBase64String(sessionKey),
             LanIps = LocalWebTransferService.DiscoverLocalIpv4Addresses().ToList(),
@@ -482,6 +493,7 @@ public sealed class PeerTransferService : IDisposable
             SenderId = _localSenderId,
             PeerId = _localPeerId,
             Name = _deviceName,
+            PeerCode = _ownCode,
             LanIps = LocalWebTransferService.DiscoverLocalIpv4Addresses().ToList(),
             TcpPort = _localTcpPort,
         };
@@ -532,8 +544,9 @@ public sealed class PeerTransferService : IDisposable
             sessionCts = _sessionCts;
             _activeSessionTopic = null;
             _activeSessionKey = null;
-            _connectedPeerName = null;
+            _connectedPeerName = string.Empty;
             _connectedPeerId = null;
+            _connectedPeerCode = null;
             _peerDirectIp = null;
             _peerDirectPort = 0;
             _pendingRequest = null;
@@ -1073,6 +1086,7 @@ public sealed class PeerTransferService : IDisposable
                 {
                     _pendingRequest = req;
                     _connectedPeerId = env.PeerId;
+                    _connectedPeerCode = NormalizeCode(env.PeerCode);
                     SetStateLocked(PeerConnectionState.AwaitingApproval, req.PeerName, PeerTransportMode.None);
                 }
                 IncomingConnectionRequested?.Invoke(req);
@@ -1083,6 +1097,7 @@ public sealed class PeerTransferService : IDisposable
             {
                 var peerName = string.IsNullOrWhiteSpace(env.Name) ? "Windows PC" : env.Name;
                 var peerId = env.PeerId;
+                var peerCode = NormalizeCode(env.PeerCode);
                 var lanIps = env.LanIps ?? new List<string>();
                 var tcpPort = env.TcpPort;
 
@@ -1095,6 +1110,8 @@ public sealed class PeerTransferService : IDisposable
                         _connectedPeerName = peerName;
                         if (!string.IsNullOrWhiteSpace(peerId))
                             _connectedPeerId = peerId;
+                        if (!string.IsNullOrWhiteSpace(peerCode))
+                            _connectedPeerCode = peerCode;
                         _peerDirectIp = direct?.Ip;
                         _peerDirectPort = direct?.Port ?? 0;
                         var mode = direct is not null ? PeerTransportMode.DirectTcp : PeerTransportMode.EncryptedRelay;
@@ -1207,7 +1224,7 @@ public sealed class PeerTransferService : IDisposable
     private void SetStateLocked(PeerConnectionState state, string? peerName, PeerTransportMode mode)
     {
         State = state;
-        _connectedPeerName = peerName;
+        _connectedPeerName = peerName ?? string.Empty;
         TransportMode = mode;
         StateChanged?.Invoke(state, peerName, mode);
     }
@@ -1345,6 +1362,7 @@ public sealed class PeerTransferService : IDisposable
         public string SenderId { get; set; } = string.Empty;
         public string? PeerId { get; set; }
         public string? Name { get; set; }
+        public string? PeerCode { get; set; }
         public string? SessionTopic { get; set; }
         public string? SessionKeyB64 { get; set; }
         public List<string>? LanIps { get; set; }
