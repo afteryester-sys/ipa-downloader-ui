@@ -614,6 +614,10 @@ public sealed class SettingsService
             }
 
             Current = loaded ?? new AppSettings();
+            Current.PeerDeviceId ??= string.Empty;
+            Current.OwnPeerCode ??= string.Empty;
+            Current.SavedRemotePeers ??= new List<SavedRemotePeer>();
+            Current.TrustedRemoteControlPeers ??= new List<TrustedRemoteControlPeer>();
             if (recoveredFromBackup)
             {
                 WriteFileAtomicLocked(JsonSerializer.Serialize(Current, JsonOptions), updateBackup: false);

@@ -17,7 +17,14 @@ public partial class RemoteControlViewerWindow : Window
     private int _monitorCount = 1;
     private bool _initializing = true;
     private long _lastMoveTick;
-    private BitmapImage? _pendingFrame;
+    private readonly object _fbLock = new();
+    private byte[]? _framebuffer;
+    private int _fbWidth;
+    private int _fbHeight;
+    private int _fbStride;
+    private bool _fbDirtyFull;
+    private readonly List<DirtyRect> _dirtyQueue = new();
+    private WriteableBitmap? _displayBitmap;
     private int _pendingMonitorIndex;
     private int _pendingMonitorCount = 1;
     private int _frameRenderQueued;
@@ -51,6 +58,7 @@ public partial class RemoteControlViewerWindow : Window
         _initializing = false;
 
         _session.FrameReceived += OnFrameReceived;
+        _session.DeltaFrameReceived += OnDeltaFrameReceived;
         _session.StatsUpdated += OnStatsUpdated;
         _session.ClipboardReceived += OnClipboardReceived;
         _session.SessionEnded += OnSessionEnded;
@@ -65,40 +73,157 @@ public partial class RemoteControlViewerWindow : Window
 
     private void OnFrameReceived(CapturedScreenFrame frame)
     {
-        BitmapImage? bmp = null;
         try
         {
-            using var ms = new MemoryStream(frame.JpegBytes, writable: false);
-            var img = new BitmapImage();
-            img.BeginInit();
-            img.CacheOption = BitmapCacheOption.OnLoad;
-            img.StreamSource = ms;
-            img.EndInit();
-            img.Freeze();
-            bmp = img;
+            var bmp = DecodeJpegBgr32(frame.JpegBytes);
+            int w = bmp.PixelWidth;
+            int h = bmp.PixelHeight;
+            int stride = w * 4;
+            int size = stride * h;
+
+            lock (_fbLock)
+            {
+                if (_framebuffer is null || _fbWidth != w || _fbHeight != h)
+                {
+                    _framebuffer = new byte[size];
+                    _fbWidth = w;
+                    _fbHeight = h;
+                    _fbStride = stride;
+                }
+                bmp.CopyPixels(_framebuffer, stride, 0);
+                _fbDirtyFull = true;
+                _dirtyQueue.Clear();
+                _pendingMonitorIndex = frame.MonitorIndex;
+                _pendingMonitorCount = frame.MonitorCount;
+            }
+
+            QueueRender();
         }
-        catch { return; }
+        catch { }
+    }
 
-        Interlocked.Exchange(ref _pendingFrame, bmp);
-        _pendingMonitorIndex = frame.MonitorIndex;
-        _pendingMonitorCount = frame.MonitorCount;
+    private void OnDeltaFrameReceived(CapturedDeltaFrame frame)
+    {
+        if (frame.Patches.Count == 0) return;
+        try
+        {
+            lock (_fbLock)
+            {
+                if (_framebuffer is null || _fbWidth != frame.EncodedWidth || _fbHeight != frame.EncodedHeight)
+                    return; // Wait for next full keyframe if dimensions don't match.
+            }
 
+            var decodedPatches = new List<(DirtyRect Rect, byte[] Pixels, int Stride)>(frame.Patches.Count);
+            foreach (var p in frame.Patches)
+            {
+                var bmp = DecodeJpegBgr32(p.JpegBytes);
+                int pw = bmp.PixelWidth;
+                int ph = bmp.PixelHeight;
+                int pStride = pw * 4;
+                var pixels = new byte[pStride * ph];
+                bmp.CopyPixels(pixels, pStride, 0);
+                decodedPatches.Add((new DirtyRect(p.X, p.Y, pw, ph), pixels, pStride));
+            }
+
+            lock (_fbLock)
+            {
+                if (_framebuffer is null || _fbWidth != frame.EncodedWidth || _fbHeight != frame.EncodedHeight)
+                    return;
+
+                foreach (var (rect, pixels, pStride) in decodedPatches)
+                {
+                    int copyW = Math.Min(rect.Width, _fbWidth - rect.X);
+                    int copyH = Math.Min(rect.Height, _fbHeight - rect.Y);
+                    if (copyW <= 0 || copyH <= 0 || rect.X < 0 || rect.Y < 0) continue;
+
+                    int rowBytes = copyW * 4;
+                    for (int y = 0; y < copyH; y++)
+                    {
+                        int dstOffset = (rect.Y + y) * _fbStride + rect.X * 4;
+                        int srcOffset = y * pStride;
+                        Buffer.BlockCopy(pixels, srcOffset, _framebuffer, dstOffset, rowBytes);
+                    }
+                    if (!_fbDirtyFull)
+                        _dirtyQueue.Add(new DirtyRect(rect.X, rect.Y, copyW, copyH));
+                }
+
+                _pendingMonitorIndex = frame.MonitorIndex;
+                _pendingMonitorCount = frame.MonitorCount;
+            }
+
+            QueueRender();
+        }
+        catch { }
+    }
+
+    private static FormatConvertedBitmap DecodeJpegBgr32(byte[] jpegBytes)
+    {
+        using var ms = new MemoryStream(jpegBytes, writable: false);
+        var decoder = new JpegBitmapDecoder(ms, BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.OnLoad);
+        var frame = decoder.Frames[0];
+        var converted = new FormatConvertedBitmap(frame, System.Windows.Media.PixelFormats.Bgr32, null, 0);
+        converted.Freeze();
+        return converted;
+    }
+
+    private void QueueRender()
+    {
         if (Interlocked.CompareExchange(ref _frameRenderQueued, 1, 0) != 0)
             return;
 
         Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Render, () =>
         {
             Interlocked.Exchange(ref _frameRenderQueued, 0);
-            var latest = Interlocked.Exchange(ref _pendingFrame, null);
-            if (latest is null) return;
+
+            int monIdx;
+            int monCount;
+            lock (_fbLock)
+            {
+                if (_framebuffer is null || _fbWidth <= 0 || _fbHeight <= 0)
+                    return;
+
+                if (_displayBitmap is null || _displayBitmap.PixelWidth != _fbWidth || _displayBitmap.PixelHeight != _fbHeight)
+                {
+                    _displayBitmap = new WriteableBitmap(
+                        _fbWidth, _fbHeight, 96, 96, System.Windows.Media.PixelFormats.Bgr32, null);
+                    ScreenImage.Source = _displayBitmap;
+                    _fbDirtyFull = true;
+                }
+
+                if (_fbDirtyFull)
+                {
+                    _displayBitmap.WritePixels(new Int32Rect(0, 0, _fbWidth, _fbHeight), _framebuffer, _fbStride, 0);
+                    _fbDirtyFull = false;
+                    _dirtyQueue.Clear();
+                }
+                else if (_dirtyQueue.Count > 0)
+                {
+                    _displayBitmap.Lock();
+                    try
+                    {
+                        foreach (var r in _dirtyQueue)
+                        {
+                            var rect = new Int32Rect(r.X, r.Y, r.Width, r.Height);
+                            int offset = r.Y * _fbStride + r.X * 4;
+                            _displayBitmap.WritePixels(rect, _framebuffer, _fbStride, offset);
+                        }
+                    }
+                    finally
+                    {
+                        _displayBitmap.Unlock();
+                    }
+                    _dirtyQueue.Clear();
+                }
+
+                monIdx = _pendingMonitorIndex;
+                monCount = _pendingMonitorCount;
+            }
 
             WaitingText.Visibility = Visibility.Collapsed;
-            ScreenImage.Source = latest;
-            _currentMonitorIndex = _pendingMonitorIndex;
-
-            if (_pendingMonitorCount != _monitorCount)
+            _currentMonitorIndex = monIdx;
+            if (monCount != _monitorCount)
             {
-                _monitorCount = _pendingMonitorCount;
+                _monitorCount = monCount;
                 UpdateMonitorCombo();
             }
         });
@@ -168,7 +293,7 @@ public partial class RemoteControlViewerWindow : Window
     {
         if (_session.AccessMode != RemoteControlAccessMode.FullControl) return;
         var now = Environment.TickCount64;
-        if (now - _lastMoveTick < 33) return; // ~30 Hz cap for smooth, low-traffic control
+        if (now - _lastMoveTick < 25) return; // ~40 Hz cap with relay coalescing for crisp control
         _lastMoveTick = now;
 
         var pt = TryGetNormalizedPoint(e);
@@ -288,6 +413,7 @@ public partial class RemoteControlViewerWindow : Window
     private async void OnViewerClosed(object? sender, EventArgs e)
     {
         _session.FrameReceived -= OnFrameReceived;
+        _session.DeltaFrameReceived -= OnDeltaFrameReceived;
         _session.StatsUpdated -= OnStatsUpdated;
         _session.ClipboardReceived -= OnClipboardReceived;
         _session.SessionEnded -= OnSessionEnded;

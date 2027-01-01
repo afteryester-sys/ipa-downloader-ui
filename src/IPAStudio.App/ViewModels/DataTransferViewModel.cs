@@ -1170,7 +1170,7 @@ public sealed partial class DataTransferViewModel : ObservableObject, IPageAware
     [RelayCommand]
     private async Task ConnectSavedPeerAsync(SavedPeerItemViewModel? item)
     {
-        if (item is null || string.IsNullOrWhiteSpace(item.RawCode)) return;
+        if (item is null || string.IsNullOrWhiteSpace(item.RawCode) || IsPeerConnected) return;
         RemoteCodeInput = item.FormattedCode;
         await ConnectByCodeAsync();
     }
@@ -1179,6 +1179,7 @@ public sealed partial class DataTransferViewModel : ObservableObject, IPageAware
     private void RemoveSavedPeer(SavedPeerItemViewModel? item)
     {
         if (item is null) return;
+        _settings.Current.SavedRemotePeers ??= new List<SavedRemotePeer>();
         _settings.Current.SavedRemotePeers.RemoveAll(p =>
             (!string.IsNullOrWhiteSpace(item.PeerId) && string.Equals(p.PeerId, item.PeerId, StringComparison.Ordinal)) ||
             (!string.IsNullOrWhiteSpace(item.RawCode) && string.Equals(p.PairingCode, item.RawCode, StringComparison.Ordinal)));
@@ -1195,9 +1196,20 @@ public sealed partial class DataTransferViewModel : ObservableObject, IPageAware
         if (string.IsNullOrWhiteSpace(peerName) || (string.IsNullOrWhiteSpace(peerId) && string.IsNullOrWhiteSpace(peerCode)))
             return;
 
-        _settings.Current.SavedRemotePeers.RemoveAll(p =>
+        _settings.Current.SavedRemotePeers ??= new List<SavedRemotePeer>();
+        var matches = _settings.Current.SavedRemotePeers.Where(p =>
             (!string.IsNullOrWhiteSpace(peerId) && string.Equals(p.PeerId, peerId, StringComparison.Ordinal)) ||
-            (!string.IsNullOrWhiteSpace(peerCode) && string.Equals(p.PairingCode, peerCode, StringComparison.Ordinal)));
+            (!string.IsNullOrWhiteSpace(peerCode) && string.Equals(p.PairingCode, peerCode, StringComparison.Ordinal))).ToList();
+
+        // Preserve any previously known PeerId or PairingCode when reconnecting from the other direction / older build.
+        foreach (var existing in matches)
+        {
+            if (string.IsNullOrWhiteSpace(peerId) && !string.IsNullOrWhiteSpace(existing.PeerId))
+                peerId = existing.PeerId;
+            if (string.IsNullOrWhiteSpace(peerCode) && !string.IsNullOrWhiteSpace(existing.PairingCode))
+                peerCode = PeerTransferService.NormalizeCode(existing.PairingCode);
+            _settings.Current.SavedRemotePeers.Remove(existing);
+        }
 
         _settings.Current.SavedRemotePeers.Insert(0, new SavedRemotePeer
         {
@@ -1216,12 +1228,27 @@ public sealed partial class DataTransferViewModel : ObservableObject, IPageAware
     private void RefreshSavedPeers()
     {
         SavedPeers.Clear();
-        var trustedIds = new HashSet<string>(
-            (_settings.Current.TrustedRemoteControlPeers ?? new List<TrustedRemoteControlPeer>()).Select(p => p.PeerId),
-            StringComparer.Ordinal);
+        _settings.Current.SavedRemotePeers ??= new List<SavedRemotePeer>();
+        var trustedList = _settings.Current.TrustedRemoteControlPeers ?? new List<TrustedRemoteControlPeer>();
+        var trustedIds = new HashSet<string>(trustedList.Select(p => p.PeerId), StringComparer.Ordinal);
 
-        foreach (var p in (_settings.Current.SavedRemotePeers ?? new List<SavedRemotePeer>())
-                     .OrderByDescending(x => x.LastConnectedAt))
+        var combined = _settings.Current.SavedRemotePeers.ToList();
+        foreach (var t in trustedList)
+        {
+            if (string.IsNullOrWhiteSpace(t.PeerId)) continue;
+            if (!combined.Any(s => string.Equals(s.PeerId, t.PeerId, StringComparison.Ordinal)))
+            {
+                combined.Add(new SavedRemotePeer
+                {
+                    PeerId = t.PeerId,
+                    PeerName = string.IsNullOrWhiteSpace(t.PeerName) ? "Windows PC" : t.PeerName,
+                    PairingCode = string.Empty,
+                    LastConnectedAt = t.RememberedAt,
+                });
+            }
+        }
+
+        foreach (var p in combined.OrderByDescending(x => x.LastConnectedAt))
         {
             var isTrusted = !string.IsNullOrWhiteSpace(p.PeerId) && trustedIds.Contains(p.PeerId);
             SavedPeers.Add(new SavedPeerItemViewModel(p.PeerId, p.PeerName, p.PairingCode, p.LastConnectedAt, isTrusted));

@@ -22,17 +22,30 @@ public sealed class RemoteControlRelayTransport : IAsyncDisposable
     private readonly string _recvTopic;
     private readonly byte[] _key;
     private readonly CancellationTokenSource _cts;
-    private readonly Channel<(RemoteControlMsgType Type, byte[] Payload)> _outbound =
-        Channel.CreateBounded<(RemoteControlMsgType, byte[])>(new BoundedChannelOptions(12)
+    private readonly Channel<(RemoteControlMsgType Type, byte[] Payload)> _controlQueue =
+        Channel.CreateUnbounded<(RemoteControlMsgType, byte[])>(new UnboundedChannelOptions
         {
-            FullMode = BoundedChannelFullMode.DropOldest,
             SingleReader = true,
             SingleWriter = false,
         });
+    private readonly SemaphoreSlim _signal = new(0);
+    private readonly object _slotLock = new();
+    private (RemoteControlMsgType Type, byte[] Payload)? _pendingMouseMove;
+    private (RemoteControlMsgType Type, byte[] Payload)? _pendingFrame;
+    private volatile bool _closed;
+
+    private long _lastWriteMs;
+    private double _estimatedBytesPerSec = 128 * 1024; // optimistic start
 
     private Task? _sendTask;
     private Stream? _recvStream;
     private readonly SemaphoreSlim _recvLock = new(1, 1);
+
+    /// <summary>Latest measured relay send duration in milliseconds.</summary>
+    public long LastWriteMs => Interlocked.Read(ref _lastWriteMs);
+
+    /// <summary>Smoothed effective relay throughput in bytes/sec.</summary>
+    public double EstimatedBytesPerSec => Volatile.Read(ref _estimatedBytesPerSec);
 
     public RemoteControlRelayTransport(
         HttpClient streamHttp,
@@ -60,18 +73,68 @@ public sealed class RemoteControlRelayTransport : IAsyncDisposable
 
     public ValueTask SendAsync(RemoteControlMsgType type, byte[] payload, CancellationToken ct = default)
     {
-        if (_cts.IsCancellationRequested)
+        if (_cts.IsCancellationRequested || _closed)
             return ValueTask.CompletedTask;
 
-        // Drop oldest frames and mouse moves automatically when mobile bandwidth is tight so latency stays low.
-        if (type is RemoteControlMsgType.Frame or RemoteControlMsgType.MouseMove)
+        // Latest-value coalescing for video frames so stale frames never queue behind slow pipes.
+        if (type is RemoteControlMsgType.Frame or RemoteControlMsgType.DeltaFrame)
         {
-            _outbound.Writer.TryWrite((type, payload));
+            bool shouldRelease;
+            lock (_slotLock)
+            {
+                shouldRelease = _pendingFrame is null;
+                _pendingFrame = (type, payload);
+            }
+            if (shouldRelease) _signal.Release();
             return ValueTask.CompletedTask;
         }
 
-        // Control messages (mouse button, key, stop, clipboard) write reliably.
-        return _outbound.Writer.WriteAsync((type, payload), ct);
+        // Latest-value coalescing for mouse moves so cursor always jumps to the newest spot immediately.
+        if (type == RemoteControlMsgType.MouseMove)
+        {
+            bool shouldRelease;
+            lock (_slotLock)
+            {
+                shouldRelease = _pendingMouseMove is null;
+                _pendingMouseMove = (type, payload);
+            }
+            if (shouldRelease) _signal.Release();
+            return ValueTask.CompletedTask;
+        }
+
+        // Control messages (mouse button, key, wheel, stop, clipboard) always take top priority.
+        if (_controlQueue.Writer.TryWrite((type, payload)))
+            _signal.Release();
+        return ValueTask.CompletedTask;
+    }
+
+    private bool TryDequeueNext(out (RemoteControlMsgType Type, byte[] Payload) item)
+    {
+        // Priority 1: Reliable control & input events (clicks, keys, wheel, stop, monitor switch).
+        if (_controlQueue.Reader.TryRead(out item))
+            return true;
+
+        // Priority 2: Freshest mouse position.
+        lock (_slotLock)
+        {
+            if (_pendingMouseMove is { } move)
+            {
+                _pendingMouseMove = null;
+                item = move;
+                return true;
+            }
+
+            // Priority 3: Freshest video frame or delta patch.
+            if (_pendingFrame is { } frame)
+            {
+                _pendingFrame = null;
+                item = frame;
+                return true;
+            }
+        }
+
+        item = default;
+        return false;
     }
 
     public async Task<(RemoteControlMsgType Type, byte[] Payload)?> ReceiveAsync(CancellationToken ct = default)
@@ -128,7 +191,7 @@ public sealed class RemoteControlRelayTransport : IAsyncDisposable
     {
         try
         {
-            using var content = new RelayStreamContent(_outbound.Reader, _key, _cts.Token);
+            using var content = new RelayStreamContent(this, _key, _cts.Token);
             using var resp = await _streamHttp.PostAsync($"{_pipeBaseUrl}/{_sendTopic}", content, _cts.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) { }
@@ -140,7 +203,9 @@ public sealed class RemoteControlRelayTransport : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        _outbound.Writer.TryComplete();
+        _closed = true;
+        _controlQueue.Writer.TryComplete();
+        try { _signal.Release(); } catch { }
         try { _cts.Cancel(); } catch { }
         try { _recvStream?.Dispose(); } catch { }
         if (_sendTask is not null)
@@ -149,20 +214,21 @@ public sealed class RemoteControlRelayTransport : IAsyncDisposable
         }
         try { _cts.Dispose(); } catch { }
         try { _recvLock.Dispose(); } catch { }
+        try { _signal.Dispose(); } catch { }
     }
 
     private sealed class RelayStreamContent : HttpContent
     {
-        private readonly ChannelReader<(RemoteControlMsgType Type, byte[] Payload)> _reader;
+        private readonly RemoteControlRelayTransport _owner;
         private readonly byte[] _key;
         private readonly CancellationToken _ct;
 
         public RelayStreamContent(
-            ChannelReader<(RemoteControlMsgType Type, byte[] Payload)> reader,
+            RemoteControlRelayTransport owner,
             byte[] key,
             CancellationToken ct)
         {
-            _reader = reader;
+            _owner = owner;
             _key = key;
             _ct = ct;
             Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
@@ -170,9 +236,28 @@ public sealed class RemoteControlRelayTransport : IAsyncDisposable
 
         protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context)
         {
-            await foreach (var (type, payload) in _reader.ReadAllAsync(_ct).ConfigureAwait(false))
+            while (!_ct.IsCancellationRequested)
             {
-                await RemoteControlProtocol.WriteMessageAsync(stream, _key, type, payload, writeLock: null, _ct).ConfigureAwait(false);
+                if (!_owner.TryDequeueNext(out var msg))
+                {
+                    if (_owner._closed) break;
+                    await _owner._signal.WaitAsync(_ct).ConfigureAwait(false);
+                    continue;
+                }
+
+                var sw = Stopwatch.StartNew();
+                await RemoteControlProtocol.WriteMessageAsync(stream, _key, msg.Type, msg.Payload, writeLock: null, _ct).ConfigureAwait(false);
+                sw.Stop();
+
+                if (msg.Type is RemoteControlMsgType.Frame or RemoteControlMsgType.DeltaFrame && msg.Payload.Length >= 1024)
+                {
+                    var elapsedMs = Math.Max(1, sw.ElapsedMilliseconds);
+                    Interlocked.Exchange(ref _owner._lastWriteMs, elapsedMs);
+                    var sampleBps = msg.Payload.Length * 1000.0 / elapsedMs;
+                    var prev = Volatile.Read(ref _owner._estimatedBytesPerSec);
+                    var smoothed = prev * 0.65 + sampleBps * 0.35;
+                    Volatile.Write(ref _owner._estimatedBytesPerSec, Math.Clamp(smoothed, 4096, 10 * 1024 * 1024));
+                }
             }
         }
 
@@ -200,8 +285,11 @@ public sealed class RemoteControlHostSession : IAsyncDisposable
     private volatile RemoteControlAccessMode _accessMode;
     private volatile int _monitorIndex;
     private volatile RemoteControlQuality _quality;
+    private volatile bool _forceKeyframeNext = true;
     private ulong _lastFrameHash;
     private long _lastFrameSentTick;
+    private long _lastHeartbeatTick;
+    private long _lastSendDurationMs;
     private Task? _captureTask;
     private Task? _recvTask;
     private int _disposed;
@@ -245,27 +333,94 @@ public sealed class RemoteControlHostSession : IAsyncDisposable
     private async Task CaptureLoopAsync()
     {
         var ct = _cts.Token;
+        var deltaCapturer = _capturer as IDeltaScreenCapturer;
+        var isRelay = TransportMode == PeerTransportMode.EncryptedRelay;
         try
         {
             while (!ct.IsCancellationRequested)
             {
                 var sw = Stopwatch.StartNew();
-                var profile = RemoteControlQualityProfile.For(_quality);
-                var frame = _capturer.Capture(_monitorIndex, _quality);
-                if (frame is not null)
+                var quality = _quality;
+                var profile = RemoteControlQualityProfile.For(quality);
+                var now = Environment.TickCount64;
+                var sendMs = Interlocked.Read(ref _lastSendDurationMs);
+
+                // Adaptive JPEG quality & pacing on slow relay / mobile CGNAT links.
+                var jpegQuality = profile.JpegQuality;
+                if (isRelay)
                 {
-                    var now = Environment.TickCount64;
-                    var forceKeyframe = (now - _lastFrameSentTick) > 2500;
-                    if (forceKeyframe || frame.ContentHash != _lastFrameHash)
+                    if (sendMs > 450)
+                        jpegQuality = Math.Min(jpegQuality, 44);
+                    else if (sendMs > 200)
+                        jpegQuality = Math.Min(jpegQuality, 54);
+                    else if (quality == RemoteControlQuality.Sharp)
+                        jpegQuality = Math.Min(jpegQuality, 70);
+                }
+
+                bool sentAnything = false;
+                if (deltaCapturer is not null)
+                {
+                    var forceKf = _forceKeyframeNext;
+                    _forceKeyframeNext = false;
+
+                    var (fullFrame, deltaFrame) = deltaCapturer.CaptureAdaptive(_monitorIndex, quality, jpegQuality, forceKf);
+                    if (fullFrame is not null)
                     {
-                        _lastFrameHash = frame.ContentHash;
-                        _lastFrameSentTick = now;
-                        var payload = RemoteControlProtocol.EncodeFramePayload(frame);
+                        var payload = RemoteControlProtocol.EncodeFramePayload(fullFrame);
+                        var sendSw = Stopwatch.StartNew();
                         await _send(RemoteControlMsgType.Frame, payload, ct).ConfigureAwait(false);
+                        sendSw.Stop();
+                        Interlocked.Exchange(ref _lastSendDurationMs, sendSw.ElapsedMilliseconds);
+                        _lastFrameSentTick = now;
+                        _lastHeartbeatTick = now;
+                        sentAnything = true;
+                    }
+                    else if (deltaFrame is not null && deltaFrame.Patches.Count > 0)
+                    {
+                        var payload = RemoteControlProtocol.EncodeDeltaFramePayload(deltaFrame);
+                        var sendSw = Stopwatch.StartNew();
+                        await _send(RemoteControlMsgType.DeltaFrame, payload, ct).ConfigureAwait(false);
+                        sendSw.Stop();
+                        Interlocked.Exchange(ref _lastSendDurationMs, sendSw.ElapsedMilliseconds);
+                        _lastFrameSentTick = now;
+                        _lastHeartbeatTick = now;
+                        sentAnything = true;
+                    }
+                }
+                else
+                {
+                    var frame = _capturer.Capture(_monitorIndex, quality);
+                    if (frame is not null)
+                    {
+                        var forceKeyframe = _forceKeyframeNext || (!isRelay && (now - _lastFrameSentTick) > 8000);
+                        if (forceKeyframe || frame.ContentHash != _lastFrameHash)
+                        {
+                            _forceKeyframeNext = false;
+                            _lastFrameHash = frame.ContentHash;
+                            _lastFrameSentTick = now;
+                            _lastHeartbeatTick = now;
+                            var payload = RemoteControlProtocol.EncodeFramePayload(frame);
+                            var sendSw = Stopwatch.StartNew();
+                            await _send(RemoteControlMsgType.Frame, payload, ct).ConfigureAwait(false);
+                            sendSw.Stop();
+                            Interlocked.Exchange(ref _lastSendDurationMs, sendSw.ElapsedMilliseconds);
+                            sentAnything = true;
+                        }
                     }
                 }
 
-                var delay = Math.Max(15, profile.FrameIntervalMs - (int)sw.ElapsedMilliseconds);
+                // Send lightweight 0-byte heartbeat when idle so static screens consume ~0 KB/s.
+                if (!sentAnything && (now - _lastHeartbeatTick) > 5000)
+                {
+                    _lastHeartbeatTick = now;
+                    await _send(RemoteControlMsgType.Heartbeat, Array.Empty<byte>(), ct).ConfigureAwait(false);
+                }
+
+                var targetInterval = profile.FrameIntervalMs;
+                if (isRelay && sendMs > targetInterval)
+                    targetInterval = (int)Math.Min(350, sendMs + 20);
+
+                var delay = Math.Max(12, targetInterval - (int)sw.ElapsedMilliseconds);
                 await Task.Delay(delay, ct).ConfigureAwait(false);
             }
         }
@@ -303,6 +458,7 @@ public sealed class RemoteControlHostSession : IAsyncDisposable
                         {
                             _monitorIndex = payload[0];
                             _lastFrameHash = 0; // force immediate frame
+                            _forceKeyframeNext = true;
                         }
                         break;
 
@@ -311,6 +467,7 @@ public sealed class RemoteControlHostSession : IAsyncDisposable
                         {
                             _quality = (RemoteControlQuality)payload[0];
                             _lastFrameHash = 0;
+                            _forceKeyframeNext = true;
                         }
                         break;
 
@@ -422,6 +579,7 @@ public sealed class RemoteControlViewerSession : IAsyncDisposable
     public RemoteControlAccessMode AccessMode { get; }
 
     public event Action<CapturedScreenFrame>? FrameReceived;
+    public event Action<CapturedDeltaFrame>? DeltaFrameReceived;
     public event Action<double, double>? StatsUpdated; // (fps, kbPerSec)
     public event Action<string>? ClipboardReceived;
     public event Action<string>? SessionEnded;
@@ -503,20 +661,20 @@ public sealed class RemoteControlViewerSession : IAsyncDisposable
                     case RemoteControlMsgType.Frame:
                         if (RemoteControlProtocol.TryDecodeFramePayload(payload, out var frame))
                         {
-                            _windowFrames++;
-                            _windowBytes += payload.Length;
-                            var elapsed = Environment.TickCount64 - _windowStartTick;
-                            if (elapsed >= 1000)
-                            {
-                                var fps = _windowFrames * 1000.0 / elapsed;
-                                var kbps = (_windowBytes / 1024.0) * 1000.0 / elapsed;
-                                _windowFrames = 0;
-                                _windowBytes = 0;
-                                _windowStartTick = Environment.TickCount64;
-                                StatsUpdated?.Invoke(fps, kbps);
-                            }
+                            RecordFrameStats(payload.Length);
                             FrameReceived?.Invoke(frame);
                         }
+                        break;
+
+                    case RemoteControlMsgType.DeltaFrame:
+                        if (RemoteControlProtocol.TryDecodeDeltaFramePayload(payload, out var deltaFrame))
+                        {
+                            RecordFrameStats(payload.Length);
+                            DeltaFrameReceived?.Invoke(deltaFrame);
+                        }
+                        break;
+
+                    case RemoteControlMsgType.Heartbeat:
                         break;
 
                     case RemoteControlMsgType.ClipboardData:
@@ -534,6 +692,22 @@ public sealed class RemoteControlViewerSession : IAsyncDisposable
         {
             AppLog.Info($"RemoteControl viewer receive ended: {ex.Message}");
             EndSession("Связь с удалённым ПК прервана.");
+        }
+    }
+
+    private void RecordFrameStats(int payloadLength)
+    {
+        _windowFrames++;
+        _windowBytes += payloadLength;
+        var elapsed = Environment.TickCount64 - _windowStartTick;
+        if (elapsed >= 1000)
+        {
+            var fps = _windowFrames * 1000.0 / elapsed;
+            var kbps = (_windowBytes / 1024.0) * 1000.0 / elapsed;
+            _windowFrames = 0;
+            _windowBytes = 0;
+            _windowStartTick = Environment.TickCount64;
+            StatsUpdated?.Invoke(fps, kbps);
         }
     }
 

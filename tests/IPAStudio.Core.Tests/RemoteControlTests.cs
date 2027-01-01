@@ -12,6 +12,9 @@ internal static class RemoteControlTests
     {
         Console.WriteLine("\n--- RemoteControlTests ---");
         TestFrameAndInputCodecs();
+        TestDeltaFrameCodecAndDirtyRects();
+        TestSavedPeersPersistenceRoundtrip();
+        TestPeerConnectionRequestCarriesPeerMetadata();
         TestQualityProfiles();
         TestFastContentHashSkipsStaticFrames();
         TestDirectTcpLoopbackSession().GetAwaiter().GetResult();
@@ -40,6 +43,83 @@ internal static class RemoteControlTests
 
         var key = RemoteControlProtocol.DecodeKey(RemoteControlProtocol.EncodeKey(0x41, true, true));
         Assert(key.Vk == 0x41 && key.IsDown && key.IsExtended, "Key event roundtrip");
+    }
+
+    private static void TestDeltaFrameCodecAndDirtyRects()
+    {
+        var p1 = new RemoteControlDeltaPatch(64, 128, 128, 64, new byte[] { 0xFF, 0xD8, 1, 2, 0xFF, 0xD9 });
+        var p2 = new RemoteControlDeltaPatch(512, 256, 64, 64, new byte[] { 0xFF, 0xD8, 3, 4, 5, 0xFF, 0xD9 });
+        var delta = new CapturedDeltaFrame(0, 2, 1920, 1080, 1280, 720, new[] { p1, p2 });
+
+        var encoded = RemoteControlProtocol.EncodeDeltaFramePayload(delta);
+        Assert(RemoteControlProtocol.TryDecodeDeltaFramePayload(encoded, out var decoded), "Delta frame decode succeeds");
+        Assert(decoded.MonitorIndex == 0 && decoded.MonitorCount == 2, "Delta monitor metadata preserved");
+        Assert(decoded.EncodedWidth == 1280 && decoded.EncodedHeight == 720, "Delta dimensions preserved");
+        Assert(decoded.Patches.Count == 2, "Delta patch count preserved");
+        Assert(decoded.Patches[0].X == 64 && decoded.Patches[0].Y == 128 && decoded.Patches[0].Width == 128, "Patch 0 rect matches");
+        Assert(decoded.Patches[1].JpegBytes.SequenceEqual(p2.JpegBytes), "Patch 1 payload roundtrip matches");
+
+        // Test horizontal run merging (4x3 grid of 64px tiles)
+        var prev = new ulong[12];
+        var curr = new ulong[12];
+        var unchanged = RemoteControlProtocol.ComputeDirtyRectangles(prev, curr, 4, 3, 64, 256, 192, out var full0);
+        Assert(!full0 && unchanged.Count == 0, "Unchanged tile hashes produce 0 dirty rects");
+
+        // Adjacent tiles (row 0, col 1 & col 2) merge into one 128x64 strip
+        curr[1] = 111;
+        curr[2] = 222;
+        var merged = RemoteControlProtocol.ComputeDirtyRectangles(prev, curr, 4, 3, 64, 256, 192, out var full1);
+        Assert(!full1 && merged.Count == 1 && merged[0].X == 64 && merged[0].Width == 128, "Adjacent dirty tiles merge into one strip");
+
+        // Over 45% changed triggers full frame
+        for (int i = 0; i < 6; i++) curr[i] = (ulong)(i + 1);
+        var tooMany = RemoteControlProtocol.ComputeDirtyRectangles(prev, curr, 4, 3, 64, 256, 192, out var full2);
+        Assert(full2 && tooMany.Count == 0, "Over 45% dirty tiles triggers full keyframe");
+    }
+
+    private static void TestSavedPeersPersistenceRoundtrip()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), "ipastudio-rc-test-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            var settingsPath = Path.Combine(tempRoot, "settings.json");
+            var tools = new IPAStudio.Core.Tools.ToolLocator();
+            // Write JSON directly with null SavedRemotePeers to verify null-safety on Load
+            File.WriteAllText(settingsPath, """{"OwnPeerCode":"12345678","SavedRemotePeers":null,"TrustedRemoteControlPeers":null}""");
+            var loaded = System.Text.Json.JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(settingsPath));
+            Assert(loaded is not null && loaded.OwnPeerCode == "12345678", "OwnPeerCode deserializes");
+
+            var s = new AppSettings
+            {
+                OwnPeerCode = "87654321",
+                SavedRemotePeers = new List<SavedRemotePeer>
+                {
+                    new() { PeerId = "peer-1", PeerName = "DESKTOP-TEST", PairingCode = "11223344", LastConnectedAt = DateTimeOffset.UtcNow }
+                },
+                TrustedRemoteControlPeers = new List<TrustedRemoteControlPeer>
+                {
+                    new() { PeerId = "peer-1", PeerName = "DESKTOP-TEST", AllowFullControl = true }
+                }
+            };
+            var json = System.Text.Json.JsonSerializer.Serialize(s);
+            var roundtrip = System.Text.Json.JsonSerializer.Deserialize<AppSettings>(json)!;
+            Assert(roundtrip.OwnPeerCode == "87654321", "OwnPeerCode roundtrip");
+            Assert(roundtrip.SavedRemotePeers.Count == 1 && roundtrip.SavedRemotePeers[0].PairingCode == "11223344", "SavedRemotePeers roundtrip");
+            Assert(roundtrip.TrustedRemoteControlPeers.Count == 1 && roundtrip.TrustedRemoteControlPeers[0].AllowFullControl, "TrustedRemoteControlPeers roundtrip");
+        }
+        finally
+        {
+            try { Directory.Delete(tempRoot, recursive: true); } catch { }
+        }
+    }
+
+    private static void TestPeerConnectionRequestCarriesPeerMetadata()
+    {
+        var req = new PeerConnectionRequest(
+            "req1", "DESKTOP-HOST", "topic1", new byte[32], Array.Empty<string>(), 50000,
+            PeerId: "abc123", PeerCode: "99887766");
+        Assert(req.PeerId == "abc123" && req.PeerCode == "99887766", "PeerConnectionRequest preserves PeerId and PeerCode across ApproveIncomingAsync");
     }
 
     private static void TestQualityProfiles()

@@ -11,8 +11,9 @@ namespace IPAStudio.App.Services;
 /// Pure Win32 GDI + WPF JpegBitmapEncoder screen capturer with multi-monitor support,
 /// cursor overlay, fast static-frame hashing, and zero external dependencies.
 /// </summary>
-public sealed class WindowsScreenCapturer : IScreenCapturer
+public sealed class WindowsScreenCapturer : IDeltaScreenCapturer
 {
+    private const int TileSize = 64;
     private const int SRCCOPY = 0x00CC0020;
     private const int CAPTUREBLT = 0x40000000;
     private const int CURSOR_SHOWING = 0x00000001;
@@ -32,6 +33,19 @@ public sealed class WindowsScreenCapturer : IScreenCapturer
     private static readonly object _monitorsLock = new();
 
     private byte[]? _pixelBuf;
+    private ulong[]? _prevTileHashes;
+    private ulong[]? _currTileHashes;
+    private int _prevEncW;
+    private int _prevEncH;
+    private int _prevMonitorIndex = -1;
+
+    // Cached GDI resources to avoid per-frame kernel bitmap/DC allocation overhead.
+    private IntPtr _memDc;
+    private IntPtr _hBitmap;
+    private IntPtr _oldObj;
+    private int _gdiW;
+    private int _gdiH;
+
     private readonly MemoryStream _jpegMs = new(64 * 1024);
     private bool _disposed;
 
@@ -85,10 +99,101 @@ public sealed class WindowsScreenCapturer : IScreenCapturer
         return list;
     }
 
+    public (CapturedScreenFrame? FullFrame, CapturedDeltaFrame? DeltaFrame) CaptureAdaptive(
+        int monitorIndex,
+        RemoteControlQuality quality,
+        int jpegQualityOverride,
+        bool forceKeyframe)
+    {
+        if (_disposed) return (null, null);
+
+        var raw = CaptureIntoBuffer(monitorIndex, quality);
+        if (raw is null) return (null, null);
+
+        var (mon, monCount, srcW, srcH, encW, encH, stride) = raw.Value;
+        int cols = (encW + TileSize - 1) / TileSize;
+        int rows = (encH + TileSize - 1) / TileSize;
+        int totalTiles = cols * rows;
+
+        if (_currTileHashes is null || _currTileHashes.Length != totalTiles)
+            _currTileHashes = new ulong[totalTiles];
+
+        ComputeTileHashes(_pixelBuf!, encW, encH, stride, cols, rows, _currTileHashes);
+
+        bool reset = forceKeyframe
+                     || _prevTileHashes is null
+                     || _prevTileHashes.Length != totalTiles
+                     || _prevEncW != encW
+                     || _prevEncH != encH
+                     || _prevMonitorIndex != mon.Index;
+
+        List<DirtyRect> dirtyRects;
+        bool sendFull;
+        if (reset)
+        {
+            sendFull = true;
+            dirtyRects = new List<DirtyRect>();
+        }
+        else
+        {
+            dirtyRects = RemoteControlProtocol.ComputeDirtyRectangles(
+                _prevTileHashes!, _currTileHashes, cols, rows, TileSize, encW, encH, out sendFull);
+            if (!sendFull && dirtyRects.Count == 0)
+                return (null, null); // Screen completely unchanged — zero encode, zero traffic!
+        }
+
+        // Swap hash buffers in-place (zero allocation).
+        if (_prevTileHashes is null || _prevTileHashes.Length != totalTiles)
+            _prevTileHashes = new ulong[totalTiles];
+        Array.Copy(_currTileHashes, _prevTileHashes, totalTiles);
+        _prevEncW = encW;
+        _prevEncH = encH;
+        _prevMonitorIndex = mon.Index;
+
+        var src = BitmapSource.Create(encW, encH, 96, 96, PixelFormats.Bgr32, null, _pixelBuf!, stride);
+        src.Freeze();
+
+        int q = Math.Clamp(jpegQualityOverride, 30, 95);
+        if (sendFull)
+        {
+            _jpegMs.SetLength(0);
+            var encoder = new JpegBitmapEncoder { QualityLevel = q };
+            encoder.Frames.Add(BitmapFrame.Create(src));
+            encoder.Save(_jpegMs);
+
+            var full = new CapturedScreenFrame(
+                mon.Index, monCount, srcW, srcH, encW, encH, _jpegMs.ToArray(),
+                RemoteControlProtocol.ComputeFastContentHash(_pixelBuf!));
+            return (full, null);
+        }
+
+        var patches = new List<RemoteControlDeltaPatch>(dirtyRects.Count);
+        foreach (var r in dirtyRects)
+        {
+            var cropped = new CroppedBitmap(src, new Int32Rect(r.X, r.Y, r.Width, r.Height));
+            cropped.Freeze();
+            _jpegMs.SetLength(0);
+            var encoder = new JpegBitmapEncoder { QualityLevel = q };
+            encoder.Frames.Add(BitmapFrame.Create(cropped));
+            encoder.Save(_jpegMs);
+            patches.Add(new RemoteControlDeltaPatch(r.X, r.Y, r.Width, r.Height, _jpegMs.ToArray()));
+        }
+
+        var delta = new CapturedDeltaFrame(mon.Index, monCount, srcW, srcH, encW, encH, patches);
+        return (null, delta);
+    }
+
     public CapturedScreenFrame? Capture(int monitorIndex, RemoteControlQuality quality)
     {
         if (_disposed) return null;
+        var profile = RemoteControlQualityProfile.For(quality);
+        var (full, _) = CaptureAdaptive(monitorIndex, quality, profile.JpegQuality, forceKeyframe: true);
+        return full;
+    }
 
+    private (RemoteMonitorInfo Mon, int MonCount, int SrcW, int SrcH, int EncW, int EncH, int Stride)? CaptureIntoBuffer(
+        int monitorIndex, RemoteControlQuality quality)
+    {
         var monitors = EnumerateMonitors();
         var mon = monitorIndex >= 0 && monitorIndex < monitors.Count
             ? monitors[monitorIndex]
@@ -100,7 +205,6 @@ public sealed class WindowsScreenCapturer : IScreenCapturer
         int srcW = mon.Width;
         int srcH = mon.Height;
 
-        // Compute target scaled dimensions capped by MaxWidth so 4K/1440p screens stay fast and light.
         double scale = profile.Scale;
         if (srcW * scale > profile.MaxWidth)
             scale = (double)profile.MaxWidth / srcW;
@@ -114,27 +218,21 @@ public sealed class WindowsScreenCapturer : IScreenCapturer
         IntPtr screenDc = GetDC(IntPtr.Zero);
         if (screenDc == IntPtr.Zero) return null;
 
-        IntPtr memDc = IntPtr.Zero;
-        IntPtr hBitmap = IntPtr.Zero;
-        IntPtr oldObj = IntPtr.Zero;
-
         try
         {
-            memDc = CreateCompatibleDC(screenDc);
-            hBitmap = CreateCompatibleBitmap(screenDc, encW, encH);
-            if (memDc == IntPtr.Zero || hBitmap == IntPtr.Zero) return null;
+            EnsureGdiBuffers(screenDc, encW, encH);
+            if (_memDc == IntPtr.Zero || _hBitmap == IntPtr.Zero) return null;
 
-            oldObj = SelectObject(memDc, hBitmap);
             if (encW == srcW && encH == srcH)
             {
-                if (!BitBlt(memDc, 0, 0, srcW, srcH, screenDc, mon.Left, mon.Top, SRCCOPY | CAPTUREBLT))
+                if (!BitBlt(_memDc, 0, 0, srcW, srcH, screenDc, mon.Left, mon.Top, SRCCOPY | CAPTUREBLT))
                     return null;
             }
             else
             {
-                SetStretchBltMode(memDc, HALFTONE);
-                SetBrushOrgEx(memDc, 0, 0, IntPtr.Zero);
-                if (!StretchBlt(memDc, 0, 0, encW, encH, screenDc, mon.Left, mon.Top, srcW, srcH, SRCCOPY | CAPTUREBLT))
+                SetStretchBltMode(_memDc, HALFTONE);
+                SetBrushOrgEx(_memDc, 0, 0, IntPtr.Zero);
+                if (!StretchBlt(_memDc, 0, 0, encW, encH, screenDc, mon.Left, mon.Top, srcW, srcH, SRCCOPY | CAPTUREBLT))
                     return null;
             }
 
@@ -146,7 +244,7 @@ public sealed class WindowsScreenCapturer : IScreenCapturer
                 int cy = (int)Math.Round((ci.ptScreenPos.Y - mon.Top) * ((double)encH / srcH));
                 int iconSize = Math.Max(12, (int)Math.Round(32 * ((double)encW / srcW)));
                 if (cx >= -iconSize && cy >= -iconSize && cx <= encW + iconSize && cy <= encH + iconSize)
-                    DrawIconEx(memDc, cx, cy, ci.hCursor, iconSize, iconSize, 0, IntPtr.Zero, DI_NORMAL);
+                    DrawIconEx(_memDc, cx, cy, ci.hCursor, iconSize, iconSize, 0, IntPtr.Zero, DI_NORMAL);
             }
 
             if (_pixelBuf is null || _pixelBuf.Length != byteCount)
@@ -165,36 +263,79 @@ public sealed class WindowsScreenCapturer : IScreenCapturer
                 }
             };
 
-            int lines = GetDIBits(memDc, hBitmap, 0, (uint)encH, _pixelBuf, ref bi, DIB_RGB_COLORS);
+            int lines = GetDIBits(_memDc, _hBitmap, 0, (uint)encH, _pixelBuf, ref bi, DIB_RGB_COLORS);
             if (lines <= 0) return null;
 
-            var hash = RemoteControlProtocol.ComputeFastContentHash(_pixelBuf);
-
-            var src = BitmapSource.Create(
-                encW, encH, 96, 96, PixelFormats.Bgr32, null, _pixelBuf, stride);
-            src.Freeze();
-
-            _jpegMs.SetLength(0);
-            var encoder = new JpegBitmapEncoder { QualityLevel = profile.JpegQuality };
-            encoder.Frames.Add(BitmapFrame.Create(src));
-            encoder.Save(_jpegMs);
-
-            return new CapturedScreenFrame(
-                mon.Index,
-                monitors.Count,
-                srcW,
-                srcH,
-                encW,
-                encH,
-                _jpegMs.ToArray(),
-                hash);
+            return (mon, monitors.Count, srcW, srcH, encW, encH, stride);
         }
         finally
         {
-            if (oldObj != IntPtr.Zero && memDc != IntPtr.Zero) SelectObject(memDc, oldObj);
-            if (hBitmap != IntPtr.Zero) DeleteObject(hBitmap);
-            if (memDc != IntPtr.Zero) DeleteDC(memDc);
             ReleaseDC(IntPtr.Zero, screenDc);
+        }
+    }
+
+    private void EnsureGdiBuffers(IntPtr screenDc, int encW, int encH)
+    {
+        if (_memDc != IntPtr.Zero && _hBitmap != IntPtr.Zero && _gdiW == encW && _gdiH == encH)
+            return;
+
+        ReleaseGdiBuffers();
+        _memDc = CreateCompatibleDC(screenDc);
+        _hBitmap = CreateCompatibleBitmap(screenDc, encW, encH);
+        if (_memDc != IntPtr.Zero && _hBitmap != IntPtr.Zero)
+        {
+            _oldObj = SelectObject(_memDc, _hBitmap);
+            _gdiW = encW;
+            _gdiH = encH;
+        }
+        else
+        {
+            ReleaseGdiBuffers();
+        }
+    }
+
+    private void ReleaseGdiBuffers()
+    {
+        if (_oldObj != IntPtr.Zero && _memDc != IntPtr.Zero) SelectObject(_memDc, _oldObj);
+        if (_hBitmap != IntPtr.Zero) DeleteObject(_hBitmap);
+        if (_memDc != IntPtr.Zero) DeleteDC(_memDc);
+        _oldObj = IntPtr.Zero;
+        _hBitmap = IntPtr.Zero;
+        _memDc = IntPtr.Zero;
+        _gdiW = 0;
+        _gdiH = 0;
+    }
+
+    private static void ComputeTileHashes(byte[] pixels, int width, int height, int stride, int cols, int rows, ulong[] outHashes)
+    {
+        const ulong offset = 14695981039346656037UL;
+        const ulong prime = 1099511628211UL;
+
+        for (int row = 0; row < rows; row++)
+        {
+            int y0 = row * TileSize;
+            int y1 = Math.Min(height, y0 + TileSize);
+            for (int col = 0; col < cols; col++)
+            {
+                int x0 = col * TileSize;
+                int x1 = Math.Min(width, x0 + TileSize);
+                ulong h = offset;
+
+                // Sample every 2nd row and every 4th pixel (16 bytes) for ultra-fast, accurate change detection.
+                for (int y = y0; y < y1; y += 2)
+                {
+                    int rowOffset = y * stride;
+                    int xByteStart = rowOffset + x0 * 4;
+                    int xByteEnd = rowOffset + x1 * 4;
+                    for (int idx = xByteStart; idx < xByteEnd; idx += 16)
+                    {
+                        uint px = BitConverter.ToUInt32(pixels, idx);
+                        h ^= px;
+                        h *= prime;
+                    }
+                }
+                outHashes[row * cols + col] = h;
+            }
         }
     }
 
@@ -202,7 +343,10 @@ public sealed class WindowsScreenCapturer : IScreenCapturer
     {
         if (_disposed) return;
         _disposed = true;
+        ReleaseGdiBuffers();
         _pixelBuf = null;
+        _prevTileHashes = null;
+        _currTileHashes = null;
         _jpegMs.Dispose();
     }
 

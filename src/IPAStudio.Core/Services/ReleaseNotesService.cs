@@ -56,6 +56,23 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.168",
+                    date: "01.01.2027",
+                    title: "Надёжное сохранение подключённых ПК и ускоренное управление экраном",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "ПЕРЕДАЧА ДАННЫХ",
+                            "Сохранение подключённых ПК на обеих сторонах",
+                            "Исправлена ошибка, из-за которой принимающий ПК терял идентификатор и код пары при подтверждении подключения (из-за очистки состояния перед стартом сессии). Теперь оба ПК надёжно сохраняются в «Сохранённые ПК» после перезапуска и обновлений, с переносом ранее доверенных устройств и защитой от null-полей в settings.json."),
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "УДАЛЁННОЕ УПРАВЛЕНИЕ",
+                            "Дельта-кадры, приоритет ввода и адаптивное качество",
+                            "Передача экрана переведена на блочное дельта-кодирование (тайлы 64×64): при движении курсора и вводе текста отправляются только изменённые области (1–4 КБ вместо полного кадра). Добавлены приоритетная очередь для кликов и клавиш, коалесцинг мыши и кадров, кэширование GDI-буферов, лёгкий heartbeat вместо спама полными кадрами и параллельный поиск прямого TCP-канала."),
+                    }),
+                new ReleaseNote(
                     version: "1.8.167",
                     date: "01.01.2027",
                     title: "Сохранение кода сопряжения и списка подключённых ПК",
@@ -2219,6 +2236,23 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.168",
+                date: "01/01/2027",
+                title: "Reliable saved PCs persistence & ultra-responsive remote control",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "DATA TRANSFER",
+                        "Saved PCs persist reliably on both host and initiator",
+                        "Fixed a bug where the accepting (host) PC cleared the incoming peer's ID and pairing code right before starting the session, preventing it from being written to Saved PCs. Peer metadata now survives approval, merges cleanly across reconnects, backfills previously trusted PCs, and guards against null JSON fields in settings.json."),
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "REMOTE CONTROL",
+                        "Dirty-tile delta frames, priority input & adaptive relay pacing",
+                        "Added 64×64 dirty-tile delta encoding so cursor movement and typing transmit only changed strips (1–4 KB instead of full-screen JPEGs). Added prioritized outbound relay queues (clicks and keys never wait behind frames), latest-value coalescing, cached GDI capture buffers, lightweight idle heartbeats, adaptive JPEG quality over slow CGNAT relays, and parallel direct TCP probing."),
+                }),
             new ReleaseNote(
                 version: "1.8.167",
                 date: "01/01/2027",

@@ -72,10 +72,36 @@ public sealed record CapturedScreenFrame(
     byte[] JpegBytes,
     ulong ContentHash);
 
+public sealed record RemoteControlDeltaPatch(int X, int Y, int Width, int Height, byte[] JpegBytes);
+
+public sealed record CapturedDeltaFrame(
+    int MonitorIndex,
+    int MonitorCount,
+    int SourceWidth,
+    int SourceHeight,
+    int EncodedWidth,
+    int EncodedHeight,
+    IReadOnlyList<RemoteControlDeltaPatch> Patches);
+
+public readonly record struct DirtyRect(int X, int Y, int Width, int Height);
+
 public interface IScreenCapturer : IDisposable
 {
     IReadOnlyList<RemoteMonitorInfo> GetMonitors();
     CapturedScreenFrame? Capture(int monitorIndex, RemoteControlQuality quality);
+}
+
+public interface IDeltaScreenCapturer : IScreenCapturer
+{
+    /// <summary>
+    /// Captures either a full keyframe, a compact delta frame containing only changed
+    /// tile strips, or null when the screen is completely unchanged.
+    /// </summary>
+    (CapturedScreenFrame? FullFrame, CapturedDeltaFrame? DeltaFrame) CaptureAdaptive(
+        int monitorIndex,
+        RemoteControlQuality quality,
+        int jpegQualityOverride,
+        bool forceKeyframe);
 }
 
 public interface IInputInjector
@@ -102,6 +128,7 @@ public enum RemoteControlMsgType : byte
     ClipboardData = 10,
     Heartbeat = 11,
     Stop = 12,
+    DeltaFrame = 13,
 }
 
 public sealed record RemoteControlSignal(
@@ -172,6 +199,139 @@ public static class RemoteControlProtocol
         var jpeg = payload[18..].ToArray();
         frame = new CapturedScreenFrame(monIdx, monCount, srcW, srcH, encW, encH, jpeg, 0);
         return true;
+    }
+
+    public static byte[] EncodeDeltaFramePayload(CapturedDeltaFrame frame)
+    {
+        var patchCount = Math.Clamp(frame.Patches.Count, 0, ushort.MaxValue);
+        var totalSize = 20;
+        for (int i = 0; i < patchCount; i++)
+            totalSize += 12 + frame.Patches[i].JpegBytes.Length;
+
+        var buf = new byte[totalSize];
+        buf[0] = (byte)Math.Clamp(frame.MonitorIndex, 0, 255);
+        buf[1] = (byte)Math.Clamp(frame.MonitorCount, 1, 255);
+        BinaryPrimitives.WriteInt32LittleEndian(buf.AsSpan(2, 4), frame.SourceWidth);
+        BinaryPrimitives.WriteInt32LittleEndian(buf.AsSpan(6, 4), frame.SourceHeight);
+        BinaryPrimitives.WriteInt32LittleEndian(buf.AsSpan(10, 4), frame.EncodedWidth);
+        BinaryPrimitives.WriteInt32LittleEndian(buf.AsSpan(14, 4), frame.EncodedHeight);
+        BinaryPrimitives.WriteUInt16LittleEndian(buf.AsSpan(18, 2), (ushort)patchCount);
+
+        int offset = 20;
+        for (int i = 0; i < patchCount; i++)
+        {
+            var p = frame.Patches[i];
+            BinaryPrimitives.WriteUInt16LittleEndian(buf.AsSpan(offset, 2), (ushort)Math.Clamp(p.X, 0, ushort.MaxValue));
+            BinaryPrimitives.WriteUInt16LittleEndian(buf.AsSpan(offset + 2, 2), (ushort)Math.Clamp(p.Y, 0, ushort.MaxValue));
+            BinaryPrimitives.WriteUInt16LittleEndian(buf.AsSpan(offset + 4, 2), (ushort)Math.Clamp(p.Width, 0, ushort.MaxValue));
+            BinaryPrimitives.WriteUInt16LittleEndian(buf.AsSpan(offset + 6, 2), (ushort)Math.Clamp(p.Height, 0, ushort.MaxValue));
+            BinaryPrimitives.WriteInt32LittleEndian(buf.AsSpan(offset + 8, 4), p.JpegBytes.Length);
+            Buffer.BlockCopy(p.JpegBytes, 0, buf, offset + 12, p.JpegBytes.Length);
+            offset += 12 + p.JpegBytes.Length;
+        }
+        return buf;
+    }
+
+    public static bool TryDecodeDeltaFramePayload(ReadOnlySpan<byte> payload, out CapturedDeltaFrame frame)
+    {
+        frame = null!;
+        if (payload.Length < 20) return false;
+        int monIdx = payload[0];
+        int monCount = Math.Max(1, (int)payload[1]);
+        int srcW = BinaryPrimitives.ReadInt32LittleEndian(payload.Slice(2, 4));
+        int srcH = BinaryPrimitives.ReadInt32LittleEndian(payload.Slice(6, 4));
+        int encW = BinaryPrimitives.ReadInt32LittleEndian(payload.Slice(10, 4));
+        int encH = BinaryPrimitives.ReadInt32LittleEndian(payload.Slice(14, 4));
+        int patchCount = BinaryPrimitives.ReadUInt16LittleEndian(payload.Slice(18, 2));
+
+        var patches = new List<RemoteControlDeltaPatch>(patchCount);
+        int offset = 20;
+        for (int i = 0; i < patchCount; i++)
+        {
+            if (offset + 12 > payload.Length) return false;
+            int x = BinaryPrimitives.ReadUInt16LittleEndian(payload.Slice(offset, 2));
+            int y = BinaryPrimitives.ReadUInt16LittleEndian(payload.Slice(offset + 2, 2));
+            int w = BinaryPrimitives.ReadUInt16LittleEndian(payload.Slice(offset + 4, 2));
+            int h = BinaryPrimitives.ReadUInt16LittleEndian(payload.Slice(offset + 6, 2));
+            int len = BinaryPrimitives.ReadInt32LittleEndian(payload.Slice(offset + 8, 4));
+            if (len <= 0 || offset + 12 + len > payload.Length) return false;
+            var jpeg = payload.Slice(offset + 12, len).ToArray();
+            patches.Add(new RemoteControlDeltaPatch(x, y, w, h, jpeg));
+            offset += 12 + len;
+        }
+
+        frame = new CapturedDeltaFrame(monIdx, monCount, srcW, srcH, encW, encH, patches);
+        return true;
+    }
+
+    /// <summary>
+    /// Computes merged horizontal dirty rectangles from per-tile content hashes.
+    /// Sets <paramref name="shouldSendFullFrame"/> when more than 45% of tiles changed.
+    /// </summary>
+    public static List<DirtyRect> ComputeDirtyRectangles(
+        ReadOnlySpan<ulong> prevHashes,
+        ReadOnlySpan<ulong> currHashes,
+        int cols,
+        int rows,
+        int tileSize,
+        int frameWidth,
+        int frameHeight,
+        out bool shouldSendFullFrame)
+    {
+        shouldSendFullFrame = false;
+        int totalTiles = cols * rows;
+        if (prevHashes.Length != totalTiles || currHashes.Length != totalTiles || totalTiles <= 0)
+        {
+            shouldSendFullFrame = true;
+            return new List<DirtyRect>();
+        }
+
+        int changedTiles = 0;
+        var rects = new List<DirtyRect>();
+        for (int row = 0; row < rows; row++)
+        {
+            int y = row * tileSize;
+            int h = Math.Min(tileSize, frameHeight - y);
+            if (h <= 0) continue;
+
+            int runStart = -1;
+            for (int col = 0; col < cols; col++)
+            {
+                int idx = row * cols + col;
+                bool dirty = prevHashes[idx] != currHashes[idx];
+                if (dirty)
+                {
+                    changedTiles++;
+                    if (runStart < 0) runStart = col;
+                }
+                else if (runStart >= 0)
+                {
+                    int x = runStart * tileSize;
+                    int right = Math.Min(col * tileSize, frameWidth);
+                    if (right > x)
+                        rects.Add(new DirtyRect(x, y, right - x, h));
+                    runStart = -1;
+                }
+            }
+
+            if (runStart >= 0)
+            {
+                int x = runStart * tileSize;
+                int right = frameWidth;
+                if (right > x)
+                    rects.Add(new DirtyRect(x, y, right - x, h));
+            }
+        }
+
+        if (changedTiles == 0)
+            return rects;
+
+        if (changedTiles * 100 > totalTiles * 45 || rects.Count > 24)
+        {
+            shouldSendFullFrame = true;
+            rects.Clear();
+        }
+        return rects;
     }
 
     public static byte[] EncodeMouseMove(int monitorIndex, double nx, double ny)

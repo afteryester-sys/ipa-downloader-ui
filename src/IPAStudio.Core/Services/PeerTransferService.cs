@@ -32,7 +32,9 @@ public sealed record PeerConnectionRequest(
     string SessionTopic,
     byte[] SessionKey,
     IReadOnlyList<string> PeerLanIps,
-    int PeerTcpPort);
+    int PeerTcpPort,
+    string PeerId = "",
+    string PeerCode = "");
 
 /// <summary>
 /// End-to-end AES-256-GCM encrypted PC-to-PC file transfer over LAN or Internet.
@@ -86,6 +88,7 @@ public sealed class PeerTransferService : IDisposable
         };
         _http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(20) };
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("IPAStudio-Transfer/1.0");
+        _http.DefaultRequestHeaders.ExpectContinue = false;
 
         var streamHandler = new SocketsHttpHandler
         {
@@ -94,6 +97,7 @@ public sealed class PeerTransferService : IDisposable
         };
         _streamHttp = new HttpClient(streamHandler) { Timeout = Timeout.InfiniteTimeSpan };
         _streamHttp.DefaultRequestHeaders.UserAgent.ParseAdd("IPAStudio-Transfer/1.0");
+        _streamHttp.DefaultRequestHeaders.ExpectContinue = false;
     }
 
     public PeerConnectionState State { get; private set; } = PeerConnectionState.Offline;
@@ -471,6 +475,9 @@ public sealed class PeerTransferService : IDisposable
         DisconnectSession(notifyPeer: false);
 
         var sessionCts = CancellationTokenSource.CreateLinkedTokenSource(_serviceCts!.Token, ct);
+        var reqPeerId = string.IsNullOrWhiteSpace(request.PeerId) ? null : request.PeerId;
+        var reqPeerCode = NormalizeCode(request.PeerCode);
+
         lock (_lock)
         {
             EnsureTcpListenerLocked();
@@ -478,6 +485,8 @@ public sealed class PeerTransferService : IDisposable
             _activeSessionTopic = request.SessionTopic;
             _activeSessionKey = request.SessionKey;
             _connectedPeerName = request.PeerName;
+            _connectedPeerId = reqPeerId;
+            _connectedPeerCode = string.IsNullOrWhiteSpace(reqPeerCode) ? null : reqPeerCode;
             _sessionCts = sessionCts;
         }
 
@@ -1080,7 +1089,9 @@ public sealed class PeerTransferService : IDisposable
                     SessionTopic: env.SessionTopic,
                     SessionKey: Convert.FromBase64String(env.SessionKeyB64),
                     PeerLanIps: env.LanIps ?? new List<string>(),
-                    PeerTcpPort: env.TcpPort);
+                    PeerTcpPort: env.TcpPort,
+                    PeerId: env.PeerId ?? string.Empty,
+                    PeerCode: NormalizeCode(env.PeerCode));
 
                 lock (_lock)
                 {
@@ -1204,18 +1215,36 @@ public sealed class PeerTransferService : IDisposable
     {
         if (port <= 0 || ips.Count == 0) return null;
 
-        foreach (var ip in ips.Take(4))
+        var candidates = ips.Where(ip => !string.IsNullOrWhiteSpace(ip)).Distinct(StringComparer.Ordinal).Take(6).ToList();
+        if (candidates.Count == 0) return null;
+
+        using var winnerCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        winnerCts.CancelAfter(TimeSpan.FromMilliseconds(1400));
+
+        var tasks = candidates.Select(async ip =>
         {
-            if (string.IsNullOrWhiteSpace(ip)) continue;
             try
             {
-                using var tcp = new TcpClient();
-                using var probeCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                probeCts.CancelAfter(TimeSpan.FromMilliseconds(1200));
-                await tcp.ConnectAsync(ip, port, probeCts.Token).ConfigureAwait(false);
-                return (ip, port);
+                using var tcp = new TcpClient { NoDelay = true };
+                await tcp.ConnectAsync(ip, port, winnerCts.Token).ConfigureAwait(false);
+                return ((string Ip, int Port)?)(ip, port);
             }
-            catch { }
+            catch
+            {
+                return null;
+            }
+        }).ToList();
+
+        while (tasks.Count > 0)
+        {
+            var finished = await Task.WhenAny(tasks).ConfigureAwait(false);
+            tasks.Remove(finished);
+            var result = await finished.ConfigureAwait(false);
+            if (result is not null)
+            {
+                winnerCts.Cancel();
+                return result;
+            }
         }
 
         return null;
