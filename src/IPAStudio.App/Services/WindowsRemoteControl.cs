@@ -105,9 +105,18 @@ public sealed class WindowsScreenCapturer : IDeltaScreenCapturer
         int jpegQualityOverride,
         bool forceKeyframe)
     {
+        var profile = RemoteControlQualityProfile.For(quality) with { JpegQuality = Math.Clamp(jpegQualityOverride, 30, 95) };
+        return CaptureAdaptiveProfile(monitorIndex, profile, forceKeyframe);
+    }
+
+    public (CapturedScreenFrame? FullFrame, CapturedDeltaFrame? DeltaFrame) CaptureAdaptiveProfile(
+        int monitorIndex,
+        RemoteControlQualityProfile profile,
+        bool forceKeyframe)
+    {
         if (_disposed) return (null, null);
 
-        var raw = CaptureIntoBuffer(monitorIndex, quality);
+        var raw = CaptureIntoBuffer(monitorIndex, profile);
         if (raw is null) return (null, null);
 
         var (mon, monCount, srcW, srcH, encW, encH, stride) = raw.Value;
@@ -153,7 +162,7 @@ public sealed class WindowsScreenCapturer : IDeltaScreenCapturer
         var src = BitmapSource.Create(encW, encH, 96, 96, PixelFormats.Bgr32, null, _pixelBuf!, stride);
         src.Freeze();
 
-        int q = Math.Clamp(jpegQualityOverride, 30, 95);
+        int q = Math.Clamp(profile.JpegQuality, 30, 95);
         if (sendFull)
         {
             _jpegMs.SetLength(0);
@@ -192,7 +201,7 @@ public sealed class WindowsScreenCapturer : IDeltaScreenCapturer
     }
 
     private (RemoteMonitorInfo Mon, int MonCount, int SrcW, int SrcH, int EncW, int EncH, int Stride)? CaptureIntoBuffer(
-        int monitorIndex, RemoteControlQuality quality)
+        int monitorIndex, RemoteControlQualityProfile profile)
     {
         var monitors = EnumerateMonitors();
         var mon = monitorIndex >= 0 && monitorIndex < monitors.Count
@@ -201,7 +210,6 @@ public sealed class WindowsScreenCapturer : IDeltaScreenCapturer
 
         if (mon.Width <= 0 || mon.Height <= 0) return null;
 
-        var profile = RemoteControlQualityProfile.For(quality);
         int srcW = mon.Width;
         int srcH = mon.Height;
 

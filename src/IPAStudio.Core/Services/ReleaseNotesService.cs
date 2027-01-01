@@ -56,6 +56,33 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.170",
+                    date: "01.01.2027",
+                    title: "До 60 FPS, автоподбор качества (Авто) и повышение стабильности",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Feature,
+                            "УДАЛЁННОЕ УПРАВЛЕНИЕ",
+                            "Режим «Авто» с плавным подбором качества, разрешения и FPS",
+                            "Добавлен адаптивный контроллер (EWMA + AIMD с гистерезисом), который автоматически меняет разрешение (от 960p до 1920p), качество JPEG и целевой FPS в зависимости от реальной скорости и задержки канала без рывков и скачков."),
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "УДАЛЁННОЕ УПРАВЛЕНИЕ",
+                            "Поддержка до 60 FPS и точный тайминг кадров",
+                            "Снят потолок 45 мс на интервал захвата: профиль «Чётко» и режим «Авто» теперь поддерживают до 60 FPS (16 мс) с высокоточным таймингом Stopwatch и ускоренным откликом мыши до 60 Гц."),
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "СТАБИЛЬНОСТЬ",
+                            "Актуальный расчёт скорости на малых дельта-кадрах и keepalive",
+                            "Мелкие дельта-патчи (< 1 КБ) больше не замораживают оценку скорости релея; увеличено число повторов при временных сбоях сети и добавлен периодический Heartbeat со стороны просмотрщика для защиты от обрыва неактивного канала."),
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "ИНТЕРФЕЙС",
+                            "Аккуратные скруглённые бейджи статуса",
+                            "Исправлена форма синего бейджа «Защищённый канал (AES-256)» и других статусных пилюль в окне управления и разделе передачи данных: убрано сплющивание углов в WPF."),
+                    }),
+                new ReleaseNote(
                     version: "1.8.169",
                     date: "01.01.2027",
                     title: "Исправлены дельта-кадры и реальная адаптация скорости по релею",
@@ -2258,6 +2285,33 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.170",
+                date: "01/01/2027",
+                title: "Up to 60 FPS, Auto adaptive quality & relay stability",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Feature,
+                        "REMOTE CONTROL",
+                        "Auto mode with smooth quality, resolution & FPS adaptation",
+                        "Added an EWMA + AIMD adaptive controller with hysteresis that smoothly scales resolution (960p–1920p), JPEG quality, and target FPS based on live throughput, write latency, and backpressure without oscillating."),
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "REMOTE CONTROL",
+                        "Up to 60 FPS capture pacing & 60 Hz mouse input",
+                        "Removed the 45ms capture interval floor so Sharp and Auto profiles now pace up to 60 FPS (16ms) with high-resolution Stopwatch timing and 60 Hz mouse move throttling."),
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "STABILITY",
+                        "Fresh stats on tiny delta frames & viewer keepalive",
+                        "Small delta patches (< 1 KB) now keep relay latency and throughput estimates fresh instead of stalling on an old burst; increased transient relay retries and added idle viewer Heartbeat keepalives."),
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "UI",
+                        "Clean pill corners on status badges",
+                        "Replaced CornerRadius=999 with proper half-height radii on the Encrypted Channel (AES-256), View Only, and Data Transfer status badges so WPF renders crisp capsules instead of squashed ovals."),
+                }),
             new ReleaseNote(
                 version: "1.8.169",
                 date: "01/01/2027",

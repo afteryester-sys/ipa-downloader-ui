@@ -18,6 +18,8 @@ internal static class RemoteControlTests
         TestRelayTransportPriorityAndKeyframeProtection().GetAwaiter().GetResult();
         TestHostSessionRelayBackpressureAndAdaptiveQuality().GetAwaiter().GetResult();
         TestQualityProfiles();
+        TestAdaptiveControllerRampAndHysteresis();
+        TestRelayStatsStayFreshOnSmallDeltas().GetAwaiter().GetResult();
         TestFastContentHashSkipsStaticFrames();
         TestDirectTcpLoopbackSession().GetAwaiter().GetResult();
         TestViewOnlyBlocksInputInjection().GetAwaiter().GetResult();
@@ -273,13 +275,85 @@ internal static class RemoteControlTests
 
     private static void TestQualityProfiles()
     {
+        Assert((int)RemoteControlQuality.Economy == 0, "Economy enum value preserved");
+        Assert((int)RemoteControlQuality.Balanced == 1, "Balanced enum value preserved");
+        Assert((int)RemoteControlQuality.Sharp == 2, "Sharp enum value preserved");
+        Assert((int)RemoteControlQuality.Auto == 3, "Auto enum value is 3");
+
         var eco = RemoteControlQualityProfile.For(RemoteControlQuality.Economy);
         var bal = RemoteControlQualityProfile.For(RemoteControlQuality.Balanced);
         var sharp = RemoteControlQualityProfile.For(RemoteControlQuality.Sharp);
+        var auto = RemoteControlQualityProfile.For(RemoteControlQuality.Auto);
 
         Assert(eco.Scale < bal.Scale && bal.Scale < sharp.Scale, "Quality scale strictly increases");
         Assert(eco.JpegQuality < bal.JpegQuality && bal.JpegQuality < sharp.JpegQuality, "JPEG quality strictly increases");
         Assert(eco.MaxFps < bal.MaxFps && bal.MaxFps < sharp.MaxFps, "FPS strictly increases");
+        Assert(sharp.MaxFps == 60 && sharp.FrameIntervalMs <= 17, $"Sharp profile supports 60 FPS (got {sharp.MaxFps} FPS / {sharp.FrameIntervalMs}ms)");
+        Assert(auto.MaxFps == 60 && auto.FrameIntervalMs <= 17, $"Auto profile supports 60 FPS (got {auto.MaxFps} FPS / {auto.FrameIntervalMs}ms)");
+    }
+
+    private static void TestAdaptiveControllerRampAndHysteresis()
+    {
+        // Relay starts conservative (rung 1).
+        var relayCtrl = new RemoteControlAdaptiveController(isRelay: true);
+        Assert(relayCtrl.Level == 1, $"Relay starts at rung 1 (got {relayCtrl.Level})");
+
+        // Severe congestion drops to rung 0 quickly after cooldown.
+        relayCtrl.Update(1000, 15 * 1024, 500, hadPendingBackpressure: true, isRelay: true);
+        var dropped = relayCtrl.Update(1700, 15 * 1024, 500, hadPendingBackpressure: true, isRelay: true);
+        Assert(dropped && relayCtrl.Level == 0, $"Relay drops to rung 0 under congestion (got {relayCtrl.Level})");
+
+        // Good throughput right after drop must NOT oscillate immediately (cooldown active).
+        var oscillated = relayCtrl.Update(2200, 500 * 1024, 15, hadPendingBackpressure: false, isRelay: true);
+        Assert(!oscillated && relayCtrl.Level == 0, "Cooldown prevents immediate upward oscillation after drop");
+
+        // Sustained high throughput ramps smoothly up step-by-step to rung 4 (60 FPS, 1920p) once EWMA settles.
+        long t = 5000;
+        for (int step = 0; step < 12; step++)
+        {
+            relayCtrl.Update(t, 1200 * 1024, 10, hadPendingBackpressure: false, isRelay: true);
+            t += 2600;
+        }
+        Assert(relayCtrl.Level == 4 && relayCtrl.CurrentProfile.MaxFps == 60 && relayCtrl.CurrentProfile.MaxWidth == 1920,
+            $"Adaptive controller ramps up to rung 4 (1920p/60 FPS), got rung {relayCtrl.Level}");
+
+        // Direct TCP starts high (rung 3) and ramps rapidly to rung 4.
+        var directCtrl = new RemoteControlAdaptiveController(isRelay: false);
+        Assert(directCtrl.Level == 3, $"Direct TCP starts at rung 3 (got {directCtrl.Level})");
+        directCtrl.Update(1000, 2000 * 1024, 5, hadPendingBackpressure: false, isRelay: false);
+        directCtrl.Update(2600, 2000 * 1024, 5, hadPendingBackpressure: false, isRelay: false);
+        Assert(directCtrl.Level == 4, $"Direct TCP ramps to rung 4 (got {directCtrl.Level})");
+    }
+
+    private static async Task TestRelayStatsStayFreshOnSmallDeltas()
+    {
+        var key = RandomNumberGenerator.GetBytes(32);
+        var handler = new CaptureRelayHandler(async (content, ct) =>
+        {
+            await using var ms = new MemoryStream();
+            try { await content.CopyToAsync(ms, CancellationToken.None); }
+            catch (OperationCanceledException) { }
+        });
+
+        using var http = new HttpClient(handler);
+        await using var relay = new RemoteControlRelayTransport(http, "https://example.invalid", "send", "recv", key, CancellationToken.None);
+        relay.StartSending();
+
+        // Send a series of small fast delta patches (< 1 KB).
+        for (int i = 0; i < 6; i++)
+        {
+            await relay.SendAsync(RemoteControlMsgType.DeltaFrame, new byte[400]);
+            await Task.Delay(25);
+        }
+        for (int i = 0; i < 4; i++)
+        {
+            await relay.SendAsync(RemoteControlMsgType.DeltaFrame, new byte[120]);
+            await Task.Delay(20);
+        }
+
+        var (lastWriteMs, bps, _) = relay.GetRelayStats();
+        Assert(lastWriteMs > 0 && lastWriteMs < 200, $"Small delta frames keep LastWriteMs fresh (got {lastWriteMs}ms)");
+        Assert(bps > 4096, $"Small delta frames keep EstimatedBytesPerSec valid (got {bps:F0} B/s)");
     }
 
     private static void TestFastContentHashSkipsStaticFrames()

@@ -1970,6 +1970,7 @@
     <sys:String x:Key="L.RC.Quality.Economy">Economy</sys:String>
     <sys:String x:Key="L.RC.Quality.Balanced">Balanced</sys:String>
     <sys:String x:Key="L.RC.Quality.Sharp">Sharp</sys:String>
+    <sys:String x:Key="L.RC.Quality.Auto">Auto</sys:String>
     <sys:String x:Key="L.RC.Clipboard.Pull">← Clipboard</sys:String>
     <sys:String x:Key="L.RC.Clipboard.Push">Clipboard → PC</sys:String>
     <sys:String x:Key="L.RC.Clipboard.Copied">Clipboard copied</sys:String>

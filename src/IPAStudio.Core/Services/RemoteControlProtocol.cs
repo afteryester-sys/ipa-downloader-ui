@@ -13,14 +13,17 @@ namespace IPAStudio.Core.Services;
 /// <summary>Quality and bandwidth profile for in-app PC-to-PC remote control.</summary>
 public enum RemoteControlQuality
 {
-    /// <summary>Optimized for mobile tethering / CGNAT (72% scale, JPEG Q55, up to 10 FPS).</summary>
+    /// <summary>Optimized for mobile tethering / CGNAT (72% scale, JPEG Q55, up to 30 FPS).</summary>
     Economy = 0,
 
-    /// <summary>Balanced sharpness and traffic (85% scale, JPEG Q70, up to 15 FPS).</summary>
+    /// <summary>Balanced sharpness and traffic (88% scale, JPEG Q70, up to 45 FPS).</summary>
     Balanced = 1,
 
-    /// <summary>Full resolution for LAN / fast broadband (100% scale, JPEG Q82, up to 20 FPS).</summary>
+    /// <summary>Full resolution for LAN / fast broadband (100% scale, JPEG Q82, up to 60 FPS).</summary>
     Sharp = 2,
+
+    /// <summary>Automatic adaptive quality, resolution, and FPS up to 60 FPS.</summary>
+    Auto = 3,
 }
 
 /// <summary>Permission granted to a paired peer for a remote control session.</summary>
@@ -50,13 +53,15 @@ public sealed class SavedRemotePeer
 
 public sealed record RemoteControlQualityProfile(double Scale, int JpegQuality, int MaxFps, int MaxWidth)
 {
-    public int FrameIntervalMs => Math.Max(45, 1000 / Math.Max(1, MaxFps));
+    /// <summary>Target capture interval in milliseconds (clamped to ~60 FPS minimum of 16ms).</summary>
+    public int FrameIntervalMs => Math.Max(16, 1000 / Math.Max(1, MaxFps));
 
     public static RemoteControlQualityProfile For(RemoteControlQuality quality) => quality switch
     {
-        RemoteControlQuality.Sharp => new(1.0, 82, 24, 1920),
-        RemoteControlQuality.Balanced => new(0.90, 72, 16, 1600),
-        _ => new(0.75, 58, 10, 1280),
+        RemoteControlQuality.Sharp => new(1.0, 82, 60, 1920),
+        RemoteControlQuality.Balanced => new(0.88, 70, 45, 1600),
+        RemoteControlQuality.Auto => new(0.88, 70, 60, 1600),
+        _ => new(0.72, 55, 30, 1280),
     };
 }
 
@@ -102,6 +107,23 @@ public interface IDeltaScreenCapturer : IScreenCapturer
         RemoteControlQuality quality,
         int jpegQualityOverride,
         bool forceKeyframe);
+
+    /// <summary>
+    /// Captures using an explicit adaptive profile (scale, maxWidth, jpegQuality).
+    /// Defaults to <see cref="CaptureAdaptive"/> so existing implementations remain compatible.
+    /// </summary>
+    (CapturedScreenFrame? FullFrame, CapturedDeltaFrame? DeltaFrame) CaptureAdaptiveProfile(
+        int monitorIndex,
+        RemoteControlQualityProfile profile,
+        bool forceKeyframe)
+    {
+        var approx = profile.MaxWidth >= 1800
+            ? RemoteControlQuality.Sharp
+            : profile.MaxWidth >= 1500
+                ? RemoteControlQuality.Balanced
+                : RemoteControlQuality.Economy;
+        return CaptureAdaptive(monitorIndex, approx, profile.JpegQuality, forceKeyframe);
+    }
 }
 
 public interface IInputInjector

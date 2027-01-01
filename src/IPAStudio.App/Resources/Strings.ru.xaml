@@ -1968,6 +1968,7 @@
     <sys:String x:Key="L.RC.Quality.Economy">Эконом</sys:String>
     <sys:String x:Key="L.RC.Quality.Balanced">Баланс</sys:String>
     <sys:String x:Key="L.RC.Quality.Sharp">Чётко</sys:String>
+    <sys:String x:Key="L.RC.Quality.Auto">Авто</sys:String>
     <sys:String x:Key="L.RC.Clipboard.Pull">← Буфер</sys:String>
     <sys:String x:Key="L.RC.Clipboard.Push">Буфер → ПК</sys:String>
     <sys:String x:Key="L.RC.Clipboard.Copied">Буфер скопирован</sys:String>

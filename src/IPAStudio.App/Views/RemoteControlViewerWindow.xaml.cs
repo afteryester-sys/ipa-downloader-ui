@@ -54,7 +54,7 @@ public partial class RemoteControlViewerWindow : Window
             PushClipboardBtn.Visibility = Visibility.Collapsed;
         }
 
-        QualityCombo.SelectedIndex = Math.Clamp((int)initialQuality, 0, 2);
+        QualityCombo.SelectedIndex = Math.Clamp((int)initialQuality, 0, 3);
         _initializing = false;
 
         _session.FrameReceived += OnFrameReceived;
@@ -166,14 +166,18 @@ public partial class RemoteControlViewerWindow : Window
         return converted;
     }
 
+    private volatile bool _windowClosed;
+
     private void QueueRender()
     {
+        if (_windowClosed) return;
         if (Interlocked.CompareExchange(ref _frameRenderQueued, 1, 0) != 0)
             return;
 
         Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Render, () =>
         {
             Interlocked.Exchange(ref _frameRenderQueued, 0);
+            if (_windowClosed) return;
 
             int monIdx;
             int monCount;
@@ -293,7 +297,7 @@ public partial class RemoteControlViewerWindow : Window
     {
         if (_session.AccessMode != RemoteControlAccessMode.FullControl) return;
         var now = Environment.TickCount64;
-        if (now - _lastMoveTick < 25) return; // ~40 Hz cap with relay coalescing for crisp control
+        if (now - _lastMoveTick < 16) return; // ~60 Hz cap with relay coalescing for crisp control
         _lastMoveTick = now;
 
         var pt = TryGetNormalizedPoint(e);
@@ -387,7 +391,7 @@ public partial class RemoteControlViewerWindow : Window
     private void OnQualitySelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_initializing || QualityCombo.SelectedIndex < 0) return;
-        var quality = (RemoteControlQuality)Math.Clamp(QualityCombo.SelectedIndex, 0, 2);
+        var quality = (RemoteControlQuality)Math.Clamp(QualityCombo.SelectedIndex, 0, 3);
         _onQualityChanged?.Invoke(quality);
         _ = _session.SetQualityAsync(quality);
     }
@@ -412,6 +416,7 @@ public partial class RemoteControlViewerWindow : Window
 
     private async void OnViewerClosed(object? sender, EventArgs e)
     {
+        _windowClosed = true;
         _session.FrameReceived -= OnFrameReceived;
         _session.DeltaFrameReceived -= OnDeltaFrameReceived;
         _session.StatsUpdated -= OnStatsUpdated;

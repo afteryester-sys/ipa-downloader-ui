@@ -418,7 +418,7 @@ public sealed partial class DataTransferViewModel : ObservableObject, IPageAware
             _settings.Save();
         }
         RemoteControlAllowIncoming = _settings.Current.RemoteControlAllowIncoming;
-        RemoteControlQualityIndex = Math.Clamp((int)_settings.Current.RemoteControlQuality, 0, 2);
+        RemoteControlQualityIndex = Math.Clamp((int)_settings.Current.RemoteControlQuality, 0, 3);
         TrustedRemotePeersCount = _settings.Current.TrustedRemoteControlPeers?.Count ?? 0;
         OwnCode = _peerService.FormattedOwnCode;
         RefreshSavedPeers();
@@ -473,7 +473,7 @@ public sealed partial class DataTransferViewModel : ObservableObject, IPageAware
 
     partial void OnRemoteControlQualityIndexChanged(int value)
     {
-        var q = (RemoteControlQuality)Math.Clamp(value, 0, 2);
+        var q = (RemoteControlQuality)Math.Clamp(value, 0, 3);
         if (_settings.Current.RemoteControlQuality == q) return;
         _settings.Current.RemoteControlQuality = q;
         _settings.Save();
@@ -671,7 +671,7 @@ public sealed partial class DataTransferViewModel : ObservableObject, IPageAware
 
         var capturer = new WindowsScreenCapturer();
         var injector = new WindowsInputInjector();
-        var initialQuality = (RemoteControlQuality)Math.Clamp(RemoteControlQualityIndex, 0, 2);
+        var initialQuality = (RemoteControlQuality)Math.Clamp(RemoteControlQualityIndex, 0, 3);
 
         if (direct is not null)
         {
@@ -758,7 +758,7 @@ public sealed partial class DataTransferViewModel : ObservableObject, IPageAware
                 ct => relay.ReceiveAsync(ct));
         }
 
-        var quality = (RemoteControlQuality)Math.Clamp(RemoteControlQualityIndex, 0, 2);
+        var quality = (RemoteControlQuality)Math.Clamp(RemoteControlQualityIndex, 0, 3);
         var monitor = Math.Max(0, _settings.Current.RemoteControlLastMonitorIndex);
 
         _rcViewerSession.SessionEnded += reason =>

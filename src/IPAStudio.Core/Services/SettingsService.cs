@@ -114,8 +114,8 @@ public sealed class AppSettings
     /// <summary>Whether incoming remote-control requests from paired PCs are accepted (always prompts unless remembered).</summary>
     public bool RemoteControlAllowIncoming { get; set; } = true;
 
-    /// <summary>Preferred quality/bandwidth preset for in-app remote control (Economy by default for mobile networks).</summary>
-    public RemoteControlQuality RemoteControlQuality { get; set; } = RemoteControlQuality.Economy;
+    /// <summary>Preferred quality/bandwidth preset for in-app remote control (Auto adapts up to 60 FPS).</summary>
+    public RemoteControlQuality RemoteControlQuality { get; set; } = RemoteControlQuality.Auto;
 
     /// <summary>Last selected monitor index for remote control.</summary>
     public int RemoteControlLastMonitorIndex { get; set; }

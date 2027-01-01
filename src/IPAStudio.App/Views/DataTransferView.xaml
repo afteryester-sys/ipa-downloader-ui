@@ -202,7 +202,7 @@
                                 </Ellipse.Style>
                             </Ellipse>
                             <TextBlock Text="{Binding ServerStatusLabel}" Style="{StaticResource Text.Body}" FontWeight="SemiBold" />
-                            <Border Background="{DynamicResource Brush.AccentSoft}" CornerRadius="999"
+                            <Border Background="{DynamicResource Brush.AccentSoft}" CornerRadius="10"
                                     Padding="9,2" Margin="10,0,0,0" VerticalAlignment="Center"
                                     Visibility="{Binding HasConnectedLanPeers, Converter={StaticResource BoolToVis}}">
                                 <TextBlock Text="{Binding ConnectedLanPeersBadge}"
@@ -690,7 +690,7 @@
                                 <TextBlock Text="{Binding PeerStatusText}"
                                            Style="{StaticResource Text.Body}" FontWeight="SemiBold" FontSize="14.5"
                                            VerticalAlignment="Center" />
-                                <Border Background="{DynamicResource Brush.AccentSoft}" CornerRadius="999"
+                                <Border Background="{DynamicResource Brush.AccentSoft}" CornerRadius="11"
                                         Padding="10,3" Margin="12,0,0,0" VerticalAlignment="Center">
                                     <TextBlock Text="{Binding TransportModeBadge}"
                                                Foreground="{DynamicResource Brush.Accent}"
@@ -749,6 +749,7 @@
                                         <ComboBoxItem Content="{DynamicResource L.RC.Quality.Economy}" />
                                         <ComboBoxItem Content="{DynamicResource L.RC.Quality.Balanced}" />
                                         <ComboBoxItem Content="{DynamicResource L.RC.Quality.Sharp}" />
+                                        <ComboBoxItem Content="{DynamicResource L.RC.Quality.Auto}" />
                                     </ComboBox>
                                 </StackPanel>
                                 <Button Content="{DynamicResource L.RC.ViewOnlyButton}"
@@ -901,7 +902,7 @@
                                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                                     <TextBlock Text="{Binding PeerName}"
                                                                Style="{StaticResource Text.Body}" FontWeight="SemiBold" FontSize="13" />
-                                                    <Border Background="{DynamicResource Brush.SuccessSoft}" CornerRadius="999"
+                                                    <Border Background="{DynamicResource Brush.SuccessSoft}" CornerRadius="9"
                                                             Padding="7,1" Margin="8,0,0,0" VerticalAlignment="Center"
                                                             Visibility="{Binding IsTrusted, Converter={StaticResource BoolToVis}}">
                                                         <TextBlock Text="{DynamicResource L.RC.SavedPeers.Trusted}"
