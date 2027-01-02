@@ -48,6 +48,19 @@ public sealed partial class SettingsViewModel : ObservableObject, IPageAware
     [RelayCommand]
     private void SetLanguage(string code) => Language = string.Equals(code, "en", StringComparison.OrdinalIgnoreCase) ? "en" : "ru";
 
+    // Settings sub-tabs: 0 = General/All settings, 1 = Skins gallery.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsGeneralTab))]
+    [NotifyPropertyChangedFor(nameof(IsSkinsTab))]
+    private int _selectedTabIndex;
+
+    public bool IsGeneralTab => SelectedTabIndex == 0;
+    public bool IsSkinsTab => SelectedTabIndex == 1;
+
+    [RelayCommand]
+    private void SetTab(string? indexStr) =>
+        SelectedTabIndex = string.Equals(indexStr, "1", StringComparison.Ordinal) ? 1 : 0;
+
     // Color theme: segmented capsule toggle (0 = light, 1 = dark) matching the main menu popup.
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ThemeIsDark))]
@@ -58,17 +71,95 @@ public sealed partial class SettingsViewModel : ObservableObject, IPageAware
     public int ThemeIndex => ThemeIsLight ? 0 : 1;
 
     [RelayCommand]
-    private void SetTheme(string mode) => Theme = string.Equals(mode, "light", StringComparison.OrdinalIgnoreCase) ? "light" : "dark";
+    private void SetTheme(string mode) => ApplyThemeLive(mode, origin: null);
+
+    public void ApplyThemeLive(string mode, Point? origin = null)
+    {
+        var normalized = ThemeManager.NormalizeTheme(mode);
+        if (string.Equals(Theme, normalized, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(ThemeManager.CurrentTheme, normalized, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        Theme = normalized;
+        _settings.Current.Theme = normalized;
+        _settings.Save();
+        UpdateSkinCardPreviews();
+        ThemeManager.ApplyWithWave(normalized, Skin, origin);
+    }
 
     public bool ThemeIsDark
     {
         get => Theme == "dark";
-        set { if (value) Theme = "dark"; }
+        set { if (value) ApplyThemeLive("dark"); }
     }
     public bool ThemeIsLight
     {
         get => Theme == "light";
-        set { if (value) Theme = "light"; }
+        set { if (value) ApplyThemeLive("light"); }
+    }
+
+    // Active visual skin (applied seamlessly without restart).
+    [ObservableProperty]
+    private string _skin = "default";
+
+    public ObservableCollection<SkinCardItem> Skins { get; } = new();
+
+    [RelayCommand]
+    private void SelectSkin(string? skinId) => ApplySkinLive(skinId, origin: null);
+
+    public void ApplySkinLive(string? skinId, Point? origin = null)
+    {
+        var normalized = ThemeManager.NormalizeSkin(skinId);
+        if (string.Equals(Skin, normalized, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(ThemeManager.CurrentSkinId, normalized, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        Skin = normalized;
+        _settings.Current.Skin = normalized;
+        _settings.Save();
+        UpdateSkinCardPreviews();
+        ThemeManager.ApplyWithWave(Theme, normalized, origin);
+    }
+
+    // Interactive snowfall animation overlay toggle (applied live immediately).
+    [ObservableProperty]
+    private bool _snowfallEnabled = true;
+
+    partial void OnSnowfallEnabledChanged(bool value)
+    {
+        if (_settings.Current.SnowfallEnabled == value) return;
+        _settings.Current.SnowfallEnabled = value;
+        _settings.Save();
+    }
+
+    private void EnsureSkinsLoaded()
+    {
+        if (Skins.Count == 0)
+        {
+            foreach (var def in ThemeManager.Skins)
+            {
+                Skins.Add(new SkinCardItem(def, string.Equals(def.Id, Skin, StringComparison.OrdinalIgnoreCase), ThemeIsLight));
+            }
+        }
+        else
+        {
+            UpdateSkinCardPreviews();
+        }
+    }
+
+    private void UpdateSkinCardPreviews()
+    {
+        var light = ThemeIsLight;
+        foreach (var item in Skins)
+        {
+            item.IsSelected = string.Equals(item.Id, Skin, StringComparison.OrdinalIgnoreCase);
+            item.PreviewLight = light;
+            item.RefreshLocalization();
+        }
     }
 
     [ObservableProperty]
@@ -674,8 +765,19 @@ public sealed partial class SettingsViewModel : ObservableObject, IPageAware
         _settings.Changed += (_, _) =>
         {
             AutoInstallUpdates = _settings.Current.AutoInstallUpdates;
-        AutoUpdateIdleMinutes = Math.Clamp(_settings.Current.AutoUpdateIdleMinutes, 1, 240);
+            AutoUpdateIdleMinutes = Math.Clamp(_settings.Current.AutoUpdateIdleMinutes, 1, 240);
             AutoDownloadUpdates = _settings.Current.AutoDownloadUpdates;
+            SnowfallEnabled = _settings.Current.SnowfallEnabled;
+        };
+        ThemeManager.ThemeChanged += (_, _) =>
+        {
+            var t = ThemeManager.CurrentTheme;
+            var s = ThemeManager.CurrentSkinId;
+            if (!string.Equals(Theme, t, StringComparison.OrdinalIgnoreCase))
+                Theme = t;
+            if (!string.Equals(Skin, s, StringComparison.OrdinalIgnoreCase))
+                Skin = s;
+            UpdateSkinCardPreviews();
         };
     }
 
@@ -771,7 +873,10 @@ public sealed partial class SettingsViewModel : ObservableObject, IPageAware
     {
         _navigator = navigator;
         Language = _settings.Current.Language;
-        Theme = _settings.Current.Theme;
+        Theme = ThemeManager.NormalizeTheme(_settings.Current.Theme);
+        Skin = ThemeManager.NormalizeSkin(_settings.Current.Skin);
+        SnowfallEnabled = _settings.Current.SnowfallEnabled;
+        EnsureSkinsLoaded();
         IpatoolVersion = _settings.Current.IpatoolVersion;
         UseBetaAppleAuthentication = _settings.Current.UseBetaAppleAuthentication;
         RemoteSupportEnabled = _remoteSupport.IsEnabled;
@@ -1114,12 +1219,10 @@ public sealed partial class SettingsViewModel : ObservableObject, IPageAware
     [RelayCommand]
     private void Save()
     {
-        // Detect a theme change before saving — switching the color theme needs a
-        // restart because the styles resolve their palette once at startup.
-        var themeChanged = !string.Equals(_settings.Current.Theme, Theme, StringComparison.OrdinalIgnoreCase);
-
         _settings.Current.Language = Language;
         _settings.Current.Theme = Theme;
+        _settings.Current.Skin = Skin;
+        _settings.Current.SnowfallEnabled = SnowfallEnabled;
         _settings.Current.IpatoolVersion = IpatoolVersion;
         _settings.Current.UseBetaAppleAuthentication = UseBetaAppleAuthentication;
         _settings.Current.AppsFolder = string.IsNullOrWhiteSpace(AppsFolder) ? null : AppsFolder;
@@ -1174,30 +1277,10 @@ public sealed partial class SettingsViewModel : ObservableObject, IPageAware
         _operations.NotifyMultitaskingChanged();
 
         _localization.Apply(Language);
-
-        if (themeChanged)
-        {
-            RestartApp();
-            return;
-        }
+        UpdateSkinCardPreviews();
+        ThemeManager.ApplyWithWave(Theme, Skin);
 
         _navigator?.GoTo(Page.Devices);
-    }
-
-    /// <summary>
-    /// Relaunches the application so the newly-selected color theme takes effect,
-    /// then shuts the current instance down.
-    /// </summary>
-    private static void RestartApp()
-    {
-        try
-        {
-            var exePath = Environment.ProcessPath;
-            if (!string.IsNullOrEmpty(exePath))
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exePath) { UseShellExecute = true });
-        }
-        catch { /* if relaunch fails, still shut down; user can reopen manually */ }
-        Application.Current.Shutdown();
     }
 
     [RelayCommand]

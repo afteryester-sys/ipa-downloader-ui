@@ -138,6 +138,12 @@
 
         <!-- ===== Decorative overlay (non-interactive) ===== -->
 
+        <!-- Interactive multi-layer snowfall overlay across the entire app -->
+        <ctrl:SnowfallOverlay x:Name="SnowOverlay"
+                              IsSnowEnabled="{Binding SnowfallEnabled}"
+                              Panel.ZIndex="180"
+                              IsHitTestVisible="False" />
+
         <!-- Animated developer credit — now a clickable button that opens a
              contact popup. The shimmer animation is preserved on the inner TextBlock. -->
         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Bottom"

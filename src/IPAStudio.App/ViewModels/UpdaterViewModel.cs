@@ -174,6 +174,9 @@ public sealed partial class UpdaterViewModel : ObservableObject
         _settings.Changed += (_, _) =>
         {
             OnPropertyChanged(nameof(AutoInstallUpdates));
+            OnPropertyChanged(nameof(ThemeIsDark));
+            OnPropertyChanged(nameof(ThemeIsLight));
+            OnPropertyChanged(nameof(ThemeIndex));
             if (_settings.Current.AutoInstallUpdates)
             {
                 if (UpdateReady) ScheduleAutoInstallIfEnabled();
@@ -458,27 +461,13 @@ public sealed partial class UpdaterViewModel : ObservableObject
         OnPropertyChanged(nameof(ThemeIsLight));
         OnPropertyChanged(nameof(ThemeIndex));
 
-        // Let the segmented slider complete its glide transition before restarting.
-        var restartTimer = new System.Windows.Threading.DispatcherTimer
+        // Live restart-free wave transition originating from the top-right settings menu.
+        System.Windows.Point? origin = null;
+        if (Application.Current?.MainWindow is System.Windows.Window win && win.ActualWidth > 0)
         {
-            Interval = TimeSpan.FromMilliseconds(260)
-        };
-        restartTimer.Tick += (_, _) =>
-        {
-            restartTimer.Stop();
-            try
-            {
-                var exePath = Environment.ProcessPath;
-                if (!string.IsNullOrEmpty(exePath))
-                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exePath) { UseShellExecute = true });
-            }
-            catch (Exception ex)
-            {
-                AppLog.Warn($"Theme change relaunch failed: {ex.Message}");
-            }
-            Application.Current.Shutdown();
-        };
-        restartTimer.Start();
+            origin = new System.Windows.Point(Math.Max(0, win.ActualWidth - 96), 88);
+        }
+        ThemeManager.ApplyWithWave(theme, _settings.Current.Skin, origin);
     }
 
     [RelayCommand]

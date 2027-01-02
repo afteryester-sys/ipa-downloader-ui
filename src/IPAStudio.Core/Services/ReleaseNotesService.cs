@@ -56,6 +56,28 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.173",
+                    date: "03.01.2027",
+                    title: "Интерактивный снегопад, вкладка «Скины» и волновая смена темы",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Feature,
+                            "ОФОРМЛЕНИЕ",
+                            "Вкладка «Скины» с 8 готовыми парными темами",
+                            "В Настройках появилась вкладка «Скины» с 8 готовыми темами (Классический iOS, Полуночный индиго, Сакура, Изумруд, Закат, Северное сияние, Рубиновый бархат, Титан). Каждый скин имеет светлую и тёмную палитры и переключается мгновенно без перезапуска."),
+                        new ReleaseItem(
+                            ReleaseCategory.Feature,
+                            "АНИМАЦИИ",
+                            "Плавный интерактивный снегопад по всей программе",
+                            "Добавлен оверлей снегопада с реакцией на скорость движения курсора и завихрениями, оптимизированный через предзапечённые кисти. Включается и отключается галочкой в Настройках."),
+                        new ReleaseItem(
+                            ReleaseCategory.Improvement,
+                            "ТЕМА",
+                            "Волновое переключение Тёмная ↔ Светлая без перезапуска",
+                            "Переключение светлой и тёмной темы теперь плавно перетекает от точки клика с мягким акцентным гребнем и синхронизирует все карточки превью скинов."),
+                    }),
+                new ReleaseNote(
                     version: "1.8.172",
                     date: "01.01.2027",
                     title: "Автоподключение без подтверждения для сохранённых ПК",
@@ -2314,6 +2336,28 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.173",
+                date: "01/03/2027",
+                title: "Interactive snowfall, Skins tab & wave theme transition",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Feature,
+                        "APPEARANCE",
+                        "Skins tab with 8 paired Light/Dark themes",
+                        "Added a Skins tab in Settings with 8 ready-made skins (Classic iOS, Midnight Indigo, Sakura Rose, Emerald Forest, Amber Sunset, Nordic Frost, Ruby Velvet, Titanium Mono), each with paired Light and Dark palettes switching instantaneously without restarting."),
+                    new ReleaseItem(
+                        ReleaseCategory.Feature,
+                        "MOTION",
+                        "Smooth cursor-reactive snowfall overlay",
+                        "Added a full-window snowfall overlay with frame-rate-independent cursor wake and swirl physics, backed by pre-baked frozen opacity buckets and toggled via a checkbox in Settings."),
+                    new ReleaseItem(
+                        ReleaseCategory.Improvement,
+                        "THEME",
+                        "Wave-based Dark ↔ Light switch without restart",
+                        "Switching between Light and Dark modes now flows radially from the click point with a soft accent wave crest and keeps all skin preview cards synchronized."),
+                }),
             new ReleaseNote(
                 version: "1.8.172",
                 date: "01/01/2027",

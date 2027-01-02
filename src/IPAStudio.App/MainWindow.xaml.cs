@@ -21,18 +21,42 @@ public partial class MainWindow : Window
         ToolWheel.Closed += (_, _) => ToolsWheelButton.Tag = null;
         PreviewMouseMove += MainWindow_PreviewMouseMove;
         PreviewMouseLeftButtonUp += MainWindow_PreviewMouseLeftButtonUp;
+        PreviewMouseMove += (_, e) =>
+        {
+            if (SnowOverlay is { IsSnowEnabled: true })
+                SnowOverlay.UpdateCursor(e.GetPosition(SnowOverlay));
+        };
+        MouseLeave += (_, _) => SnowOverlay?.ClearCursor();
+        ThemeManager.ThemeChanged += OnThemeChanged;
         PreviewMouseDown += (_, _) => RecordUserActivity(throttle: false);
         PreviewMouseMove += (_, _) => RecordUserActivity(throttle: true);
         PreviewMouseWheel += (_, _) => RecordUserActivity(throttle: true);
         PreviewKeyDown += (_, _) => RecordUserActivity(throttle: false);
         Activated += (_, _) => RecordUserActivity(throttle: false);
-        Unloaded += (_, _) => StopSettingsLiquidAnimation();
+        Unloaded += (_, _) =>
+        {
+            StopSettingsLiquidAnimation();
+            ThemeManager.ThemeChanged -= OnThemeChanged;
+        };
     }
 
     private static void RecordUserActivity(bool throttle)
     {
         var tracker = App.Services?.GetService(typeof(AppActivityTracker)) as AppActivityTracker;
         tracker?.RecordActivity(throttle);
+    }
+
+    private void OnThemeChanged(object? sender, EventArgs e)
+    {
+        Dispatcher.InvokeAsync(() =>
+        {
+            var p = ThemeManager.GetSkin(ThemeManager.CurrentSkinId).ForMode(ThemeManager.IsLight);
+            var muted = ThemeManager.ParseColor(p.TextMuted);
+            var accent = ThemeManager.ParseColor(p.Accent);
+            if (Shimmer1 is not null) Shimmer1.Color = muted;
+            if (Shimmer2 is not null) Shimmer2.Color = accent;
+            if (Shimmer3 is not null) Shimmer3.Color = muted;
+        });
     }
 
     /// <summary>"IPA Studio 1.1.0" — app name plus the running assembly version.</summary>

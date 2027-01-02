@@ -218,6 +218,9 @@ public sealed partial class ShellViewModel : ObservableObject, INavigator
         }
     }
 
+    /// <summary>Whether the interactive snowfall overlay is enabled across the app.</summary>
+    public bool SnowfallEnabled => _settings.Current.SnowfallEnabled;
+
     public double TaskbarProgressValue =>
         Operations.HasRunning ? Math.Clamp(Operations.OverallProgress / 100.0, 0.0, 1.0) : 0.0;
 
@@ -238,7 +241,11 @@ public sealed partial class ShellViewModel : ObservableObject, INavigator
         Operations = operations;
         WhatsNew = whatsNew;
         _settings = settings;
-        _settings.Changed += (_, _) => OnPropertyChanged(nameof(TaskbarProgressState));
+        _settings.Changed += (_, _) =>
+        {
+            OnPropertyChanged(nameof(TaskbarProgressState));
+            OnPropertyChanged(nameof(SnowfallEnabled));
+        };
 
         Operations.ReturnRequested += (_, op) => GoToOperation(op);
         Operations.MinimizeRequested += (_, op) => MinimizeOperation(op);

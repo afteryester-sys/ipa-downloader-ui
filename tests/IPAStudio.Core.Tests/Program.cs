@@ -71,6 +71,9 @@ public static class Program
 
             RemoteControlTests.RunAll();
 
+            Console.WriteLine("\n--- AppearanceSettingsTests ---");
+            AppearanceSettingsTests.RunAll();
+
             Console.WriteLine("\n[ALL C# TESTS PASSED SUCCESSFULLY]");
             return 0;
         }

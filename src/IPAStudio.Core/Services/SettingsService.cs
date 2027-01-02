@@ -75,6 +75,12 @@ public sealed class AppSettings
     /// <summary>Color theme: "dark" (default) or "light".</summary>
     public string Theme { get; set; } = "dark";
 
+    /// <summary>Visual skin identifier (e.g. "default", "midnight", "sakura", "emerald", "sunset", "nord", "crimson", "graphite").</summary>
+    public string Skin { get; set; } = "default";
+
+    /// <summary>Whether the interactive snowfall animation overlay is enabled across the application.</summary>
+    public bool SnowfallEnabled { get; set; } = true;
+
     /// <summary>ipatool major version: 2 (default, no iCloud needed) or 3.</summary>
     public int IpatoolVersion { get; set; } = 2;
 
