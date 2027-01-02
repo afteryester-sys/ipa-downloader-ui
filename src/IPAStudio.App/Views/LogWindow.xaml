@@ -4,7 +4,7 @@
         Title="{DynamicResource L.Logs.Title}"
         Width="820" Height="560" MinWidth="560" MinHeight="360"
         WindowStartupLocation="CenterOwner"
-        Background="{StaticResource Brush.Background}">
+        Background="{DynamicResource Brush.Background}">
 
     <Grid Margin="18">
         <Grid.RowDefinitions>
@@ -39,12 +39,12 @@
         </StackPanel>
 
         <!-- Log body -->
-        <Border Grid.Row="2" CornerRadius="10" Background="{StaticResource Brush.Surface}"
-                BorderBrush="{StaticResource Brush.Border}" BorderThickness="1" Padding="2">
+        <Border Grid.Row="2" CornerRadius="10" Background="{DynamicResource Brush.Surface}"
+                BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" Padding="2">
             <TextBox x:Name="LogBox" Text="{Binding Text, Mode=OneWay}"
                      IsReadOnly="True" IsReadOnlyCaretVisible="False"
                      Background="Transparent" BorderThickness="0"
-                     Foreground="{StaticResource Brush.Text}"
+                     Foreground="{DynamicResource Brush.Text}"
                      FontFamily="Consolas, Cascadia Mono, monospace" FontSize="12"
                      TextWrapping="NoWrap"
                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"

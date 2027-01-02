@@ -26,6 +26,11 @@ public partial class MainWindow : Window
             if (SnowOverlay is { IsSnowEnabled: true })
                 SnowOverlay.UpdateCursor(e.GetPosition(SnowOverlay));
         };
+        MouseMove += (_, e) =>
+        {
+            if (SnowOverlay is { IsSnowEnabled: true })
+                SnowOverlay.UpdateCursor(e.GetPosition(SnowOverlay));
+        };
         MouseLeave += (_, _) => SnowOverlay?.ClearCursor();
         ThemeManager.ThemeChanged += OnThemeChanged;
         PreviewMouseDown += (_, _) => RecordUserActivity(throttle: false);

@@ -5,7 +5,7 @@
         Title="{DynamicResource L.DeviceLogs.Title}"
         Width="900" Height="620" MinWidth="620" MinHeight="420"
         WindowStartupLocation="CenterOwner"
-        Background="{StaticResource Brush.Background}">
+        Background="{DynamicResource Brush.Background}">
 
     <Window.Resources>
         <conv:BoolToVisibilityConverter x:Key="BoolToVis" />
@@ -77,18 +77,18 @@
             </StackPanel>
 
             <TextBlock Text="{Binding HintText}" Style="{StaticResource Text.Caption}"
-                       Foreground="{StaticResource Brush.Accent}" TextWrapping="Wrap"
+                       Foreground="{DynamicResource Brush.Accent}" TextWrapping="Wrap"
                        Visibility="{Binding HintText, Converter={StaticResource NullToCollapsed}}" />
 
             <!-- Only appears once the device has actually said FairPlay failed, so it is a
                  finding rather than a guess. -->
-            <Border Background="{StaticResource Brush.DangerSoft}" CornerRadius="8" Padding="12"
+            <Border Background="{DynamicResource Brush.DangerSoft}" CornerRadius="8" Padding="12"
                     Margin="0,8,0,0"
                     Visibility="{Binding FairPlayDetected, Converter={StaticResource BoolToVis}}">
                 <StackPanel>
                     <TextBlock Text="{DynamicResource L.DeviceLogs.FairPlay.Title}"
                                Style="{StaticResource Text.Body}" FontWeight="SemiBold"
-                               Foreground="{StaticResource Brush.Danger}" TextWrapping="Wrap" />
+                               Foreground="{DynamicResource Brush.Danger}" TextWrapping="Wrap" />
                     <!-- Names the accounts involved when the device disclosed one, so the
                          advice is specific rather than "use the right Apple ID". -->
                     <TextBlock Text="{Binding FairPlayDetail}"
@@ -98,8 +98,8 @@
         </StackPanel>
 
         <!-- Log body -->
-        <Border Grid.Row="3" CornerRadius="10" Background="{StaticResource Brush.Surface}"
-                BorderBrush="{StaticResource Brush.Border}" BorderThickness="1" Padding="2">
+        <Border Grid.Row="3" CornerRadius="10" Background="{DynamicResource Brush.Surface}"
+                BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" Padding="2">
             <ListBox x:Name="LinesList" ItemsSource="{Binding Lines}"
                      Background="Transparent" BorderThickness="0"
                      ScrollViewer.HorizontalScrollBarVisibility="Auto"

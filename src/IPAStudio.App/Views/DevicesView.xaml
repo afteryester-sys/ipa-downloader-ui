@@ -166,14 +166,14 @@
 
         <!-- ===== Catalog status bar ===== -->
         <Border Grid.Row="1" Margin="0,0,0,12" Padding="14,10"
-                CornerRadius="8" Background="{StaticResource Brush.Surface}"
-                BorderBrush="{StaticResource Brush.Border}" BorderThickness="1">
+                CornerRadius="8" Background="{DynamicResource Brush.Surface}"
+                BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1">
             <Grid>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="{DynamicResource L.Devices.Catalog}"
                                Style="{StaticResource Text.Caption}" VerticalAlignment="Center" />
                     <TextBlock Text="{Binding CatalogCount}"
-                               Foreground="{StaticResource Brush.Accent}"
+                               Foreground="{DynamicResource Brush.Accent}"
                                FontWeight="SemiBold" FontSize="14"
                                VerticalAlignment="Center" Margin="8,0,4,0" />
                     <TextBlock Text="{DynamicResource L.Devices.CatalogApps}"
@@ -405,14 +405,14 @@
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                     <Grid Width="160" Height="160" Margin="0,0,0,24">
                         <Ellipse x:Name="PulseRing1" Width="120" Height="120"
-                                 Stroke="{StaticResource Brush.Accent}" StrokeThickness="1.5" Opacity="0" />
+                                 Stroke="{DynamicResource Brush.Accent}" StrokeThickness="1.5" Opacity="0" />
                         <Ellipse x:Name="PulseRing2" Width="120" Height="120"
-                                 Stroke="{StaticResource Brush.Accent}" StrokeThickness="1.5" Opacity="0" />
+                                 Stroke="{DynamicResource Brush.Accent}" StrokeThickness="1.5" Opacity="0" />
                         <Border Width="52" Height="96" CornerRadius="10"
-                                Background="{StaticResource Brush.Surface}"
-                                BorderBrush="{StaticResource Brush.Accent}" BorderThickness="2">
+                                Background="{DynamicResource Brush.Surface}"
+                                BorderBrush="{DynamicResource Brush.Accent}" BorderThickness="2">
                             <Border Width="18" Height="4" CornerRadius="2"
-                                    Background="{StaticResource Brush.Accent}"
+                                    Background="{DynamicResource Brush.Accent}"
                                     VerticalAlignment="Top" Margin="0,8,0,0" />
                         </Border>
                     </Grid>
@@ -492,7 +492,7 @@
                                                  HorizontalAlignment="Left" VerticalAlignment="Top">
                                             <Canvas Width="64" Height="88">
                                                 <Path Data="{Binding OutlineBody}"
-                                                      Stroke="{StaticResource Brush.Text}" StrokeThickness="2"
+                                                      Stroke="{DynamicResource Brush.Text}" StrokeThickness="2"
                                                       StrokeLineJoin="Round" StrokeStartLineCap="Round"
                                                       StrokeEndLineCap="Round" Opacity="0.75" />
 
@@ -501,18 +501,18 @@
                                                      competing with it. Both bind to null on edge-to-edge
                                                      models, which draws nothing. -->
                                                 <Path Data="{Binding OutlineScreen}"
-                                                      Stroke="{StaticResource Brush.Text}" StrokeThickness="1.5"
+                                                      Stroke="{DynamicResource Brush.Text}" StrokeThickness="1.5"
                                                       StrokeLineJoin="Round" Opacity="0.4" />
                                                 <Path Data="{Binding OutlineHomeButton}"
-                                                      Stroke="{StaticResource Brush.Text}" StrokeThickness="1.5"
+                                                      Stroke="{DynamicResource Brush.Text}" StrokeThickness="1.5"
                                                       Opacity="0.5" />
 
                                                 <!-- Filled, not stroked: a hollow pill this small turns to
                                                      mush, and the same goes for the camera dot. -->
                                                 <Path Data="{Binding OutlineIsland}"
-                                                      Fill="{StaticResource Brush.Text}" Opacity="0.6" />
+                                                      Fill="{DynamicResource Brush.Text}" Opacity="0.6" />
                                                 <Path Data="{Binding OutlineCamera}"
-                                                      Fill="{StaticResource Brush.Text}" Opacity="0.6" />
+                                                      Fill="{DynamicResource Brush.Text}" Opacity="0.6" />
                                             </Canvas>
                                         </Viewbox>
                                         <!-- Connection state and transport, side by side in one row so the
@@ -522,36 +522,36 @@
                                                     HorizontalAlignment="Right" VerticalAlignment="Top">
                                             <!-- Transport: which of the two is shown is driven by IsNetworkLink,
                                                  so a device unplugged while on Wi-Fi updates in place. -->
-                                            <Border Style="{StaticResource Badge}" Background="{StaticResource Brush.AccentSoft}"
+                                            <Border Style="{StaticResource Badge}" Background="{DynamicResource Brush.AccentSoft}"
                                                     Margin="0,0,6,0"
                                                     ToolTip="{DynamicResource L.Devices.Link.Wifi}"
                                                     Visibility="{Binding IsNetworkLink, Converter={StaticResource BoolToVis}}">
                                                 <StackPanel Orientation="Horizontal">
                                                     <TextBlock Text="&#xE701;" FontFamily="Segoe MDL2 Assets" FontSize="11"
-                                                               Foreground="{StaticResource Brush.Accent}"
+                                                               Foreground="{DynamicResource Brush.Accent}"
                                                                VerticalAlignment="Center" Margin="0,0,5,0" />
                                                     <TextBlock Text="{DynamicResource L.Devices.Link.Wifi}"
-                                                               Foreground="{StaticResource Brush.Accent}" FontSize="11" />
+                                                               Foreground="{DynamicResource Brush.Accent}" FontSize="11" />
                                                 </StackPanel>
                                             </Border>
-                                            <Border Style="{StaticResource Badge}" Background="{StaticResource Brush.AccentSoft}"
+                                            <Border Style="{StaticResource Badge}" Background="{DynamicResource Brush.AccentSoft}"
                                                     Margin="0,0,6,0"
                                                     ToolTip="{DynamicResource L.Devices.Link.Usb}"
                                                     Visibility="{Binding IsNetworkLink, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
                                                 <StackPanel Orientation="Horizontal">
                                                     <TextBlock Text="&#xE88E;" FontFamily="Segoe MDL2 Assets" FontSize="11"
-                                                               Foreground="{StaticResource Brush.Accent}"
+                                                               Foreground="{DynamicResource Brush.Accent}"
                                                                VerticalAlignment="Center" Margin="0,0,5,0" />
                                                     <TextBlock Text="{DynamicResource L.Devices.Link.Usb}"
-                                                               Foreground="{StaticResource Brush.Accent}" FontSize="11" />
+                                                               Foreground="{DynamicResource Brush.Accent}" FontSize="11" />
                                                 </StackPanel>
                                             </Border>
-                                            <Border Style="{StaticResource Badge}" Background="{StaticResource Brush.SuccessSoft}">
+                                            <Border Style="{StaticResource Badge}" Background="{DynamicResource Brush.SuccessSoft}">
                                                 <StackPanel Orientation="Horizontal">
-                                                    <Ellipse Width="7" Height="7" Fill="{StaticResource Brush.Success}"
+                                                    <Ellipse Width="7" Height="7" Fill="{DynamicResource Brush.Success}"
                                                              VerticalAlignment="Center" Margin="0,0,6,0" />
                                                     <TextBlock Text="{DynamicResource L.Devices.Connected}"
-                                                               Foreground="{StaticResource Brush.Success}" FontSize="11" />
+                                                               Foreground="{DynamicResource Brush.Success}" FontSize="11" />
                                                 </StackPanel>
                                             </Border>
                                         </StackPanel>

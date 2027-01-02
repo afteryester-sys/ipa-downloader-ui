@@ -2,11 +2,42 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using IPAStudio.Core.Localization;
 
 namespace IPAStudio.App.Services;
+
+/// <summary>Easing personality used for hover, press, and radial wave transitions.</summary>
+public enum SkinMotionStyle
+{
+    Smooth,
+    Fluid,
+    Snappy,
+    Bouncy,
+    Taut,
+}
+
+/// <summary>Geometric, border, glow, and motion character for a skin.</summary>
+public sealed record SkinCharacter(
+    double CardRadius,
+    double ControlRadius,
+    double InputRadius,
+    double BadgeRadius,
+    double CardBorderThickness,
+    double ControlBorderThickness,
+    double GlowOpacity,
+    double GlowBlurRadius,
+    double HoverScale,
+    double PressScale,
+    int WaveDurationMs,
+    int WaveRippleDurationMs,
+    double WaveRippleLiftPx,
+    byte WaveCrestAlphaDark,
+    byte WaveCrestAlphaLight,
+    int HoverDurationMs,
+    SkinMotionStyle MotionStyle);
 
 /// <summary>Complete color palette for a single theme mode (dark or light) of a skin.</summary>
 public sealed record SkinPalette(
@@ -32,13 +63,14 @@ public sealed record SkinPalette(
     string Shadow,
     string Scrim);
 
-/// <summary>Metadata and paired Dark/Light palettes for a selectable UI skin.</summary>
+/// <summary>Metadata, character, and paired Dark/Light palettes for a selectable UI skin.</summary>
 public sealed record SkinDefinition(
     string Id,
     string NameKey,
     string DescKey,
     SkinPalette Dark,
-    SkinPalette Light)
+    SkinPalette Light,
+    SkinCharacter Character)
 {
     public SkinPalette ForMode(bool isLight) => isLight ? Light : Dark;
 }
@@ -70,7 +102,15 @@ public static class ThemeManager
                 Success: "#248A3D", Danger: "#D70015", Warning: "#FF9500", Firmware: "#AF52DE",
                 AccentSoft: "#22007AFF", SuccessSoft: "#2234C759", SuccessOverlay: "#CC248A3D",
                 DangerSoft: "#22FF3B30", WarningSoft: "#22FF9500", FirmwareSoft: "#22AF52DE",
-                Shadow: "#000000", Scrim: "#66000000")),
+                Shadow: "#000000", Scrim: "#66000000"),
+            Character: new SkinCharacter(
+                CardRadius: 10, ControlRadius: 8, InputRadius: 8, BadgeRadius: 6,
+                CardBorderThickness: 1.0, ControlBorderThickness: 1.0,
+                GlowOpacity: 0.0, GlowBlurRadius: 0,
+                HoverScale: 1.01, PressScale: 0.95,
+                WaveDurationMs: 420, WaveRippleDurationMs: 220, WaveRippleLiftPx: 2.5,
+                WaveCrestAlphaDark: 75, WaveCrestAlphaLight: 55,
+                HoverDurationMs: 120, MotionStyle: SkinMotionStyle.Smooth)),
 
         new SkinDefinition(
             Id: "midnight",
@@ -91,7 +131,15 @@ public static class ThemeManager
                 Success: "#059669", Danger: "#E11D48", Warning: "#D97706", Firmware: "#9333EA",
                 AccentSoft: "#205B46F6", SuccessSoft: "#20059669", SuccessOverlay: "#CC059669",
                 DangerSoft: "#20E11D48", WarningSoft: "#20D97706", FirmwareSoft: "#229333EA",
-                Shadow: "#1A1F36", Scrim: "#660E1224")),
+                Shadow: "#1A1F36", Scrim: "#660E1224"),
+            Character: new SkinCharacter(
+                CardRadius: 14, ControlRadius: 10, InputRadius: 10, BadgeRadius: 8,
+                CardBorderThickness: 1.2, ControlBorderThickness: 1.2,
+                GlowOpacity: 0.38, GlowBlurRadius: 14,
+                HoverScale: 1.02, PressScale: 0.95,
+                WaveDurationMs: 520, WaveRippleDurationMs: 280, WaveRippleLiftPx: 3.5,
+                WaveCrestAlphaDark: 95, WaveCrestAlphaLight: 65,
+                HoverDurationMs: 160, MotionStyle: SkinMotionStyle.Fluid)),
 
         new SkinDefinition(
             Id: "sakura",
@@ -112,7 +160,15 @@ public static class ThemeManager
                 Success: "#15803D", Danger: "#DC2626", Warning: "#D97706", Firmware: "#C026D3",
                 AccentSoft: "#1FDB3E78", SuccessSoft: "#2015803D", SuccessOverlay: "#CC15803D",
                 DangerSoft: "#20DC2626", WarningSoft: "#20D97706", FirmwareSoft: "#20C026D3",
-                Shadow: "#2B1823", Scrim: "#601E0D17")),
+                Shadow: "#2B1823", Scrim: "#601E0D17"),
+            Character: new SkinCharacter(
+                CardRadius: 18, ControlRadius: 16, InputRadius: 14, BadgeRadius: 11,
+                CardBorderThickness: 1.0, ControlBorderThickness: 1.0,
+                GlowOpacity: 0.28, GlowBlurRadius: 12,
+                HoverScale: 1.025, PressScale: 0.94,
+                WaveDurationMs: 560, WaveRippleDurationMs: 300, WaveRippleLiftPx: 4.0,
+                WaveCrestAlphaDark: 90, WaveCrestAlphaLight: 60,
+                HoverDurationMs: 190, MotionStyle: SkinMotionStyle.Bouncy)),
 
         new SkinDefinition(
             Id: "emerald",
@@ -133,7 +189,15 @@ public static class ThemeManager
                 Success: "#15803D", Danger: "#DC2626", Warning: "#D97706", Firmware: "#0284C7",
                 AccentSoft: "#20059669", SuccessSoft: "#2015803D", SuccessOverlay: "#CC059669",
                 DangerSoft: "#20DC2626", WarningSoft: "#20D97706", FirmwareSoft: "#200284C7",
-                Shadow: "#11241E", Scrim: "#60091A15")),
+                Shadow: "#11241E", Scrim: "#60091A15"),
+            Character: new SkinCharacter(
+                CardRadius: 12, ControlRadius: 12, InputRadius: 10, BadgeRadius: 9,
+                CardBorderThickness: 1.25, ControlBorderThickness: 1.25,
+                GlowOpacity: 0.24, GlowBlurRadius: 10,
+                HoverScale: 1.015, PressScale: 0.96,
+                WaveDurationMs: 440, WaveRippleDurationMs: 240, WaveRippleLiftPx: 2.8,
+                WaveCrestAlphaDark: 80, WaveCrestAlphaLight: 58,
+                HoverDurationMs: 130, MotionStyle: SkinMotionStyle.Smooth)),
 
         new SkinDefinition(
             Id: "sunset",
@@ -154,7 +218,15 @@ public static class ThemeManager
                 Success: "#15803D", Danger: "#DC2626", Warning: "#B45309", Firmware: "#DB2777",
                 AccentSoft: "#20E0631B", SuccessSoft: "#2015803D", SuccessOverlay: "#CC15803D",
                 DangerSoft: "#20DC2626", WarningSoft: "#20B45309", FirmwareSoft: "#20DB2777",
-                Shadow: "#2B1B11", Scrim: "#601C0E05")),
+                Shadow: "#2B1B11", Scrim: "#601C0E05"),
+            Character: new SkinCharacter(
+                CardRadius: 16, ControlRadius: 14, InputRadius: 12, BadgeRadius: 10,
+                CardBorderThickness: 1.5, ControlBorderThickness: 1.5,
+                GlowOpacity: 0.32, GlowBlurRadius: 14,
+                HoverScale: 1.022, PressScale: 0.94,
+                WaveDurationMs: 500, WaveRippleDurationMs: 270, WaveRippleLiftPx: 3.5,
+                WaveCrestAlphaDark: 95, WaveCrestAlphaLight: 65,
+                HoverDurationMs: 165, MotionStyle: SkinMotionStyle.Bouncy)),
 
         new SkinDefinition(
             Id: "nord",
@@ -175,7 +247,15 @@ public static class ThemeManager
                 Success: "#4D7C46", Danger: "#C04855", Warning: "#B7791F", Firmware: "#8E5B88",
                 AccentSoft: "#202A839E", SuccessSoft: "#204D7C46", SuccessOverlay: "#CC4D7C46",
                 DangerSoft: "#20C04855", WarningSoft: "#20B7791F", FirmwareSoft: "#208E5B88",
-                Shadow: "#2E3440", Scrim: "#601E242E")),
+                Shadow: "#2E3440", Scrim: "#601E242E"),
+            Character: new SkinCharacter(
+                CardRadius: 6, ControlRadius: 4, InputRadius: 4, BadgeRadius: 3,
+                CardBorderThickness: 1.2, ControlBorderThickness: 1.2,
+                GlowOpacity: 0.0, GlowBlurRadius: 0,
+                HoverScale: 1.008, PressScale: 0.97,
+                WaveDurationMs: 380, WaveRippleDurationMs: 190, WaveRippleLiftPx: 1.8,
+                WaveCrestAlphaDark: 60, WaveCrestAlphaLight: 45,
+                HoverDurationMs: 110, MotionStyle: SkinMotionStyle.Taut)),
 
         new SkinDefinition(
             Id: "crimson",
@@ -196,7 +276,15 @@ public static class ThemeManager
                 Success: "#15803D", Danger: "#B91C1C", Warning: "#D97706", Firmware: "#9333EA",
                 AccentSoft: "#1FD11A42", SuccessSoft: "#2015803D", SuccessOverlay: "#CC15803D",
                 DangerSoft: "#20B91C1C", WarningSoft: "#20D97706", FirmwareSoft: "#209333EA",
-                Shadow: "#281519", Scrim: "#601E0A0E")),
+                Shadow: "#281519", Scrim: "#601E0A0E"),
+            Character: new SkinCharacter(
+                CardRadius: 4, ControlRadius: 2, InputRadius: 2, BadgeRadius: 2,
+                CardBorderThickness: 1.5, ControlBorderThickness: 1.5,
+                GlowOpacity: 0.42, GlowBlurRadius: 16,
+                HoverScale: 1.025, PressScale: 0.95,
+                WaveDurationMs: 320, WaveRippleDurationMs: 170, WaveRippleLiftPx: 3.0,
+                WaveCrestAlphaDark: 105, WaveCrestAlphaLight: 72,
+                HoverDurationMs: 85, MotionStyle: SkinMotionStyle.Snappy)),
 
         new SkinDefinition(
             Id: "graphite",
@@ -217,7 +305,15 @@ public static class ThemeManager
                 Success: "#15803D", Danger: "#DC2626", Warning: "#CA8A04", Firmware: "#7C3AED",
                 AccentSoft: "#1F3F4756", SuccessSoft: "#2015803D", SuccessOverlay: "#CC15803D",
                 DangerSoft: "#20DC2626", WarningSoft: "#20CA8A04", FirmwareSoft: "#207C3AED",
-                Shadow: "#18181B", Scrim: "#60000000")),
+                Shadow: "#18181B", Scrim: "#60000000"),
+            Character: new SkinCharacter(
+                CardRadius: 2, ControlRadius: 2, InputRadius: 2, BadgeRadius: 1,
+                CardBorderThickness: 1.5, ControlBorderThickness: 1.5,
+                GlowOpacity: 0.0, GlowBlurRadius: 0,
+                HoverScale: 1.005, PressScale: 0.98,
+                WaveDurationMs: 290, WaveRippleDurationMs: 140, WaveRippleLiftPx: 1.2,
+                WaveCrestAlphaDark: 55, WaveCrestAlphaLight: 40,
+                HoverDurationMs: 80, MotionStyle: SkinMotionStyle.Taut)),
     };
 
     private static ResourceDictionary? _paletteDict;
@@ -230,6 +326,21 @@ public static class ThemeManager
     public static string CurrentTheme { get; private set; } = "dark";
     public static string CurrentSkinId { get; private set; } = "default";
     public static bool IsLight => string.Equals(CurrentTheme, "light", StringComparison.OrdinalIgnoreCase);
+    public static SkinCharacter CurrentCharacter => GetSkin(CurrentSkinId).Character;
+
+    public static IEasingFunction CreateEasing(SkinMotionStyle style)
+    {
+        EasingFunctionBase ease = style switch
+        {
+            SkinMotionStyle.Fluid => new SineEase { EasingMode = EasingMode.EaseInOut },
+            SkinMotionStyle.Snappy => new ExponentialEase { EasingMode = EasingMode.EaseOut, Exponent = 5.0 },
+            SkinMotionStyle.Bouncy => new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.32 },
+            SkinMotionStyle.Taut => new QuinticEase { EasingMode = EasingMode.EaseOut },
+            _ => new CubicEase { EasingMode = EasingMode.EaseOut },
+        };
+        ease.Freeze();
+        return ease;
+    }
 
     /// <summary>Raised whenever theme (dark/light) or skin changes live.</summary>
     public static event EventHandler? ThemeChanged;
@@ -255,11 +366,13 @@ public static class ThemeManager
         CurrentTheme = NormalizeTheme(theme);
         CurrentSkinId = NormalizeSkin(skinId);
 
-        var palette = GetSkin(CurrentSkinId).ForMode(IsLight);
+        var skin = GetSkin(CurrentSkinId);
+        var palette = skin.ForMode(IsLight);
         _paletteDict = new ResourceDictionary();
         _brushes.Clear();
 
         ApplyPaletteToDictionary(palette, _paletteDict, createNewBrushes: true);
+        ApplyCharacterToDictionary(skin.Character, palette, IsLight, _paletteDict);
 
         var styles = new ResourceDictionary
         {
@@ -343,8 +456,9 @@ public static class ThemeManager
             _activeWaveHost = rootGrid;
             _activeWaveOverlay = snapshotOverlay;
 
-            var duration = TimeSpan.FromMilliseconds(680);
-            var ease = new CubicEase { EasingMode = EasingMode.EaseInOut };
+            var character = GetSkin(nextSkin).Character;
+            var duration = TimeSpan.FromMilliseconds(character.WaveDurationMs);
+            var ease = CreateEasing(character.MotionStyle);
 
             var innerAnim = new DoubleAnimation(-0.18, 1.05, duration) { EasingFunction = ease };
             var outerAnim = new DoubleAnimation(-0.02, 1.24, duration) { EasingFunction = ease };
@@ -362,8 +476,9 @@ public static class ThemeManager
                 RadiusX = maxRadius,
                 RadiusY = maxRadius,
             };
+            var crestAlpha = IsLight ? character.WaveCrestAlphaLight : character.WaveCrestAlphaDark;
             var crestOuter = new GradientStop(Color.FromArgb(0, accentColor.R, accentColor.G, accentColor.B), -0.08);
-            var crestPeak = new GradientStop(Color.FromArgb(IsLight ? (byte)55 : (byte)75, accentColor.R, accentColor.G, accentColor.B), -0.04);
+            var crestPeak = new GradientStop(Color.FromArgb(crestAlpha, accentColor.R, accentColor.G, accentColor.B), -0.04);
             var crestInner = new GradientStop(Color.FromArgb(0, accentColor.R, accentColor.G, accentColor.B), 0.0);
             crestBrush.GradientStops.Add(crestOuter);
             crestBrush.GradientStops.Add(crestPeak);
@@ -403,8 +518,10 @@ public static class ThemeManager
 
         if (_paletteDict is not null)
         {
-            var palette = GetSkin(CurrentSkinId).ForMode(IsLight);
+            var skin = GetSkin(CurrentSkinId);
+            var palette = skin.ForMode(IsLight);
             ApplyPaletteToDictionary(palette, _paletteDict, createNewBrushes: false);
+            ApplyCharacterToDictionary(skin.Character, palette, IsLight, _paletteDict);
         }
 
         // Update MainWindow background directly in case anything cached a reference.
@@ -482,13 +599,18 @@ public static class ThemeManager
         CollectWaveTargets(rootGrid, rootGrid, origin, w, h, targets, depth: 0);
 
         // Cap count so very large lists (e.g. hundreds of photos) stay silky at 60-144 FPS.
-        if (targets.Count > 36)
+        if (targets.Count > 24)
         {
             targets = targets
                 .OrderBy(t => t.Distance)
-                .Take(36)
+                .Take(24)
                 .ToList();
         }
+
+        var character = CurrentCharacter;
+        var rippleMs = Math.Max(100, character.WaveRippleDurationMs);
+        var peakMs = Math.Max(45, (int)(rippleMs * 0.4));
+        var settleEase = CreateEasing(character.MotionStyle);
 
         foreach (var (el, dist) in targets)
         {
@@ -506,17 +628,17 @@ public static class ThemeManager
             }
 
             var normDist = Math.Clamp(dist / Math.Max(1.0, maxRadius), 0.0, 1.0);
-            var delayMs = normDist * 380.0;
+            var delayMs = normDist * Math.Min(180.0, character.WaveDurationMs * 0.36);
 
             var yAnim = new DoubleAnimationUsingKeyFrames
             {
                 BeginTime = TimeSpan.FromMilliseconds(delayMs),
             };
             yAnim.KeyFrames.Add(new EasingDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.Zero)));
-            yAnim.KeyFrames.Add(new EasingDoubleKeyFrame(-3.5, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(130)),
+            yAnim.KeyFrames.Add(new EasingDoubleKeyFrame(-character.WaveRippleLiftPx, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(peakMs)),
                 new SineEase { EasingMode = EasingMode.EaseOut }));
-            yAnim.KeyFrames.Add(new EasingDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(320)),
-                new CubicEase { EasingMode = EasingMode.EaseOut }));
+            yAnim.KeyFrames.Add(new EasingDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(rippleMs)),
+                settleEase));
 
             translate.BeginAnimation(TranslateTransform.YProperty, yAnim);
         }
@@ -612,6 +734,36 @@ public static class ThemeManager
         SetBrush(dict, "Brush.Scrim", p.Scrim, createNewBrushes);
     }
 
+    private static void ApplyCharacterToDictionary(SkinCharacter c, SkinPalette p, bool isLight, ResourceDictionary dict)
+    {
+        dict["Radius.Card"] = new CornerRadius(c.CardRadius);
+        dict["Radius.Control"] = new CornerRadius(c.ControlRadius);
+        dict["Radius.Input"] = new CornerRadius(c.InputRadius);
+        dict["Radius.Badge"] = new CornerRadius(c.BadgeRadius);
+        dict["Border.CardThickness"] = new Thickness(c.CardBorderThickness);
+        dict["Border.ControlThickness"] = new Thickness(c.ControlBorderThickness);
+        dict["Glow.Accent.Opacity"] = c.GlowOpacity;
+        dict["Glow.Accent.BlurRadius"] = c.GlowBlurRadius;
+        dict["Skin.HoverScale"] = c.HoverScale;
+        dict["Skin.PressScale"] = c.PressScale;
+        dict["Skin.HoverDuration"] = new Duration(TimeSpan.FromMilliseconds(c.HoverDurationMs));
+        dict["Skin.ButtonGlowEffect"] = CreateGlowEffect(p.Accent, c.GlowBlurRadius, isLight ? c.GlowOpacity * 0.72 : c.GlowOpacity);
+    }
+
+    public static Effect? CreateGlowEffect(string accentHex, double blurRadius, double opacity)
+    {
+        if (opacity <= 0.001 || blurRadius <= 0.001) return null;
+        var effect = new DropShadowEffect
+        {
+            Color = ParseColor(accentHex),
+            BlurRadius = blurRadius,
+            ShadowDepth = 0,
+            Opacity = Math.Clamp(opacity, 0.0, 1.0),
+        };
+        effect.Freeze();
+        return effect;
+    }
+
     private static void SetColor(ResourceDictionary dict, string key, string hex)
     {
         dict[key] = ParseColor(hex);
@@ -669,11 +821,13 @@ public sealed class SkinCardItem : CommunityToolkit.Mvvm.ComponentModel.Observab
                 OnPropertyChanged(nameof(AccentSoftBrush));
                 OnPropertyChanged(nameof(SuccessBrush));
                 OnPropertyChanged(nameof(FirmwareBrush));
+                OnPropertyChanged(nameof(ButtonGlowEffect));
             }
         }
     }
 
     private SkinPalette P => Definition.ForMode(PreviewLight);
+    private SkinCharacter C => Definition.Character;
 
     public Brush BgBrush => MakeBrush(P.Background);
     public Brush SurfaceBrush => MakeBrush(P.Surface);
@@ -685,6 +839,17 @@ public sealed class SkinCardItem : CommunityToolkit.Mvvm.ComponentModel.Observab
     public Brush AccentSoftBrush => MakeBrush(P.AccentSoft);
     public Brush SuccessBrush => MakeBrush(P.Success);
     public Brush FirmwareBrush => MakeBrush(P.Firmware);
+
+    public CornerRadius CardCornerRadius => new(Math.Clamp(C.CardRadius * 0.85, 2, 16));
+    public CornerRadius PreviewCornerRadius => new(Math.Clamp(C.CardRadius * 0.65, 2, 12));
+    public CornerRadius InnerCardCornerRadius => new(Math.Clamp(C.CardRadius * 0.48, 1.5, 9));
+    public CornerRadius ButtonCornerRadius => new(Math.Clamp(C.ControlRadius * 0.56, 1.5, 8));
+    public CornerRadius InputCornerRadius => new(Math.Clamp(C.InputRadius * 0.45, 1.5, 5.5));
+    public Thickness PreviewBorderThickness => new(C.CardBorderThickness);
+    public Effect? ButtonGlowEffect => ThemeManager.CreateGlowEffect(
+        P.Accent,
+        C.GlowBlurRadius * 0.72,
+        PreviewLight ? C.GlowOpacity * 0.72 : C.GlowOpacity);
 
     public SkinCardItem(SkinDefinition definition, bool isSelected, bool previewLight)
     {

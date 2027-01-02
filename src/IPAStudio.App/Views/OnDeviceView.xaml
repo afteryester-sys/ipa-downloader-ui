@@ -50,7 +50,7 @@
                             <Border x:Name="Fill" CornerRadius="12" Background="Transparent" />
 
                             <Border x:Name="Ring" CornerRadius="12" Opacity="0"
-                                    BorderBrush="{StaticResource Brush.Accent}"
+                                    BorderBrush="{DynamicResource Brush.Accent}"
                                     BorderThickness="0" />
 
                             <ContentPresenter Margin="{TemplateBinding Padding}" />
@@ -59,7 +59,7 @@
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Fill" Property="Background"
-                                        Value="{StaticResource Brush.SurfaceHover}" />
+                                        Value="{DynamicResource Brush.SurfaceHover}" />
                             </Trigger>
 
                             <!-- Keyboard focus has to be visible on its own: without this a
@@ -71,7 +71,7 @@
 
                             <DataTrigger Binding="{Binding IsSelected}" Value="True">
                                 <Setter TargetName="Fill" Property="Background"
-                                        Value="{StaticResource Brush.AccentSoft}" />
+                                        Value="{DynamicResource Brush.AccentSoft}" />
                                 <!-- The on state lives in these two setters; the storyboards only
                                      animate into and out of it and run with FillBehavior="Stop", so a
                                      finished animation never outranks the trigger and cannot leave a
@@ -156,7 +156,7 @@
             <Setter Property="Width" Value="20" />
             <Setter Property="Height" Value="20" />
             <Setter Property="CornerRadius" Value="10" />
-            <Setter Property="Background" Value="{StaticResource Brush.Accent}" />
+            <Setter Property="Background" Value="{DynamicResource Brush.Accent}" />
             <Setter Property="Opacity" Value="0" />
             <Setter Property="RenderTransformOrigin" Value="0.5,0.5" />
             <!-- The scale lives on each badge (see the usages), not in a setter here.
@@ -386,7 +386,7 @@
                     <TextBox x:Name="SearchBox" Style="{StaticResource Input.TextBox}" Padding="14,10"
                              Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
                     <TextBlock Text="{DynamicResource L.Picker.SearchPlaceholder}" IsHitTestVisible="False"
-                               Foreground="{StaticResource Brush.TextMuted}" FontSize="14"
+                               Foreground="{DynamicResource Brush.TextMuted}" FontSize="14"
                                Margin="16,0,0,0" VerticalAlignment="Center">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">
@@ -475,8 +475,8 @@
                     <Popup IsOpen="{Binding IsTransferMenuOpen}" PlacementTarget="{Binding ElementName=TransferToggle}"
                            Placement="Bottom" StaysOpen="False" AllowsTransparency="True"
                            HorizontalOffset="0" VerticalOffset="6">
-                        <Border Background="{StaticResource Brush.Surface}"
-                                BorderBrush="{StaticResource Brush.Border}" BorderThickness="1"
+                        <Border Background="{DynamicResource Brush.Surface}"
+                                BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1"
                                 CornerRadius="10" Padding="8" MinWidth="260" MaxWidth="360">
                             <StackPanel>
                                 <TextBlock Text="{DynamicResource L.OnDevice.TransferPickTarget}"
@@ -578,7 +578,7 @@
 
                 <!-- Failure: never shown as an empty device -->
                 <TextBlock Text="{Binding ErrorText}" Style="{StaticResource Text.Body}"
-                           Foreground="{StaticResource Brush.Danger}" TextWrapping="Wrap"
+                           Foreground="{DynamicResource Brush.Danger}" TextWrapping="Wrap"
                            VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="420"
                            TextAlignment="Center"
                            Visibility="{Binding ErrorText, Converter={StaticResource NullToCollapsed}}" />
@@ -623,7 +623,7 @@
                                         <TextBlock Text="&#xE73E;" FontFamily="Segoe MDL2 Assets"
                                                    FontSize="10" HorizontalAlignment="Center"
                                                    VerticalAlignment="Center"
-                                                   Foreground="{StaticResource Brush.Surface}" />
+                                                   Foreground="{DynamicResource Brush.Surface}" />
                                     </Border>
 
                                     <!-- The box appears only where a download is actually
@@ -656,12 +656,12 @@
                                      the apps it has none for. Clipped to a rounded square so
                                      it reads the way it does on the phone. -->
                                 <Border Grid.Column="1" Width="40" Height="40" CornerRadius="9"
-                                        Background="{StaticResource Brush.SurfaceHover}" Margin="0,0,14,0">
+                                        Background="{DynamicResource Brush.SurfaceHover}" Margin="0,0,14,0">
                                     <Grid>
                                         <TextBlock Text="{Binding Name, Converter={StaticResource Initial}}"
                                                    HorizontalAlignment="Center" VerticalAlignment="Center"
                                                    FontSize="16" FontWeight="SemiBold"
-                                                   Foreground="{StaticResource Brush.TextMuted}" />
+                                                   Foreground="{DynamicResource Brush.TextMuted}" />
                                         <Border CornerRadius="9" Visibility="{Binding Icon, Converter={StaticResource NullToCollapsed}}">
                                             <Border.Background>
                                                 <ImageBrush ImageSource="{Binding Icon}" Stretch="UniformToFill" />
@@ -678,19 +678,19 @@
 
                                     <!-- Why the button is missing, in place of it -->
                                     <TextBlock Text="{Binding BlockedReason}" Style="{StaticResource Text.Caption}"
-                                               Foreground="{StaticResource Brush.TextMuted}" TextWrapping="Wrap"
+                                               Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap"
                                                Margin="0,4,0,0"
                                                Visibility="{Binding BlockedReason, Converter={StaticResource NullToCollapsed}}" />
 
                                     <!-- The device withheld the purchase account: say so rather than imply a match -->
                                     <TextBlock Text="{DynamicResource L.OnDevice.AccountUnverified}"
                                                Style="{StaticResource Text.Caption}"
-                                               Foreground="{StaticResource Brush.TextMuted}" TextWrapping="Wrap"
+                                               Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap"
                                                Margin="0,4,0,0"
                                                Visibility="{Binding IsAccountUnverified, Converter={StaticResource BoolToVis}}" />
 
                                     <TextBlock Text="{Binding ErrorText}" Style="{StaticResource Text.Caption}"
-                                               Foreground="{StaticResource Brush.Danger}" TextWrapping="Wrap"
+                                               Foreground="{DynamicResource Brush.Danger}" TextWrapping="Wrap"
                                                Margin="0,4,0,0"
                                                Visibility="{Binding ErrorText, Converter={StaticResource NullToCollapsed}}" />
 
@@ -826,12 +826,12 @@
                                             RelativeSource={RelativeSource AncestorType=UserControl}}"
                                             CornerRadius="{Binding DataContext.TileIconRadius,
                                             RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                            Background="{StaticResource Brush.SurfaceHover}">
+                                            Background="{DynamicResource Brush.SurfaceHover}">
                                         <Grid>
                                             <TextBlock Text="{Binding Name, Converter={StaticResource Initial}}"
                                                        HorizontalAlignment="Center" VerticalAlignment="Center"
                                                        FontSize="24" FontWeight="SemiBold"
-                                                       Foreground="{StaticResource Brush.TextMuted}" />
+                                                       Foreground="{DynamicResource Brush.TextMuted}" />
                                             <Border CornerRadius="{Binding DataContext.TileIconRadius,
                                                     RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                     Visibility="{Binding Icon, Converter={StaticResource NullToCollapsed}}">
@@ -858,7 +858,7 @@
                                         <TextBlock Text="&#xE73E;" FontFamily="Segoe MDL2 Assets"
                                                    FontSize="10" HorizontalAlignment="Center"
                                                    VerticalAlignment="Center"
-                                                   Foreground="{StaticResource Brush.Surface}" />
+                                                   Foreground="{DynamicResource Brush.Surface}" />
                                     </Border>
 
                                     <!-- Over the icon's corner rather than beside it: the row
@@ -866,7 +866,7 @@
                                          width. Backed so it stays visible on light artwork. -->
                                     <Border CornerRadius="6" Padding="2" Margin="0,-2,-4,0"
                                             HorizontalAlignment="Right" VerticalAlignment="Top"
-                                            Background="{StaticResource Brush.Surface}">
+                                            Background="{DynamicResource Brush.Surface}">
                                         <Border.Style>
                                             <Style TargetType="Border">
                                                 <Setter Property="Visibility" Value="Collapsed" />
@@ -906,7 +906,7 @@
                                            Visibility="{Binding StatusText, Converter={StaticResource NullToCollapsed}}" />
 
                                 <TextBlock Text="{Binding ErrorText}" Style="{StaticResource Text.Caption}"
-                                           Foreground="{StaticResource Brush.Danger}" TextAlignment="Center"
+                                           Foreground="{DynamicResource Brush.Danger}" TextAlignment="Center"
                                            TextTrimming="CharacterEllipsis" Margin="0,2,0,0"
                                            Visibility="{Binding ErrorText, Converter={StaticResource NullToCollapsed}}" />
 
@@ -1219,7 +1219,7 @@
                         <TextBox x:Name="CloudSearchBox" Style="{StaticResource Input.TextBox}" Padding="14,10"
                                  Text="{Binding CloudSearchText, UpdateSourceTrigger=PropertyChanged}" />
                         <TextBlock Text="{DynamicResource L.Picker.SearchPlaceholder}" IsHitTestVisible="False"
-                                   Foreground="{StaticResource Brush.TextMuted}" FontSize="14"
+                                   Foreground="{DynamicResource Brush.TextMuted}" FontSize="14"
                                    Margin="16,0,0,0" VerticalAlignment="Center">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
@@ -1379,7 +1379,7 @@
                     <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="420"
                                 Visibility="{Binding CloudErrorText, Converter={StaticResource NullToCollapsed}}">
                         <TextBlock Text="{Binding CloudErrorText}" Style="{StaticResource Text.Body}"
-                                   Foreground="{StaticResource Brush.Danger}" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource Brush.Danger}" TextWrapping="Wrap"
                                    TextAlignment="Center" Margin="0,0,0,12" />
                         <Button Content="{DynamicResource L.Retry}" Style="{StaticResource Button.Secondary}"
                                 HorizontalAlignment="Center" Command="{Binding ScanCloudAppsCommand}" />
@@ -1421,7 +1421,7 @@
                                             </Border>
                                             <ControlTemplate.Triggers>
                                                 <Trigger Property="IsMouseOver" Value="True">
-                                                    <Setter TargetName="Bd" Property="Background" Value="{StaticResource Brush.SurfaceHover}" />
+                                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Brush.SurfaceHover}" />
                                                 </Trigger>
                                             </ControlTemplate.Triggers>
                                         </ControlTemplate>
@@ -1447,13 +1447,13 @@
                                     <!-- App icon + subtle cloud indicator badge -->
                                     <Grid Grid.Column="1" Width="42" Height="42" Margin="0,0,14,0" VerticalAlignment="Center">
                                         <Border Width="40" Height="40" CornerRadius="9"
-                                                Background="{StaticResource Brush.SurfaceHover}"
+                                                Background="{DynamicResource Brush.SurfaceHover}"
                                                 HorizontalAlignment="Left" VerticalAlignment="Center">
                                             <Grid>
                                                 <TextBlock Text="{Binding Name, Converter={StaticResource Initial}}"
                                                            HorizontalAlignment="Center" VerticalAlignment="Center"
                                                            FontSize="16" FontWeight="SemiBold"
-                                                           Foreground="{StaticResource Brush.TextMuted}" />
+                                                           Foreground="{DynamicResource Brush.TextMuted}" />
                                                 <Border CornerRadius="9" Visibility="{Binding Icon, Converter={StaticResource NullToCollapsed}}">
                                                     <Border.Background>
                                                         <ImageBrush ImageSource="{Binding Icon}" Stretch="UniformToFill" />

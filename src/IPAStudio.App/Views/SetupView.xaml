@@ -13,23 +13,23 @@
             <Setter Property="FontSize" Value="20" />
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="Text" Value="&#xE895;" />
-            <Setter Property="Foreground" Value="{StaticResource Brush.TextMuted}" />
+            <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
             <Style.Triggers>
                 <Trigger Property="Tag" Value="{x:Static core:DependencyState.Ok}">
                     <Setter Property="Text" Value="&#xE73E;" />
-                    <Setter Property="Foreground" Value="{StaticResource Brush.Success}" />
+                    <Setter Property="Foreground" Value="{DynamicResource Brush.Success}" />
                 </Trigger>
                 <Trigger Property="Tag" Value="{x:Static core:DependencyState.Missing}">
                     <Setter Property="Text" Value="&#xE711;" />
-                    <Setter Property="Foreground" Value="{StaticResource Brush.Danger}" />
+                    <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
                 </Trigger>
                 <Trigger Property="Tag" Value="{x:Static core:DependencyState.Failed}">
                     <Setter Property="Text" Value="&#xE783;" />
-                    <Setter Property="Foreground" Value="{StaticResource Brush.Danger}" />
+                    <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
                 </Trigger>
                 <Trigger Property="Tag" Value="{x:Static core:DependencyState.Installing}">
                     <Setter Property="Text" Value="&#xE896;" />
-                    <Setter Property="Foreground" Value="{StaticResource Brush.Accent}" />
+                    <Setter Property="Foreground" Value="{DynamicResource Brush.Accent}" />
                     <Trigger.EnterActions>
                         <BeginStoryboard Name="PulseInstalling">
                             <Storyboard RepeatBehavior="Forever">
@@ -44,7 +44,7 @@
                 </Trigger>
                 <Trigger Property="Tag" Value="{x:Static core:DependencyState.Checking}">
                     <Setter Property="Text" Value="&#xE895;" />
-                    <Setter Property="Foreground" Value="{StaticResource Brush.Accent}" />
+                    <Setter Property="Foreground" Value="{DynamicResource Brush.Accent}" />
                     <Trigger.EnterActions>
                         <BeginStoryboard Name="PulseChecking">
                             <Storyboard RepeatBehavior="Forever">
@@ -69,10 +69,10 @@
 
                     <!-- Logo -->
                     <Border Width="68" Height="68" CornerRadius="18"
-                            Background="{StaticResource Brush.AccentSoft}"
+                            Background="{DynamicResource Brush.AccentSoft}"
                             HorizontalAlignment="Center" Margin="0,0,0,18">
                         <TextBlock Text="&#xE90F;" FontFamily="Segoe MDL2 Assets" FontSize="32"
-                                   Foreground="{StaticResource Brush.Accent}"
+                                   Foreground="{DynamicResource Brush.Accent}"
                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
 
@@ -86,18 +86,18 @@
                             BorderThickness="1">
                         <Border.Style>
                             <Style TargetType="Border">
-                                <Setter Property="Background" Value="{StaticResource Brush.Surface}" />
-                                <Setter Property="BorderBrush" Value="{StaticResource Brush.Border}" />
+                                <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding DriversState}"
                                                  Value="{x:Static core:DependencyState.Missing}">
-                                        <Setter Property="BorderBrush" Value="{StaticResource Brush.Danger}" />
-                                        <Setter Property="Background" Value="{StaticResource Brush.DangerSoft}" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
+                                        <Setter Property="Background" Value="{DynamicResource Brush.DangerSoft}" />
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding DriversState}"
                                                  Value="{x:Static core:DependencyState.Failed}">
-                                        <Setter Property="BorderBrush" Value="{StaticResource Brush.Danger}" />
-                                        <Setter Property="Background" Value="{StaticResource Brush.DangerSoft}" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
+                                        <Setter Property="Background" Value="{DynamicResource Brush.DangerSoft}" />
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
@@ -136,12 +136,12 @@
 
                             <!-- Installed but classic service is stopped -->
                             <Border Margin="34,12,0,0" Padding="14,10" CornerRadius="8"
-                                    Background="{StaticResource Brush.WarningSoft}"
-                                    BorderBrush="{StaticResource Brush.Warning}" BorderThickness="1"
+                                    Background="{DynamicResource Brush.WarningSoft}"
+                                    BorderBrush="{DynamicResource Brush.Warning}" BorderThickness="1"
                                     Visibility="{Binding IsAppleServiceStopped, Converter={StaticResource BoolToVis}}">
                                 <StackPanel>
                                     <TextBlock Text="{DynamicResource L.Setup.DriversServiceStoppedTitle}"
-                                               FontWeight="SemiBold" Foreground="{StaticResource Brush.Warning}"
+                                               FontWeight="SemiBold" Foreground="{DynamicResource Brush.Warning}"
                                                FontSize="13" Margin="0,0,0,4" />
                                     <TextBlock Text="{DynamicResource L.Setup.DriversServiceStoppedHint}"
                                                Style="{StaticResource Text.Caption}" TextWrapping="Wrap" Margin="0,0,0,10" />
@@ -154,12 +154,12 @@
 
                             <!-- Store iTunes / Apple Devices installed, background process inactive -->
                             <Border Margin="34,12,0,0" Padding="14,10" CornerRadius="8"
-                                    Background="{StaticResource Brush.WarningSoft}"
-                                    BorderBrush="{StaticResource Brush.Warning}" BorderThickness="1"
+                                    Background="{DynamicResource Brush.WarningSoft}"
+                                    BorderBrush="{DynamicResource Brush.Warning}" BorderThickness="1"
                                     Visibility="{Binding IsStoreInactive, Converter={StaticResource BoolToVis}}">
                                 <StackPanel>
                                     <TextBlock Text="{DynamicResource L.Setup.StoreInactiveTitle}"
-                                               FontWeight="SemiBold" Foreground="{StaticResource Brush.Warning}"
+                                               FontWeight="SemiBold" Foreground="{DynamicResource Brush.Warning}"
                                                FontSize="13" Margin="0,0,0,4" />
                                     <TextBlock Text="{DynamicResource L.Setup.StoreInactiveHint}"
                                                Style="{StaticResource Text.Caption}" TextWrapping="Wrap" Margin="0,0,0,10" />
@@ -181,18 +181,18 @@
                             BorderThickness="1">
                         <Border.Style>
                             <Style TargetType="Border">
-                                <Setter Property="Background" Value="{StaticResource Brush.Surface}" />
-                                <Setter Property="BorderBrush" Value="{StaticResource Brush.Border}" />
+                                <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding ItunesState}"
                                                  Value="{x:Static core:DependencyState.Missing}">
-                                        <Setter Property="BorderBrush" Value="{StaticResource Brush.Danger}" />
-                                        <Setter Property="Background" Value="{StaticResource Brush.DangerSoft}" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
+                                        <Setter Property="Background" Value="{DynamicResource Brush.DangerSoft}" />
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding ItunesState}"
                                                  Value="{x:Static core:DependencyState.Failed}">
-                                        <Setter Property="BorderBrush" Value="{StaticResource Brush.Danger}" />
-                                        <Setter Property="Background" Value="{StaticResource Brush.DangerSoft}" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
+                                        <Setter Property="Background" Value="{DynamicResource Brush.DangerSoft}" />
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
@@ -231,12 +231,12 @@
 
                             <!-- Legacy iTunes Conflict Banner -->
                             <Border Margin="34,12,0,0" Padding="14,10" CornerRadius="8"
-                                    Background="{StaticResource Brush.WarningSoft}"
-                                    BorderBrush="{StaticResource Brush.Warning}" BorderThickness="1"
+                                    Background="{DynamicResource Brush.WarningSoft}"
+                                    BorderBrush="{DynamicResource Brush.Warning}" BorderThickness="1"
                                     Visibility="{Binding HasLegacyConflict, Converter={StaticResource BoolToVis}}">
                                 <StackPanel>
                                     <TextBlock Text="{DynamicResource L.Setup.LegacyConflictTitle}"
-                                               FontWeight="SemiBold" Foreground="{StaticResource Brush.Warning}"
+                                               FontWeight="SemiBold" Foreground="{DynamicResource Brush.Warning}"
                                                FontSize="13" Margin="0,0,0,4" />
                                     <TextBlock Text="{DynamicResource L.Setup.LegacyConflictHint}"
                                                Style="{StaticResource Text.Caption}" TextWrapping="Wrap" Margin="0,0,0,10" />
@@ -259,18 +259,18 @@
                             Visibility="{Binding NeedsICloud, Converter={StaticResource BoolToVis}}">
                         <Border.Style>
                             <Style TargetType="Border">
-                                <Setter Property="Background" Value="{StaticResource Brush.Surface}" />
-                                <Setter Property="BorderBrush" Value="{StaticResource Brush.Border}" />
+                                <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding ICloudState}"
                                                  Value="{x:Static core:DependencyState.Missing}">
-                                        <Setter Property="BorderBrush" Value="{StaticResource Brush.Danger}" />
-                                        <Setter Property="Background" Value="{StaticResource Brush.DangerSoft}" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
+                                        <Setter Property="Background" Value="{DynamicResource Brush.DangerSoft}" />
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding ICloudState}"
                                                  Value="{x:Static core:DependencyState.Failed}">
-                                        <Setter Property="BorderBrush" Value="{StaticResource Brush.Danger}" />
-                                        <Setter Property="Background" Value="{StaticResource Brush.DangerSoft}" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
+                                        <Setter Property="Background" Value="{DynamicResource Brush.DangerSoft}" />
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
@@ -304,18 +304,18 @@
                             BorderThickness="1">
                         <Border.Style>
                             <Style TargetType="Border">
-                                <Setter Property="Background" Value="{StaticResource Brush.Surface}" />
-                                <Setter Property="BorderBrush" Value="{StaticResource Brush.Border}" />
+                                <Setter Property="Background" Value="{DynamicResource Brush.Surface}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding ToolsState}"
                                                  Value="{x:Static core:DependencyState.Missing}">
-                                        <Setter Property="BorderBrush" Value="{StaticResource Brush.Danger}" />
-                                        <Setter Property="Background" Value="{StaticResource Brush.DangerSoft}" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
+                                        <Setter Property="Background" Value="{DynamicResource Brush.DangerSoft}" />
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding ToolsState}"
                                                  Value="{x:Static core:DependencyState.Failed}">
-                                        <Setter Property="BorderBrush" Value="{StaticResource Brush.Danger}" />
-                                        <Setter Property="Background" Value="{StaticResource Brush.DangerSoft}" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
+                                        <Setter Property="Background" Value="{DynamicResource Brush.DangerSoft}" />
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
@@ -355,23 +355,23 @@
                     </StackPanel>
 
                     <!-- Error -->
-                    <Border Background="{StaticResource Brush.DangerSoft}" CornerRadius="8"
+                    <Border Background="{DynamicResource Brush.DangerSoft}" CornerRadius="8"
                             Padding="12,10" Margin="0,18,0,0"
                             Visibility="{Binding ErrorMessage, Converter={StaticResource NullToCollapsed}}">
-                        <TextBlock Text="{Binding ErrorMessage}" Foreground="{StaticResource Brush.Danger}"
+                        <TextBlock Text="{Binding ErrorMessage}" Foreground="{DynamicResource Brush.Danger}"
                                    FontSize="13" TextWrapping="Wrap" />
                     </Border>
 
                     <!-- All good (auto-continuing) -->
-                    <Border Background="{StaticResource Brush.AccentSoft}" CornerRadius="8"
+                    <Border Background="{DynamicResource Brush.AccentSoft}" CornerRadius="8"
                             Padding="12,10" Margin="0,18,0,0"
                             Visibility="{Binding IsReadySuccess, Converter={StaticResource BoolToVis}}">
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                             <TextBlock Text="&#xE73E;" FontFamily="Segoe MDL2 Assets" FontSize="16"
-                                       Foreground="{StaticResource Brush.Success}" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource Brush.Success}" VerticalAlignment="Center"
                                        Margin="0,0,8,0" />
                             <TextBlock Text="{DynamicResource L.Setup.AllReady}"
-                                       Foreground="{StaticResource Brush.Accent}" FontSize="13"
+                                       Foreground="{DynamicResource Brush.Accent}" FontSize="13"
                                        VerticalAlignment="Center" />
                         </StackPanel>
                     </Border>

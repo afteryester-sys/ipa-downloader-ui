@@ -49,7 +49,7 @@
 
         <!-- Apple ID mismatch warning banner -->
         <Border Grid.Row="1" Margin="0,0,0,12" CornerRadius="10"
-                Background="{StaticResource Brush.WarningSoft}"
+                Background="{DynamicResource Brush.WarningSoft}"
                 Padding="16,12"
                 Visibility="{Binding ShowAppleIdMismatch, Converter={StaticResource BoolToVis}}">
             <Grid>
@@ -59,11 +59,11 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <TextBlock Grid.Column="0" Text="&#xE7BA;" FontFamily="Segoe MDL2 Assets" FontSize="18"
-                           Foreground="{StaticResource Brush.Warning}" VerticalAlignment="Center" Margin="0,0,12,0" />
+                           Foreground="{DynamicResource Brush.Warning}" VerticalAlignment="Center" Margin="0,0,12,0" />
                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                     <TextBlock Text="{DynamicResource L.Picker.AppleIdMismatch}"
                                Style="{StaticResource Text.Body}" FontWeight="SemiBold"
-                               Foreground="{StaticResource Brush.Warning}" TextWrapping="Wrap" />
+                               Foreground="{DynamicResource Brush.Warning}" TextWrapping="Wrap" />
                     <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
                         <TextBlock Text="{DynamicResource L.Picker.AccountLabel}" Style="{StaticResource Text.Caption}" />
                         <TextBlock Text="{Binding AccountAppleId}" Style="{StaticResource Text.Caption}"
@@ -99,7 +99,7 @@
                 <TextBox x:Name="SearchBox" Style="{StaticResource Input.TextBox}" Padding="14,12"
                          Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
                 <TextBlock Text="{DynamicResource L.Picker.SearchPlaceholder}" IsHitTestVisible="False"
-                           Foreground="{StaticResource Brush.TextMuted}" FontSize="14"
+                           Foreground="{DynamicResource Brush.TextMuted}" FontSize="14"
                            Margin="16,0,0,0" VerticalAlignment="Center">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock">
@@ -186,9 +186,9 @@
 
                             <!-- App icon (real icon or letter placeholder) -->
                             <Grid Grid.Column="1" Width="44" Height="44" Margin="12,0,14,0">
-                                <Border CornerRadius="10" Background="{StaticResource Brush.AccentSoft}">
+                                <Border CornerRadius="10" Background="{DynamicResource Brush.AccentSoft}">
                                     <TextBlock Text="{Binding Name, Converter={StaticResource Initial}}"
-                                               Foreground="{StaticResource Brush.Accent}" FontSize="18" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource Brush.Accent}" FontSize="18" FontWeight="SemiBold"
                                                HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Border>
                                 <Border CornerRadius="10"
@@ -231,16 +231,16 @@
 
                             <!-- Status badges -->
                             <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
-                                <Border Style="{StaticResource Badge}" Background="{StaticResource Brush.AccentSoft}"
+                                <Border Style="{StaticResource Badge}" Background="{DynamicResource Brush.AccentSoft}"
                                         Margin="0,0,6,0"
                                         Visibility="{Binding IsDownloaded, Converter={StaticResource BoolToVis}}">
                                     <TextBlock Text="{DynamicResource L.Status.Downloaded}"
-                                               Foreground="{StaticResource Brush.Accent}" FontSize="11" />
+                                               Foreground="{DynamicResource Brush.Accent}" FontSize="11" />
                                 </Border>
-                                <Border Style="{StaticResource Badge}" Background="{StaticResource Brush.SuccessSoft}"
+                                <Border Style="{StaticResource Badge}" Background="{DynamicResource Brush.SuccessSoft}"
                                         Visibility="{Binding IsInstalledOnDevice, Converter={StaticResource BoolToVis}}">
                                     <TextBlock Text="{DynamicResource L.Status.Installed}"
-                                               Foreground="{StaticResource Brush.Success}" FontSize="11" />
+                                               Foreground="{DynamicResource Brush.Success}" FontSize="11" />
                                 </Border>
                             </StackPanel>
                         </Grid>
@@ -276,7 +276,7 @@
                     <TextBlock Grid.Row="0" Grid.ColumnSpan="3"
                                Text="{DynamicResource L.Picker.BundleIdHint}"
                                FontFamily="{StaticResource Font.Body}" FontSize="13"
-                               Foreground="{StaticResource Brush.Text}"
+                               Foreground="{DynamicResource Brush.Text}"
                                TextWrapping="Wrap" Margin="0,0,0,10" />
 
                     <TextBox Grid.Row="1" Grid.Column="0" Style="{StaticResource Input.TextBox}"
@@ -300,7 +300,7 @@
                     <TextBlock Grid.Row="2" Grid.ColumnSpan="3" Margin="0,6,0,0"
                                Visibility="{Binding BundleIdError, Converter={StaticResource NullToCollapsed}}"
                                Text="{Binding BundleIdError}"
-                               Foreground="{StaticResource Brush.Danger}" Style="{StaticResource Text.Caption}" />
+                               Foreground="{DynamicResource Brush.Danger}" Style="{StaticResource Text.Caption}" />
                 </Grid>
             </Border>
 
@@ -314,7 +314,7 @@
                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="{DynamicResource L.Picker.SelectedCount}" Style="{StaticResource Text.Body}" />
                     <TextBlock Text="{Binding SelectedCount}" Style="{StaticResource Text.Body}"
-                               FontWeight="SemiBold" Foreground="{StaticResource Brush.Accent}" Margin="6,0,16,0" />
+                               FontWeight="SemiBold" Foreground="{DynamicResource Brush.Accent}" Margin="6,0,16,0" />
                 </StackPanel>
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal">

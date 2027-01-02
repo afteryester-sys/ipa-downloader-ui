@@ -501,20 +501,21 @@
                                         BorderThickness="0" Cursor="Hand"
                                         HorizontalContentAlignment="Stretch"
                                         VerticalContentAlignment="Stretch"
+                                        ctrl:SkinMotion.IsEnabled="True"
                                         Click="SkinCard_Click" Tag="{Binding Id}">
                                     <Button.Template>
                                         <ControlTemplate TargetType="Button">
-                                            <Border x:Name="CardBorder" CornerRadius="14"
+                                            <Border x:Name="CardBorder" CornerRadius="{Binding CardCornerRadius}"
                                                     Background="{DynamicResource Brush.Surface}"
                                                     BorderBrush="{DynamicResource Brush.Border}"
                                                     BorderThickness="1.2"
                                                     Padding="12">
                                                 <StackPanel>
                                                     <!-- Miniature stylized app window preview -->
-                                                    <Border Height="92" CornerRadius="9"
+                                                    <Border Height="92" CornerRadius="{Binding PreviewCornerRadius}"
                                                             Background="{Binding BgBrush}"
                                                             BorderBrush="{Binding BorderBrush}"
-                                                            BorderThickness="1"
+                                                            BorderThickness="{Binding PreviewBorderThickness}"
                                                             Padding="9" Margin="0,0,0,10">
                                                         <Grid>
                                                             <Grid.RowDefinitions>
@@ -526,7 +527,7 @@
                                                                 <Ellipse Width="6" Height="6" Fill="{Binding AccentBrush}" Margin="0,0,4,0" />
                                                                 <Ellipse Width="6" Height="6" Fill="{Binding SuccessBrush}" Margin="0,0,4,0" />
                                                                 <Ellipse Width="6" Height="6" Fill="{Binding FirmwareBrush}" />
-                                                                <Border Width="54" Height="5" CornerRadius="2.5"
+                                                                <Border Width="54" Height="5" CornerRadius="{Binding InputCornerRadius}"
                                                                         Background="{Binding TextMutedBrush}" Opacity="0.45"
                                                                         Margin="10,0,0,0" VerticalAlignment="Center" />
                                                             </StackPanel>
@@ -537,7 +538,7 @@
                                                                     <ColumnDefinition Width="6" />
                                                                     <ColumnDefinition Width="*" />
                                                                 </Grid.ColumnDefinitions>
-                                                                <Border Grid.Column="0" CornerRadius="6"
+                                                                <Border Grid.Column="0" CornerRadius="{Binding InnerCardCornerRadius}"
                                                                         Background="{Binding SurfaceBrush}"
                                                                         BorderBrush="{Binding BorderBrush}"
                                                                         BorderThickness="0.8" Padding="7">
@@ -546,18 +547,25 @@
                                                                                 CornerRadius="3" Background="{Binding TextBrush}" Margin="0,0,0,5" />
                                                                         <Border Height="4.5" Width="56" HorizontalAlignment="Left"
                                                                                 CornerRadius="2.2" Background="{Binding TextMutedBrush}" Opacity="0.6" Margin="0,0,0,8" />
-                                                                        <Border Height="16" Width="62" HorizontalAlignment="Left"
-                                                                                CornerRadius="5" Background="{Binding AccentBrush}" />
+                                                                        <Grid HorizontalAlignment="Left">
+                                                                            <Border Height="16" Width="62"
+                                                                                    CornerRadius="{Binding ButtonCornerRadius}"
+                                                                                    Background="{Binding AccentBrush}"
+                                                                                    Effect="{Binding ButtonGlowEffect}" />
+                                                                            <Border Height="16" Width="62"
+                                                                                    CornerRadius="{Binding ButtonCornerRadius}"
+                                                                                    Background="{Binding AccentBrush}" />
+                                                                        </Grid>
                                                                     </StackPanel>
                                                                 </Border>
-                                                                <Border Grid.Column="2" CornerRadius="6"
+                                                                <Border Grid.Column="2" CornerRadius="{Binding InnerCardCornerRadius}"
                                                                         Background="{Binding SurfaceBrush}"
                                                                         BorderBrush="{Binding BorderBrush}"
                                                                         BorderThickness="0.8" Padding="6">
                                                                     <StackPanel VerticalAlignment="Center">
-                                                                        <Border Height="16" CornerRadius="4"
+                                                                        <Border Height="16" CornerRadius="{Binding InputCornerRadius}"
                                                                                 Background="{Binding AccentSoftBrush}" Margin="0,0,0,5" />
-                                                                        <Border Height="10" CornerRadius="3.5"
+                                                                        <Border Height="10" CornerRadius="{Binding ButtonCornerRadius}"
                                                                                 Background="{Binding SurfaceHoverBrush}" />
                                                                     </StackPanel>
                                                                 </Border>

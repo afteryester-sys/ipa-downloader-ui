@@ -14,7 +14,7 @@
         <!-- ── Shared item thumbnail style ── -->
         <Style x:Key="ThumbBorder" TargetType="Border">
             <Setter Property="CornerRadius" Value="9" />
-            <Setter Property="Background" Value="{StaticResource Brush.AccentSoft}" />
+            <Setter Property="Background" Value="{DynamicResource Brush.AccentSoft}" />
             <Setter Property="ClipToBounds" Value="True" />
         </Style>
 
@@ -120,7 +120,7 @@
                         <!-- Fallback glyph when no thumb yet -->
                         <TextBlock Visibility="{Binding Thumbnail, Converter={StaticResource NullToCollapsed}, ConverterParameter=invert}"
                                    FontFamily="Segoe MDL2 Assets" FontSize="20"
-                                   Foreground="{StaticResource Brush.Accent}"
+                                   Foreground="{DynamicResource Brush.Accent}"
                                    HorizontalAlignment="Center" VerticalAlignment="Center">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
@@ -189,7 +189,7 @@
                         <!-- Fallback glyph -->
                         <TextBlock Visibility="{Binding Thumbnail, Converter={StaticResource NullToCollapsed}, ConverterParameter=invert}"
                                    FontFamily="Segoe MDL2 Assets" FontSize="36"
-                                   Foreground="{StaticResource Brush.Accent}"
+                                   Foreground="{DynamicResource Brush.Accent}"
                                    HorizontalAlignment="Center" VerticalAlignment="Center">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
@@ -239,11 +239,11 @@
                     <TextBlock Text="{Binding Title}" Style="{StaticResource Text.Body}"
                                FontWeight="SemiBold" VerticalAlignment="Center" />
                     <TextBlock Text="{Binding Count}" Style="{StaticResource Text.Caption}"
-                               Foreground="{StaticResource Brush.TextMuted}"
+                               Foreground="{DynamicResource Brush.TextMuted}"
                                VerticalAlignment="Center" Margin="10,0,0,0" />
                 </StackPanel>
                 <Border Height="1" VerticalAlignment="Bottom"
-                        Background="{StaticResource Brush.AccentSoft}" />
+                        Background="{DynamicResource Brush.AccentSoft}" />
             </Grid>
         </DataTemplate>
 
@@ -261,7 +261,7 @@
                                    Visibility="{Binding Cover, Converter={StaticResource NullToCollapsed}}" />
                             <TextBlock Visibility="{Binding Cover, Converter={StaticResource NullToCollapsed}, ConverterParameter=invert}"
                                        FontFamily="Segoe MDL2 Assets" FontSize="34"
-                                       Foreground="{StaticResource Brush.Accent}"
+                                       Foreground="{DynamicResource Brush.Accent}"
                                        HorizontalAlignment="Center" VerticalAlignment="Center">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
@@ -337,7 +337,7 @@
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Bg" Property="Background"
-                                        Value="{StaticResource Brush.SurfaceHover}" />
+                                        Value="{DynamicResource Brush.SurfaceHover}" />
                             </Trigger>
                             <!-- Outlined as well as filled: on a wall of photographs a tint
                                  alone is easy to lose, because most of the tile is the image
@@ -351,9 +351,9 @@
                                  photo and leave the actual selection undrawn. -->
                             <DataTrigger Binding="{Binding IsSelected}" Value="True">
                                 <Setter TargetName="Bg" Property="Background"
-                                        Value="{StaticResource Brush.AccentSoft}" />
+                                        Value="{DynamicResource Brush.AccentSoft}" />
                                 <Setter TargetName="Bg" Property="BorderBrush"
-                                        Value="{StaticResource Brush.Accent}" />
+                                        Value="{DynamicResource Brush.Accent}" />
                             </DataTrigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -380,13 +380,13 @@
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Bg" Property="Background"
-                                        Value="{StaticResource Brush.SurfaceHover}" />
+                                        Value="{DynamicResource Brush.SurfaceHover}" />
                             </Trigger>
                             <!-- The photo's own flag, as in the tile style: the container's
                                  IsSelected is the previewed row, not the batch. -->
                             <DataTrigger Binding="{Binding IsSelected}" Value="True">
                                 <Setter TargetName="Bg" Property="Background"
-                                        Value="{StaticResource Brush.AccentSoft}" />
+                                        Value="{DynamicResource Brush.AccentSoft}" />
                             </DataTrigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -494,7 +494,7 @@
 
         <!-- Refined top crimson hairline accent that glides smoothly across the top edge -->
         <Border Height="2" VerticalAlignment="Top" IsHitTestVisible="False"
-                Background="{StaticResource Brush.Crimson}" Opacity="0"
+                Background="{DynamicResource Brush.Crimson}" Opacity="0"
                 RenderTransformOrigin="0.9,0.5">
             <Border.RenderTransform>
                 <ScaleTransform ScaleX="0.05" ScaleY="1" />
@@ -567,8 +567,8 @@
                         <Style TargetType="Button" BasedOn="{StaticResource Button.Secondary}">
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding IsSafetyUnlocked}" Value="True">
-                                    <Setter Property="Background" Value="{StaticResource Brush.CrimsonSoft}" />
-                                    <Setter Property="BorderBrush" Value="{StaticResource Brush.Crimson}" />
+                                    <Setter Property="Background" Value="{DynamicResource Brush.CrimsonSoft}" />
+                                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Crimson}" />
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
@@ -606,9 +606,9 @@
                                     </Style.Triggers>
                                 </Style>
                             </Viewbox.Style>
-                            <Path Data="{StaticResource Icon.Devil}" Fill="{StaticResource Brush.Crimson}" Width="24" Height="24" />
+                            <Path Data="{StaticResource Icon.Devil}" Fill="{DynamicResource Brush.Crimson}" Width="24" Height="24" />
                         </Viewbox>
-                        <Border Background="{StaticResource Brush.Crimson}" CornerRadius="7"
+                        <Border Background="{DynamicResource Brush.Crimson}" CornerRadius="7"
                                 Padding="4,0" Height="14" HorizontalAlignment="Right" VerticalAlignment="Top"
                                 Margin="0,1,1,0"
                                 Visibility="{Binding HasSafetyResults, Converter={StaticResource BoolToVis}}">
@@ -786,7 +786,7 @@
 
             <!-- Password-unlocked special mode controls (smooth crimson morph + entrance motion) -->
             <Border Padding="16,13" Margin="0,0,0,12"
-                    BorderBrush="{StaticResource Brush.CrimsonBorder}"
+                    BorderBrush="{DynamicResource Brush.CrimsonBorder}"
                     RenderTransformOrigin="0.5,0"
                     Visibility="{Binding ShowSafetyControls, Converter={StaticResource BoolToVis}}">
                 <Border.Style>
@@ -838,15 +838,15 @@
 
                         <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                             <Border Width="30" Height="30" CornerRadius="8"
-                                    Background="{StaticResource Brush.CrimsonSoft}" Margin="0,0,10,0">
+                                    Background="{DynamicResource Brush.CrimsonSoft}" Margin="0,0,10,0">
                                 <Viewbox Width="17" Height="17" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                    <Path Data="{StaticResource Icon.Devil}" Fill="{StaticResource Brush.Crimson}" Width="24" Height="24" />
+                                    <Path Data="{StaticResource Icon.Devil}" Fill="{DynamicResource Brush.Crimson}" Width="24" Height="24" />
                                 </Viewbox>
                             </Border>
                             <StackPanel VerticalAlignment="Center">
                                 <TextBlock Text="{DynamicResource L.Photos.Safety.PanelTitle}"
                                            Style="{StaticResource Text.Body}" FontWeight="SemiBold" FontSize="13"
-                                           Foreground="{StaticResource Brush.Crimson}" />
+                                           Foreground="{DynamicResource Brush.Crimson}" />
                                 <TextBlock Text="{Binding SafetyStatusText}"
                                            Style="{StaticResource Text.Caption}" FontSize="11.5" Margin="0,2,0,0"
                                            TextWrapping="Wrap" />
@@ -854,10 +854,10 @@
                         </StackPanel>
 
                         <Border Grid.Column="1" Background="{DynamicResource Brush.SurfaceHover}"
-                                BorderBrush="{StaticResource Brush.CrimsonBorder}" BorderThickness="1"
+                                BorderBrush="{DynamicResource Brush.CrimsonBorder}" BorderThickness="1"
                                 CornerRadius="10" Padding="3" Height="32" VerticalAlignment="Center" Margin="12,0,0,0">
                             <Grid ctrl:SegmentedSlider.ActiveIndex="{Binding SafetySensitivityIndex}"
-                                  ctrl:SegmentedSlider.IndicatorBrush="{StaticResource Brush.Crimson}"
+                                  ctrl:SegmentedSlider.IndicatorBrush="{DynamicResource Brush.Crimson}"
                                   ctrl:SegmentedSlider.CornerRadius="7">
                                 <StackPanel Orientation="Horizontal">
                                     <Button Content="{DynamicResource L.Photos.Safety.SensStrict}"
@@ -874,7 +874,7 @@
                         </Border>
                     </Grid>
 
-                    <ProgressBar Style="{StaticResource Progress.Slim}" Foreground="{StaticResource Brush.Crimson}"
+                    <ProgressBar Style="{StaticResource Progress.Slim}" Foreground="{DynamicResource Brush.Crimson}"
                                  Minimum="0" Maximum="100"
                                  Value="{Binding SafetyProgressPercent, Mode=OneWay}" Margin="0,10,0,0"
                                  Visibility="{Binding ShowSafetyProgressBar, Converter={StaticResource BoolToVis}}" />
@@ -923,11 +923,11 @@
             <!-- HEIC codec hint: shown only when Windows can't decode HEIC on this PC,
                  otherwise those tiles would stay blank with no explanation. -->
             <Border Margin="0,0,0,12"
-                    Background="{StaticResource Brush.AccentSoft}" CornerRadius="10" Padding="14,10"
+                    Background="{DynamicResource Brush.AccentSoft}" CornerRadius="10" Padding="14,10"
                     Visibility="{Binding IsHeicCodecMissing, Converter={StaticResource BoolToVis}}">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="&#xE946;" FontFamily="Segoe MDL2 Assets" FontSize="16"
-                               Foreground="{StaticResource Brush.Accent}"
+                               Foreground="{DynamicResource Brush.Accent}"
                                VerticalAlignment="Center" Margin="0,0,10,0" />
                     <TextBlock Style="{StaticResource Text.Caption}" TextWrapping="Wrap"
                                VerticalAlignment="Center" MaxWidth="720"
@@ -942,11 +942,11 @@
             <!-- Why the album list is mostly derived albums: iOS often refuses to hand over
                  the Photos library, and without a word about it the short list looks broken. -->
             <Border Margin="0,0,0,12"
-                    Background="{StaticResource Brush.AccentSoft}" CornerRadius="10" Padding="14,10"
+                    Background="{DynamicResource Brush.AccentSoft}" CornerRadius="10" Padding="14,10"
                     Visibility="{Binding AlbumNamesUnavailable, Converter={StaticResource BoolToVis}}">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="&#xE946;" FontFamily="Segoe MDL2 Assets" FontSize="16"
-                               Foreground="{StaticResource Brush.Accent}"
+                               Foreground="{DynamicResource Brush.Accent}"
                                VerticalAlignment="Center" Margin="0,0,10,0" />
                     <TextBlock Style="{StaticResource Text.Caption}" TextWrapping="Wrap"
                                VerticalAlignment="Center" MaxWidth="720"
@@ -959,7 +959,7 @@
                  this row it ran silently: the derived albums were already listed, so the
                  screen looked finished while the real albums were still minutes away. -->
             <Border Margin="0,0,0,12"
-                    Background="{StaticResource Brush.AccentSoft}" CornerRadius="10" Padding="14,10"
+                    Background="{DynamicResource Brush.AccentSoft}" CornerRadius="10" Padding="14,10"
                     Visibility="{Binding IsLoadingAlbumNames, Converter={StaticResource BoolToVis}}">
                 <StackPanel>
                     <TextBlock Style="{StaticResource Text.Caption}" TextWrapping="Wrap"
@@ -1095,7 +1095,7 @@
                                Visibility="{Binding SelectedPhoto, Converter={StaticResource NullToCollapsed}, ConverterParameter=invert}" />
 
                     <StackPanel Visibility="{Binding SelectedPhoto, Converter={StaticResource NullToCollapsed}}">
-                        <Border CornerRadius="12" Height="260" Background="{StaticResource Brush.SurfaceHover}"
+                        <Border CornerRadius="12" Height="260" Background="{DynamicResource Brush.SurfaceHover}"
                                 ClipToBounds="True">
                             <Grid>
                                 <Image Source="{Binding PreviewImage}" Stretch="Uniform" Margin="6"
@@ -1117,7 +1117,7 @@
                                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
                                             Visibility="{Binding PreviewUnavailable, Converter={StaticResource BoolToVis}}">
                                     <TextBlock Text="&#xE8B9;" FontFamily="Segoe MDL2 Assets" FontSize="40"
-                                               Foreground="{StaticResource Brush.TextMuted}"
+                                               Foreground="{DynamicResource Brush.TextMuted}"
                                                HorizontalAlignment="Center" />
                                     <TextBlock Text="{DynamicResource L.Photos.PreviewUnavailable}"
                                                Style="{StaticResource Text.Caption}" TextWrapping="Wrap"
@@ -1179,7 +1179,7 @@
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,0">
                         <TextBlock Text="{DynamicResource L.Photos.SelectedCount}" Style="{StaticResource Text.Body}" />
                         <TextBlock Text="{Binding SelectedCount}" Style="{StaticResource Text.Body}"
-                                   FontWeight="SemiBold" Foreground="{StaticResource Brush.Accent}" Margin="6,0,0,0" />
+                                   FontWeight="SemiBold" Foreground="{DynamicResource Brush.Accent}" Margin="6,0,0,0" />
                     </StackPanel>
                     <Button Content="{DynamicResource L.Photos.Delete}" Style="{StaticResource Button.Danger}"
                             Command="{Binding DeleteSelectedCommand}" Margin="0,0,8,0" />
@@ -1193,13 +1193,13 @@
              one strip of it, and IsHitTestVisible is off so it cannot itself swallow the drop
              it is advertising. -->
         <Border Grid.Row="0" Grid.RowSpan="4" IsHitTestVisible="False"
-                Background="{StaticResource Brush.AccentSoft}" Opacity="0.94"
+                Background="{DynamicResource Brush.AccentSoft}" Opacity="0.94"
                 CornerRadius="12" BorderThickness="2"
-                BorderBrush="{StaticResource Brush.Accent}"
+                BorderBrush="{DynamicResource Brush.Accent}"
                 Visibility="{Binding IsDropTarget, Converter={StaticResource BoolToVis}}">
             <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
                 <TextBlock Text="&#xE8B9;" FontFamily="Segoe MDL2 Assets" FontSize="40"
-                           Foreground="{StaticResource Brush.Accent}" HorizontalAlignment="Center" />
+                           Foreground="{DynamicResource Brush.Accent}" HorizontalAlignment="Center" />
                 <TextBlock Text="{DynamicResource L.Photos.DropHint}" Style="{StaticResource Text.Subtitle}"
                            Margin="0,14,0,0" HorizontalAlignment="Center" />
                 <TextBlock Text="{DynamicResource L.Photos.DropHintSub}" Style="{StaticResource Text.Caption}"

@@ -97,12 +97,12 @@
                     <Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
                 </DataTrigger>
                 <DataTrigger Binding="{Binding IsDone}" Value="True">
-                    <Setter Property="Background" Value="#E7F7EC" />
-                    <Setter Property="BorderBrush" Value="#2FA85A" />
+                    <Setter Property="Background" Value="{DynamicResource Brush.SuccessSoft}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Success}" />
                 </DataTrigger>
                 <DataTrigger Binding="{Binding IsFailed}" Value="True">
-                    <Setter Property="Background" Value="#FDECEC" />
-                    <Setter Property="BorderBrush" Value="#D93838" />
+                    <Setter Property="Background" Value="{DynamicResource Brush.DangerSoft}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -115,8 +115,8 @@
             <Setter Property="BorderThickness" Value="1" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsDeviceAuthorized}" Value="True">
-                    <Setter Property="Background" Value="#E7F7EC" />
-                    <Setter Property="BorderBrush" Value="#9AD6AE" />
+                    <Setter Property="Background" Value="{DynamicResource Brush.SuccessSoft}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Success}" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -127,7 +127,7 @@
             <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsDeviceAuthorized}" Value="True">
-                    <Setter Property="Foreground" Value="#1E7B42" />
+                    <Setter Property="Foreground" Value="{DynamicResource Brush.Success}" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -232,10 +232,10 @@
                                     <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Caption}">
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding HasError}" Value="True">
-                                                <Setter Property="Foreground" Value="#C62828" />
+                                                <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding HasCompletedSuccessfully}" Value="True">
-                                                <Setter Property="Foreground" Value="#1E7B42" />
+                                                <Setter Property="Foreground" Value="{DynamicResource Brush.Success}" />
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
@@ -258,12 +258,12 @@
                                                     <Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
                                                 </DataTrigger>
                                                 <DataTrigger Binding="{Binding IsDone}" Value="True">
-                                                    <Setter Property="Background" Value="#F3FBF6" />
-                                                    <Setter Property="BorderBrush" Value="#CBEAD6" />
+                                                    <Setter Property="Background" Value="{DynamicResource Brush.SuccessSoft}" />
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Success}" />
                                                 </DataTrigger>
                                                 <DataTrigger Binding="{Binding IsFailed}" Value="True">
-                                                    <Setter Property="Background" Value="#FEF5F5" />
-                                                    <Setter Property="BorderBrush" Value="#F2C6C6" />
+                                                    <Setter Property="Background" Value="{DynamicResource Brush.DangerSoft}" />
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
                                                 </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
@@ -284,11 +284,11 @@
                                                          HorizontalAlignment="Center" VerticalAlignment="Center"
                                                          Visibility="{Binding IsActive, Converter={StaticResource BoolToVis}}" />
                                                 <TextBlock Text="&#xE73E;" FontFamily="Segoe MDL2 Assets" FontSize="11.5"
-                                                           Foreground="#1E7B42" FontWeight="Bold"
+                                                           Foreground="{DynamicResource Brush.Success}" FontWeight="Bold"
                                                            HorizontalAlignment="Center" VerticalAlignment="Center"
                                                            Visibility="{Binding IsDone, Converter={StaticResource BoolToVis}}" />
                                                 <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="10.5"
-                                                           Foreground="#C62828" FontWeight="Bold"
+                                                           Foreground="{DynamicResource Brush.Danger}" FontWeight="Bold"
                                                            HorizontalAlignment="Center" VerticalAlignment="Center"
                                                            Visibility="{Binding IsFailed, Converter={StaticResource BoolToVis}}" />
                                             </Grid>
@@ -375,7 +375,7 @@
                         <!-- === MODE 0: Apple ID (plumesign) === -->
                         <StackPanel Visibility="{Binding IsAppleIdMode, Converter={StaticResource BoolToVis}}">
                             <!-- Download plumesign banner -->
-                            <Border Background="#FFF6E5" BorderBrush="#F2CF86" BorderThickness="1"
+                            <Border Background="{DynamicResource Brush.WarningSoft}" BorderBrush="{DynamicResource Brush.Warning}" BorderThickness="1"
                                     CornerRadius="10" Padding="12,9" Margin="0,0,0,12"
                                     Visibility="{Binding HasPlumesign, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
                                 <Grid>
@@ -384,7 +384,7 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Text="Для подписи своим Apple ID нужен plumesign (10.3 МБ, скачается один раз)."
-                                               Style="{StaticResource Text.Caption}" Foreground="#7A5200"
+                                               Style="{StaticResource Text.Caption}" Foreground="{DynamicResource Brush.Warning}"
                                                TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,10,0" />
                                     <Button Grid.Column="1" Content="Скачать" Style="{StaticResource Button.Secondary}"
                                             Command="{Binding DownloadPlumesignCommand}"
@@ -394,7 +394,7 @@
                             </Border>
 
                             <!-- Signed-in Apple ID card -->
-                            <Border Background="#F3FBF6" BorderBrush="#CBEAD6" BorderThickness="1"
+                            <Border Background="{DynamicResource Brush.SuccessSoft}" BorderBrush="{DynamicResource Brush.Success}" BorderThickness="1"
                                     CornerRadius="10" Padding="12,10" Margin="0,0,0,14"
                                     Visibility="{Binding IsAppleIdSignedIn, Converter={StaticResource BoolToVis}}">
                                 <Grid>
@@ -403,7 +403,7 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel VerticalAlignment="Center">
-                                        <TextBlock Text="Выполнен вход в Apple ID" Style="{StaticResource Text.Caption}" Foreground="#1E7B42" FontWeight="SemiBold" />
+                                        <TextBlock Text="Выполнен вход в Apple ID" Style="{StaticResource Text.Caption}" Foreground="{DynamicResource Brush.Success}" FontWeight="SemiBold" />
                                         <TextBlock Text="{Binding AppleIdSignedInEmail}" Style="{StaticResource Text.Body}" FontSize="13" FontWeight="SemiBold" Margin="0,1,0,0" />
                                     </StackPanel>
                                     <Button Grid.Column="1" Content="Выйти" Style="{StaticResource Button.Ghost}"
@@ -462,7 +462,7 @@
 
                         <!-- === MODE 1: Certificate .p12 (zsign) === -->
                         <StackPanel Visibility="{Binding IsP12Mode, Converter={StaticResource BoolToVis}}">
-                            <Border Background="#FFF6E5" BorderBrush="#F2CF86" BorderThickness="1"
+                            <Border Background="{DynamicResource Brush.WarningSoft}" BorderBrush="{DynamicResource Brush.Warning}" BorderThickness="1"
                                     CornerRadius="10" Padding="12,9" Margin="0,0,0,12"
                                     Visibility="{Binding HasZsign, Converter={StaticResource BoolToVis}, ConverterParameter=invert}">
                                 <Grid>
@@ -471,7 +471,7 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Text="Для подписи сертификатом .p12 нужен zsign.exe."
-                                               Style="{StaticResource Text.Caption}" Foreground="#7A5200"
+                                               Style="{StaticResource Text.Caption}" Foreground="{DynamicResource Brush.Warning}"
                                                TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,10,0" />
                                     <Button Grid.Column="1" Content="Скачать zsign" Style="{StaticResource Button.Secondary}"
                                             Command="{Binding DownloadZsignCommand}"
@@ -561,10 +561,10 @@
                                 <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Caption}">
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding SignerHasError}" Value="True">
-                                            <Setter Property="Foreground" Value="#C62828" />
+                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
                                         </DataTrigger>
                                         <DataTrigger Binding="{Binding SignerSucceeded}" Value="True">
-                                            <Setter Property="Foreground" Value="#1E7B42" />
+                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Success}" />
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>

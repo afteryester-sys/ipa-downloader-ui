@@ -6,7 +6,7 @@
         ResizeMode="NoResize"
         ShowInTaskbar="False"
         WindowStartupLocation="CenterOwner"
-        Background="{StaticResource Brush.Background}">
+        Background="{DynamicResource Brush.Background}">
 
     <StackPanel Margin="22">
 
@@ -20,8 +20,8 @@
 
         <!-- Details of the file that is already on disk. -->
         <Border CornerRadius="10" Padding="14"
-                Background="{StaticResource Brush.Surface}"
-                BorderBrush="{StaticResource Brush.Border}" BorderThickness="1"
+                Background="{DynamicResource Brush.Surface}"
+                BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1"
                 Margin="0,14,0,0">
             <StackPanel>
                 <TextBlock x:Name="FileNameLine"

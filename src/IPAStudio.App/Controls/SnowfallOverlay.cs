@@ -397,12 +397,14 @@ public sealed class SnowfallOverlay : FrameworkElement
             _cursorVel *= velDecay;
         }
 
-        var interactRadius = 135.0;
+        var interactRadius = 185.0;
         var interactRadiusSq = interactRadius * interactRadius;
         var cursorSpeed = _cursorVel.Length;
         var windPulse = Math.Sin(_globalTime * 0.28) * 8.0; // Slow atmospheric breeze shift
 
-        var dragFactor = Math.Pow(0.18, dt);
+        // Gentle air resistance so displaced flakes glide smoothly instead of snapping back.
+        var dragFactor = Math.Pow(0.28, dt);
+        const double maxExtraVel = 420.0;
 
         for (var i = 0; i < _flakes.Length; i++)
         {
@@ -410,44 +412,51 @@ public sealed class SnowfallOverlay : FrameworkElement
 
             var swayX = Math.Sin(_globalTime * f.SwayFreq + f.SwayPhase) * f.SwayAmp;
 
-            // Smooth interactive cursor repulsion + swirl wake.
-            if (_cursorInside && _cursorIdleSeconds < 3.5)
+            // Smooth interactive cursor repulsion + velocity wake + subtle swirl.
+            if (_cursorInside && _cursorIdleSeconds < 8.0)
             {
                 var dx = f.X - _cursorPos.X;
                 var dy = f.Y - _cursorPos.Y;
                 var distSq = dx * dx + dy * dy;
 
-                if (distSq < interactRadiusSq && distSq > 1.0)
+                if (distSq < interactRadiusSq && distSq > 0.25)
                 {
                     var dist = Math.Sqrt(distSq);
                     var falloff = 1.0 - (dist / interactRadius);
-                    var smooth = falloff * falloff; // Quadratic smooth falloff
-                    var depthFactor = f.Layer == 2 ? 1.15 : (f.Layer == 1 ? 0.85 : 0.45);
+                    // Smooth falloff that stays strong across the inner 60% of the aura
+                    var smooth = falloff * (0.45 + 0.55 * falloff);
+                    var depthFactor = f.Layer == 2 ? 1.2 : (f.Layer == 1 ? 0.92 : 0.6);
+                    var idleFade = _cursorIdleSeconds <= 2.5 ? 1.0 : Math.Clamp(1.0 - ((_cursorIdleSeconds - 2.5) / 5.5), 0.0, 1.0);
 
-                    // Radial soft push away from cursor
+                    // Radial push parting snowflakes cleanly around the cursor
                     var nx = dx / dist;
                     var ny = dy / dist;
-                    var pushStrength = (85.0 + Math.Min(cursorSpeed * 5.0, 220.0)) * smooth * depthFactor;
+                    var pushStrength = (380.0 + Math.Min(cursorSpeed * 18.0, 720.0)) * smooth * depthFactor * idleFade;
                     f.Vx += nx * pushStrength * dt;
-                    f.Vy += ny * pushStrength * dt * 0.65;
+                    f.Vy += ny * pushStrength * dt * 0.85;
 
-                    // Subtle swirl / wake drag following cursor movement direction
-                    if (cursorSpeed > 0.6)
+                    // Velocity wake & gentle swirl following cursor movement direction
+                    if (cursorSpeed > 0.35)
                     {
-                        f.Vx += _cursorVel.X * smooth * 2.2 * depthFactor * dt;
-                        f.Vy += _cursorVel.Y * smooth * 1.4 * depthFactor * dt;
+                        f.Vx += _cursorVel.X * smooth * 22.0 * depthFactor * dt;
+                        f.Vy += _cursorVel.Y * smooth * 14.0 * depthFactor * dt;
+
+                        // Subtle tangential curl so flakes arc gracefully around the pointer
+                        var swirl = Math.Min(cursorSpeed * 6.5, 180.0) * smooth * depthFactor * dt;
+                        f.Vx += -ny * swirl * (f.Layer == 1 ? -0.35 : 0.35);
+                        f.Vy += nx * swirl * (f.Layer == 1 ? -0.35 : 0.35);
                     }
                 }
             }
 
             // Air resistance smoothly returns flakes to natural drift.
-            f.Vx *= dragFactor;
-            f.Vy *= dragFactor;
+            f.Vx = Math.Clamp(f.Vx * dragFactor, -maxExtraVel, maxExtraVel);
+            f.Vy = Math.Clamp(f.Vy * dragFactor, -maxExtraVel, maxExtraVel);
 
             // Advance position.
             f.X += (f.BaseDriftX + windPulse * (0.4 + f.Layer * 0.3) + swayX * 0.6 + f.Vx) * dt;
             f.Y += (f.BaseSpeedY + f.Vy) * dt;
-            f.Angle += f.SpinSpeed * dt;
+            f.Angle += (f.SpinSpeed + (Math.Abs(f.Vx) + Math.Abs(f.Vy)) * 0.012) * dt;
 
             // Wrap horizontally & respawn at top seamlessly.
             if (f.X < -24) f.X = width + 18;

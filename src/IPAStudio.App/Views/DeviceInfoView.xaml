@@ -40,9 +40,9 @@
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <Border Grid.Column="0" Width="40" Height="40" CornerRadius="9" Margin="0,0,14,0"
-                                Background="{StaticResource Brush.AccentSoft}">
+                                Background="{DynamicResource Brush.AccentSoft}">
                             <TextBlock Text="&#xE77B;" FontFamily="Segoe MDL2 Assets" FontSize="18"
-                                       Foreground="{StaticResource Brush.Accent}"
+                                       Foreground="{DynamicResource Brush.Accent}"
                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
@@ -72,9 +72,9 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <Border Grid.Column="0" Width="40" Height="40" CornerRadius="9" Margin="0,0,14,0"
-                                Background="{StaticResource Brush.AccentSoft}">
+                                Background="{DynamicResource Brush.AccentSoft}">
                             <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="18"
-                                       Foreground="{StaticResource Brush.Accent}"
+                                       Foreground="{DynamicResource Brush.Accent}"
                                        HorizontalAlignment="Center" VerticalAlignment="Center">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">

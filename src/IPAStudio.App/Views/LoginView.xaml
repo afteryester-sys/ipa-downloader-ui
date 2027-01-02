@@ -14,10 +14,10 @@
 
                 <!-- Minimal logo mark -->
                 <Border Width="44" Height="44" CornerRadius="12"
-                        Background="{StaticResource Brush.AccentSoft}"
+                        Background="{DynamicResource Brush.AccentSoft}"
                         HorizontalAlignment="Center" Margin="0,0,0,16">
                     <TextBlock Text="&#xE753;" FontFamily="Segoe MDL2 Assets" FontSize="20"
-                               Foreground="{StaticResource Brush.Accent}"
+                               Foreground="{DynamicResource Brush.Accent}"
                                HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Border>
 
@@ -101,16 +101,16 @@
                 </StackPanel>
 
                 <!-- iCloud Not Found banner (ipatool v3 only) -->
-                <Border Background="{StaticResource Brush.DangerSoft}"
-                        BorderBrush="{StaticResource Brush.Danger}" BorderThickness="1"
+                <Border Background="{DynamicResource Brush.DangerSoft}"
+                        BorderBrush="{DynamicResource Brush.Danger}" BorderThickness="1"
                         CornerRadius="8" Padding="14,12" Margin="0,20,0,0"
                         Visibility="{Binding IsICloudError, Converter={StaticResource BoolToVis}}">
                     <StackPanel>
                         <TextBlock Text="{DynamicResource L.Login.ICloudTitle}"
-                                   Foreground="{StaticResource Brush.Danger}"
+                                   Foreground="{DynamicResource Brush.Danger}"
                                    FontWeight="SemiBold" FontSize="13" />
                         <TextBlock Text="{DynamicResource L.Login.ICloudHint}"
-                                   Foreground="{StaticResource Brush.Danger}"
+                                   Foreground="{DynamicResource Brush.Danger}"
                                    FontSize="12" TextWrapping="Wrap" Margin="0,4,0,10" />
                         <Button Content="{DynamicResource L.Login.SwitchToV2}"
                                 Style="{StaticResource Button.Danger}"
@@ -120,9 +120,9 @@
                 </Border>
 
                 <!-- Generic error -->
-                <Border Background="{StaticResource Brush.DangerSoft}" CornerRadius="8" Padding="12,10" Margin="0,20,0,0"
+                <Border Background="{DynamicResource Brush.DangerSoft}" CornerRadius="8" Padding="12,10" Margin="0,20,0,0"
                         Visibility="{Binding ErrorMessage, Converter={StaticResource NullToCollapsed}}">
-                    <TextBlock Text="{Binding ErrorMessage}" Foreground="{StaticResource Brush.Danger}"
+                    <TextBlock Text="{Binding ErrorMessage}" Foreground="{DynamicResource Brush.Danger}"
                                FontSize="13" TextWrapping="Wrap" />
                 </Border>
 
@@ -132,7 +132,7 @@
                            FontFamily="{StaticResource Font.Body}" FontSize="11"
                            FontWeight="SemiBold" Opacity="0.28">
                     <Run Text="I" Foreground="#7C3AED" />
-                    <Run Text="Shop" Foreground="{StaticResource Brush.TextMuted}" />
+                    <Run Text="Shop" Foreground="{DynamicResource Brush.TextMuted}" />
                 </TextBlock>
 
             </StackPanel>

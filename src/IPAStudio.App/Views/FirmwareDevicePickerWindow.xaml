@@ -4,7 +4,7 @@
         Title="{DynamicResource L.Firmware.AddDevicesTitle}"
         Width="660" Height="640" MinWidth="520" MinHeight="440"
         WindowStartupLocation="CenterOwner"
-        Background="{StaticResource Brush.Background}"
+        Background="{DynamicResource Brush.Background}"
         ShowInTaskbar="False">
 
     <Window.Resources>
@@ -17,7 +17,7 @@
             <Setter Property="Padding" Value="10,7" />
             <Setter Property="Margin" Value="2,1" />
             <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Foreground" Value="{StaticResource Brush.Text}" />
+            <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -25,13 +25,13 @@
                         <Grid>
                             <Border x:Name="Fill" CornerRadius="8" Background="Transparent" />
                             <Border x:Name="Ring" CornerRadius="8" Opacity="0"
-                                    BorderBrush="{StaticResource Brush.Accent}" BorderThickness="0" />
+                                    BorderBrush="{DynamicResource Brush.Accent}" BorderThickness="0" />
                             <ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="Center" />
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Fill" Property="Background"
-                                        Value="{StaticResource Brush.SurfaceHover}" />
+                                        Value="{DynamicResource Brush.SurfaceHover}" />
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
                                 <Setter TargetName="Ring" Property="Opacity" Value="0.45" />
@@ -39,7 +39,7 @@
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter TargetName="Fill" Property="Background"
-                                        Value="{StaticResource Brush.AccentSoft}" />
+                                        Value="{DynamicResource Brush.AccentSoft}" />
                                 <Setter TargetName="Ring" Property="Opacity" Value="1" />
                                 <Setter TargetName="Ring" Property="BorderThickness" Value="2" />
                             </Trigger>
@@ -68,9 +68,9 @@
         <TextBox x:Name="SearchBox" Grid.Row="1" Style="{StaticResource Input.TextBox}"
                  Margin="0,0,0,10" TextChanged="SearchBox_TextChanged" />
 
-        <Border Grid.Row="2" Background="{StaticResource Brush.Surface}"
-                BorderBrush="{StaticResource Brush.Border}" BorderThickness="1"
-                CornerRadius="{StaticResource Radius.Card}" Padding="6">
+        <Border Grid.Row="2" Background="{DynamicResource Brush.Surface}"
+                BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1"
+                CornerRadius="{DynamicResource Radius.Card}" Padding="6">
             <ListBox x:Name="DevicesList" SelectionMode="Extended"
                      Background="Transparent" BorderThickness="0"
                      ItemContainerStyle="{StaticResource PickerRow}"

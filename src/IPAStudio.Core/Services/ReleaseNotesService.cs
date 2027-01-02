@@ -56,6 +56,28 @@ public sealed class ReleaseNotesService
             return new List<ReleaseNote>
             {
                 new ReleaseNote(
+                    version: "1.8.174",
+                    date: "03.01.2027",
+                    title: "Полная адаптация тёмной темы, отзывчивый снег и характер скинов",
+                    items: new List<ReleaseItem>
+                    {
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "ТЕМА",
+                            "Исправлены оставшиеся светлые элементы и ускорена волна переключения",
+                            "Заменены статические и захардкоженные светлые цвета в окне устройств, попапе «Текущие операции», FairPlay и ещё более чем 15 экранах. Волна смены темы ускорена до 420 мс (EaseOut) с меньшей нагрузкой на анимацию карточек."),
+                        new ReleaseItem(
+                            ReleaseCategory.Fix,
+                            "АНИМАЦИИ",
+                            "Усилена и сглажена реакция снегопада на курсор",
+                            "Снежинки теперь заметно расходятся, подхватываются следом курсора и мягко закручиваются в вихрь, а сила ауры плавно затухает к нулю без резкого обрыва."),
+                        new ReleaseItem(
+                            ReleaseCategory.Feature,
+                            "СКИНЫ",
+                            "Уникальные формы кнопок, свечение и анимации у каждого скина",
+                            "Каждый из 8 скинов теперь автоматически меняет скругления карточек/кнопок/полей, толщину обводок, акцентное свечение и характер hover/press/wave анимаций (Smooth, Fluid, Snappy, Bouncy, Taut) без изменения расположения кнопок. Мини-превью в Настройках отображают форму и свечение каждого скина."),
+                    }),
+                new ReleaseNote(
                     version: "1.8.173",
                     date: "03.01.2027",
                     title: "Интерактивный снегопад, вкладка «Скины» и волновая смена темы",
@@ -2336,6 +2358,28 @@ public sealed class ReleaseNotesService
 
         return new List<ReleaseNote>
         {
+            new ReleaseNote(
+                version: "1.8.174",
+                date: "01/03/2027",
+                title: "Full dark-theme fixes, responsive snowfall & skin character presets",
+                items: new List<ReleaseItem>
+                {
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "THEME",
+                        "Fixed remaining light elements & snappier wave transition",
+                        "Converted remaining static and hardcoded light-only colors across Devices, Active Operations popup, FairPlay, and 15+ views. Tightened the radial wave transition to 420 ms EaseOut with reduced stagger load."),
+                    new ReleaseItem(
+                        ReleaseCategory.Fix,
+                        "MOTION",
+                        "Stronger, smoother cursor-reactive snowfall",
+                        "Snowflakes now visibly part, follow cursor wake, and swirl smoothly with continuous idle fade-out down to zero."),
+                    new ReleaseItem(
+                        ReleaseCategory.Feature,
+                        "SKINS",
+                        "Unique button shapes, glow & motion style per skin",
+                        "Each of the 8 skins now automatically sets card/control/input corner radii, border thickness, accent glow, and hover/press/wave easing style (Smooth, Fluid, Snappy, Bouncy, Taut) without moving button layouts. Mini-previews in Settings reflect each skin’s shape and glow."),
+                }),
             new ReleaseNote(
                 version: "1.8.173",
                 date: "01/03/2027",

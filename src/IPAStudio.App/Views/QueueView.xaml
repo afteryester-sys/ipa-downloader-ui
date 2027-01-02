@@ -38,7 +38,7 @@
                         <TextBlock Text="{DynamicResource L.Queue.Overall}" Style="{StaticResource Text.Body}"
                                    FontWeight="SemiBold" />
                         <TextBlock HorizontalAlignment="Right" Style="{StaticResource Text.Body}"
-                                   FontWeight="SemiBold" Foreground="{StaticResource Brush.Accent}"
+                                   FontWeight="SemiBold" Foreground="{DynamicResource Brush.Accent}"
                                    Text="{Binding OverallProgress, StringFormat={}{0:0}%}" />
                     </Grid>
                     <ProgressBar Style="{StaticResource Progress.Slim}" Height="8"
@@ -49,18 +49,18 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Border Style="{StaticResource Badge}" Background="{StaticResource Brush.SuccessSoft}" Margin="0,0,8,0">
+                            <Border Style="{StaticResource Badge}" Background="{DynamicResource Brush.SuccessSoft}" Margin="0,0,8,0">
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="{DynamicResource L.Queue.Done}" Foreground="{StaticResource Brush.Success}" FontSize="11" />
+                                    <TextBlock Text="{DynamicResource L.Queue.Done}" Foreground="{DynamicResource Brush.Success}" FontSize="11" />
                                     <TextBlock Text="{Binding DoneCount, StringFormat=': {0}'}"
-                                               Foreground="{StaticResource Brush.Success}" FontSize="11" />
+                                               Foreground="{DynamicResource Brush.Success}" FontSize="11" />
                                 </StackPanel>
                             </Border>
-                            <Border Style="{StaticResource Badge}" Background="{StaticResource Brush.DangerSoft}">
+                            <Border Style="{StaticResource Badge}" Background="{DynamicResource Brush.DangerSoft}">
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="{DynamicResource L.Queue.Failed}" Foreground="{StaticResource Brush.Danger}" FontSize="11" />
+                                    <TextBlock Text="{DynamicResource L.Queue.Failed}" Foreground="{DynamicResource Brush.Danger}" FontSize="11" />
                                     <TextBlock Text="{Binding FailedCount, StringFormat=': {0}'}"
-                                               Foreground="{StaticResource Brush.Danger}" FontSize="11" />
+                                               Foreground="{DynamicResource Brush.Danger}" FontSize="11" />
                                 </StackPanel>
                             </Border>
                         </StackPanel>
@@ -143,8 +143,8 @@
 
         <!-- Session-expired banner (shown when ipatool says "account file is not protected") -->
         <Border Grid.Row="2" Margin="0,0,0,0" Padding="16,12"
-                CornerRadius="10" Background="{StaticResource Brush.DangerSoft}"
-                BorderBrush="{StaticResource Brush.Danger}" BorderThickness="1"
+                CornerRadius="10" Background="{DynamicResource Brush.DangerSoft}"
+                BorderBrush="{DynamicResource Brush.Danger}" BorderThickness="1"
                 Visibility="{Binding SessionExpired, Converter={StaticResource BoolToVis}}">
             <Grid>
                 <Grid.ColumnDefinitions>
@@ -153,9 +153,9 @@
                 </Grid.ColumnDefinitions>
                 <StackPanel Grid.Column="0" VerticalAlignment="Center">
                     <TextBlock Text="{DynamicResource L.Queue.SessionExpiredTitle}"
-                               Foreground="{StaticResource Brush.Danger}" FontWeight="SemiBold" FontSize="13" />
+                               Foreground="{DynamicResource Brush.Danger}" FontWeight="SemiBold" FontSize="13" />
                     <TextBlock Text="{DynamicResource L.Queue.SessionExpiredHint}"
-                               Foreground="{StaticResource Brush.Danger}" FontSize="12" Margin="0,3,0,0"
+                               Foreground="{DynamicResource Brush.Danger}" FontSize="12" Margin="0,3,0,0"
                                TextWrapping="Wrap" />
                 </StackPanel>
                 <Button Grid.Column="1" Content="{DynamicResource L.Queue.SignInAgain}"
@@ -171,7 +171,7 @@
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
                             <Border Margin="8,4" Padding="14" CornerRadius="10"
-                                    Background="{StaticResource Brush.Background}">
+                                    Background="{DynamicResource Brush.Background}">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
@@ -181,9 +181,9 @@
 
                                     <!-- Icon -->
                                     <Grid Grid.Column="0" Width="44" Height="44" Margin="0,0,14,0" VerticalAlignment="Top">
-                                        <Border CornerRadius="10" Background="{StaticResource Brush.AccentSoft}">
+                                        <Border CornerRadius="10" Background="{DynamicResource Brush.AccentSoft}">
                                             <TextBlock Text="{Binding Name, Converter={StaticResource Initial}}"
-                                                       Foreground="{StaticResource Brush.Accent}" FontSize="18" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource Brush.Accent}" FontSize="18" FontWeight="SemiBold"
                                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
                                         </Border>
                                         <Border CornerRadius="10"
@@ -233,7 +233,7 @@
 
                                         <!-- Error -->
                                         <TextBlock Text="{Binding ErrorMessage}" FontSize="12"
-                                                   Foreground="{StaticResource Brush.Danger}" TextWrapping="Wrap"
+                                                   Foreground="{DynamicResource Brush.Danger}" TextWrapping="Wrap"
                                                    Margin="0,4,0,0"
                                                    Visibility="{Binding ErrorMessage, Converter={StaticResource NullToCollapsed}}" />
 

@@ -144,15 +144,15 @@
                                    Style="{StaticResource Text.Caption}" FontWeight="SemiBold" Margin="0,0,0,8" />
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
                             <RadioButton Content="{DynamicResource L.MediaExport.Filter.All}" GroupName="MediaFilter"
-                                         Foreground="{StaticResource Brush.Text}"
+                                         Foreground="{DynamicResource Brush.Text}"
                                          IsChecked="{Binding FilterAll}" Margin="0,0,20,0"
                                          IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}" />
                             <RadioButton Content="{DynamicResource L.MediaExport.Filter.PhotosOnly}" GroupName="MediaFilter"
-                                         Foreground="{StaticResource Brush.Text}"
+                                         Foreground="{DynamicResource Brush.Text}"
                                          IsChecked="{Binding FilterPhotosOnly}" Margin="0,0,20,0"
                                          IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}" />
                             <RadioButton Content="{DynamicResource L.MediaExport.Filter.VideosOnly}" GroupName="MediaFilter"
-                                         Foreground="{StaticResource Brush.Text}"
+                                         Foreground="{DynamicResource Brush.Text}"
                                          IsChecked="{Binding FilterVideosOnly}"
                                          IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}" />
                         </StackPanel>
@@ -162,48 +162,48 @@
                                    Style="{StaticResource Text.Caption}" FontWeight="SemiBold" Margin="0,0,0,8" />
                         <StackPanel Margin="0,0,0,16">
                             <RadioButton Content="{DynamicResource L.MediaExport.Org.ByCategory}" GroupName="ExportOrg"
-                                         Foreground="{StaticResource Brush.Text}"
+                                         Foreground="{DynamicResource Brush.Text}"
                                          IsChecked="{Binding OrgByCategory}" Margin="0,0,0,8"
                                          IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}" />
                             <RadioButton Content="{DynamicResource L.MediaExport.Org.BySourceFolder}" GroupName="ExportOrg"
-                                         Foreground="{StaticResource Brush.Text}"
+                                         Foreground="{DynamicResource Brush.Text}"
                                          IsChecked="{Binding OrgByFolder}" Margin="0,0,0,8"
                                          IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}" />
                             <RadioButton Content="{DynamicResource L.MediaExport.Org.ByDate}" GroupName="ExportOrg"
-                                         Foreground="{StaticResource Brush.Text}"
+                                         Foreground="{DynamicResource Brush.Text}"
                                          IsChecked="{Binding OrgByDate}" Margin="0,0,0,8"
                                          IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}" />
                             <RadioButton Content="{DynamicResource L.MediaExport.Org.SingleFolder}" GroupName="ExportOrg"
-                                         Foreground="{StaticResource Brush.Text}"
+                                         Foreground="{DynamicResource Brush.Text}"
                                          IsChecked="{Binding OrgSingleFolder}"
                                          IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}" />
                         </StackPanel>
 
                         <!-- Section 3: Skip Junk -->
                         <CheckBox Content="{DynamicResource L.MediaExport.SkipJunk}"
-                                  Foreground="{StaticResource Brush.Text}"
+                                  Foreground="{DynamicResource Brush.Text}"
                                   IsChecked="{Binding SkipJunk}"
                                   IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}" />
                         <TextBlock Text="{DynamicResource L.MediaExport.SkipJunkHint}"
                                    Style="{StaticResource Text.Caption}" TextWrapping="Wrap" Margin="0,4,0,0" />
 
                         <!-- Section 4: HEIC to JPEG conversion -->
-                        <Rectangle Height="1" Fill="{StaticResource Brush.Border}" Margin="0,12,0,12" Opacity="0.5" />
+                        <Rectangle Height="1" Fill="{DynamicResource Brush.Border}" Margin="0,12,0,12" Opacity="0.5" />
                         <CheckBox Content="{DynamicResource L.Photos.HeicPromptTitle}"
-                                  Foreground="{StaticResource Brush.Text}"
+                                  Foreground="{DynamicResource Brush.Text}"
                                   IsChecked="{Binding ConvertHeicToJpeg}"
                                   IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}" />
                         <StackPanel Margin="24,8,0,0" Visibility="{Binding ConvertHeicToJpeg, Converter={StaticResource BoolToVis}}">
                             <RadioButton Content="{DynamicResource L.Photos.HeicModePost}" GroupName="MediaExportHeicMode"
-                                         Foreground="{StaticResource Brush.Text}"
+                                         Foreground="{DynamicResource Brush.Text}"
                                          IsChecked="{Binding ConvertPostFactum}" Margin="0,0,0,6"
                                          IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}" />
                             <RadioButton Content="{DynamicResource L.Photos.HeicModeDuring}" GroupName="MediaExportHeicMode"
-                                         Foreground="{StaticResource Brush.Text}"
+                                         Foreground="{DynamicResource Brush.Text}"
                                          IsChecked="{Binding ConvertPostFactum, Converter={StaticResource InverseBool}}" Margin="0,0,0,8"
                                          IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}" />
                             <CheckBox Content="{DynamicResource L.Photos.HeicDeleteOriginals}"
-                                      Foreground="{StaticResource Brush.Text}"
+                                      Foreground="{DynamicResource Brush.Text}"
                                       IsChecked="{Binding DeleteOriginalHeic}"
                                       IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}" />
                         </StackPanel>
@@ -283,7 +283,7 @@
                            Visibility="{Binding StatusText, Converter={StaticResource NullToCollapsed}}" />
 
                 <TextBlock Text="{Binding ErrorText}" Style="{StaticResource Text.Caption}"
-                           Foreground="{StaticResource Brush.Danger}"
+                           Foreground="{DynamicResource Brush.Danger}"
                            TextWrapping="Wrap"
                            Visibility="{Binding ErrorText, Converter={StaticResource NullToCollapsed}}" />
             </StackPanel>
